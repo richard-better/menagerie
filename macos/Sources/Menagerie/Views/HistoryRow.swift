@@ -15,7 +15,9 @@ struct HistoryRow: View {
         missing: missing, marked: !refs.isEmpty
       )
       .frame(width: GraphCell.width(columns: columns))
-      ForEach(Array(refs.enumerated()), id: \.offset) { _, kind in RefBadge(kind: kind) }
+      ForEach(Array(refs.enumerated()), id: \.offset) { _, kind in
+        RefBadge(kind: kind, compact: refs.count > 2)
+      }
       subject.lineLimit(1).truncationMode(.tail).layoutPriority(-1)
       Spacer(minLength: 8)
       Text(commit.date, format: .relative(presentation: .numeric, unitsStyle: .narrow))

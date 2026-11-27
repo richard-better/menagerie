@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// One row of the commit graph, drawn with Xit's line geometry: lines between
-/// outlets at the row's top and bottom edges, each branch line in its own
-/// colour, then the commit's dot. Commits with badges get a ringed dot; commits
+/// outlets at the row's top and bottom edges, bent into curves, each branch line
+/// in its own colour, then the commit's dot. Commits with badges get a ringed dot; commits
 /// the selected machine is missing are amber.
 struct GraphCell: View {
   static let rowHeight: CGFloat = 26
@@ -24,7 +24,7 @@ struct GraphCell: View {
         guard let path = geometry.path(for: line, dotOffset: dotOffset, height: size.height)
         else { continue }
         context.stroke(
-          path, with: .color(Self.color(line.colorIndex)),
+          path.roundingDiagonals(), with: .color(Self.color(line.colorIndex)),
           style: StrokeStyle(lineWidth: geometry.lineWidth, lineCap: .round, lineJoin: .round))
       }
       let center = CGPoint(x: geometry.columnCenter(dotOffset), y: size.height / 2)

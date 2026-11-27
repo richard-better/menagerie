@@ -1,5 +1,6 @@
 import Foundation
 import MenagerieCore
+import SwiftUI
 import Testing
 
 @testable import Menagerie
@@ -134,4 +135,25 @@ private let tangled = [
   #expect(history.missing(from: "x") == ["b", "c"])
   #expect(history.missing(from: "c").isEmpty)
   #expect(history.missing(from: "unknown").isEmpty)
+}
+
+@Test func sidewaysGraphSegmentsBecomeCurvesAndVerticalOnesStayLines() {
+  var path = Path()
+  path.move(to: .zero)
+  path.addLine(to: CGPoint(x: 0, y: 10))
+  path.addLine(to: CGPoint(x: 12, y: 26))
+  var kinds: [String] = []
+  func record(_ element: Path.Element) {
+    switch element {
+    case .move: kinds.append("move")
+    case .line: kinds.append("line")
+    case .curve(let to, let control1, let control2):
+      kinds.append("curve")
+      // Leaves and arrives vertically.
+      #expect(control1.x == 0 && control2.x == 12 && to == CGPoint(x: 12, y: 26))
+    default: kinds.append("other")
+    }
+  }
+  path.roundingDiagonals().forEach(record)
+  #expect(kinds == ["move", "line", "curve"])
 }
