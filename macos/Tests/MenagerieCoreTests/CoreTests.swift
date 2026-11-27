@@ -324,3 +324,37 @@ func localDetectionRequiresAnActualLoopbackAddress(url: String, expected: Bool) 
     observation.status(machine: machine, drift: [:], now: now.addingTimeInterval(35)) == .offline)
   #expect(LiveReport(report: try report()).freshReport(now: now) == nil)
 }
+
+@Test func gitHistoryParsesRecordsAndSkipsMalformedOnes() {
+  let a = String(repeating: "a", count: 40)
+  let b = String(repeating: "b", count: 40)
+  let c = String(repeating: "c", count: 40)
+  let text =
+    "\(a)\u{1f}\(b) \(c)\u{1f}1700000000\u{1f}feat: merge: keep colons\u{1e}\n"
+    + "\(b)\u{1f}\u{1f}1690000000\u{1f}chore: root\u{1e}\n" + "nothex\u{1f}\u{1f}1\u{1f}bad\u{1e}"
+  let commits = GitHistory.parse(text)
+  #expect(commits.map(\.hash) == [a, b])
+  #expect(commits[0].parents == [b, c] && commits[0].subject == "feat: merge: keep colons")
+  #expect(commits[1].parents.isEmpty)
+  #expect(commits[0].date == Date(timeIntervalSince1970: 1_700_000_000))
+}
+
+@Test func gitHistoryLoadsAroundUpstreamHeadAndMachineRevisions() throws {
+  let repo = try Repository()
+  defer { repo.remove() }
+  let rev = { try Runner.git(repo.path, ["rev-parse", "HEAD"]).trimmingCharacters(in: .newlines) }
+  let machine = try rev()
+  _ = try Runner.git(repo.path, ["commit", "-q", "--allow-empty", "-m", "feat: second"])
+  _ = try Runner.git(repo.path, ["update-ref", "refs/remotes/origin/main", "HEAD"])
+  let upstream = try rev()
+  _ = try Runner.git(repo.path, ["commit", "-q", "--allow-empty", "-m", "fix: local"])
+  let head = try rev()
+  let history = try GitHistory.load(
+    repo: repo.path, branch: "main", upstream: "origin/main", revisions: [machine])
+  #expect(history.commits.map(\.subject) == ["fix: local", "feat: second", "initial"])
+  #expect(history.upstream == upstream && history.head == head)
+  #expect(history.commits.last?.hash == machine && history.commits[0].parents == [upstream])
+  let missing = try GitHistory.load(
+    repo: repo.path, branch: "main", upstream: "origin/absent", revisions: [])
+  #expect(missing.upstream == nil && missing.head == head && missing.commits.count == 3)
+}

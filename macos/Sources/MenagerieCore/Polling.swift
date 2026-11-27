@@ -48,6 +48,7 @@ public struct PollResult: Sendable {
   public var driftErrors: [String: String] = [:]
   public var changes: [String: String] = [:]
   public var checkout: Checkout?
+  public var history: GitHistory?
 }
 public enum Poller {
   private enum Response: Sendable {
@@ -165,6 +166,7 @@ public enum Poller {
     result.driftErrors = git.driftErrors
     result.changes = git.changes
     result.checkout = git.checkout
+    result.history = git.history
     return result
   }
   public static func compare(
@@ -199,6 +201,10 @@ public enum Poller {
         {
           result.checkout = Checkout(counts: counts, dirty: !dirty.isEmpty)
         }
+        // Only revisions that compared cleanly are known commits git log can start from.
+        result.history = try? GitHistory.load(
+          repo: repo, branch: fleet.branch, upstream: upstream,
+          revisions: Array(result.drift.keys))
         return result
       }.value
     }
