@@ -21,7 +21,10 @@ import SwiftUI
     .defaultLaunchBehavior(
       ProcessInfo.processInfo.arguments.contains("--show-window") ? .presented : .suppressed
     )
-    .commands { MachineCommands(model: model) }
+    .commands {
+      MachineCommands(model: model)
+      TerminalCommands()
+    }
     WindowGroup("Terminal", id: TerminalWindow.id, for: String.self) { $name in
       if let name { TerminalWindow(model: model, name: name) }
     }

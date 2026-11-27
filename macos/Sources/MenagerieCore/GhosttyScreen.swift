@@ -119,12 +119,13 @@ public final class GhosttyScreen {
 }
 public enum TerminalInput {
   public static let pasteLimit = 256 * 1024
-  public static func fit(width: Double, height: Double, cellWidth: Double) -> (
-    columns: Int, rows: Int
-  ) {
+  /// The grid that fits a view, inside 10 points of padding on every side.
+  public static func fit(width: Double, height: Double, cellWidth: Double, cellHeight: Double = 16)
+    -> (columns: Int, rows: Int)
+  {
     (
       max(20, min(512, Int(max(0, width - 20) / cellWidth))),
-      max(4, min(256, Int(max(0, height - 20) / 16)))
+      max(4, min(256, Int(max(0, height - 20) / cellHeight)))
     )
   }
   public static func key(

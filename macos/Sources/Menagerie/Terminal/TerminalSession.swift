@@ -1,17 +1,21 @@
 import AppKit
 import MenagerieCore
+import Observation
 
-@MainActor final class TerminalSession {
-  private weak var cachedView: TerminalGridView?
+@MainActor @Observable final class TerminalSession {
+  @ObservationIgnored private weak var cachedView: TerminalGridView?
+  /// Why the last paste was refused, shown as a banner until a paste succeeds.
+  private(set) var pasteNotice: String?
   var view: TerminalGridView {
     if let cachedView { return cachedView }
     let view = TerminalGridView()
     view.transport = transport
+    view.onPasteNotice = { [weak self] in self?.pasteNotice = $0 }
     cachedView = view
     return view
   }
-  let transport = PTYSession()
-  let destination: Command?
+  @ObservationIgnored let transport = PTYSession()
+  @ObservationIgnored let destination: Command?
   static func command(machine: Machine, name: String) -> Command? {
     if Deployment.isLocal(name, machine) {
       let checkout = machine.sync?.repo.map(expandHome) ?? NSHomeDirectory()

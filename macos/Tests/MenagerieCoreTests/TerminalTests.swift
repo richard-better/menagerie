@@ -188,3 +188,7 @@ import Testing
   let limit = String(repeating: "a", count: TerminalInput.pasteLimit)
   #expect(TerminalInput.paste(limit, bracketed: false) == Data(limit.utf8))
 }
+
+@Test func tallerCellsFitFewerRows() {
+  #expect(TerminalInput.fit(width: 820, height: 340, cellWidth: 8, cellHeight: 20).rows == 16)
+}

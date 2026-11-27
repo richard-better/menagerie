@@ -63,3 +63,25 @@ import Testing
   #expect(typing("a", ignoringModifiers: "a") == Data("a".utf8))
   #expect(typing("\r", ignoringModifiers: "\r", keyCode: 36) == Data("\r".utf8))
 }
+
+@MainActor @Test func refusedPastesReachTheSessionBanner() throws {
+  let machine = try Fleet.parse("version: 1\nmachines: {test: {}}").machines["test"]!
+  let session = TerminalSession(machine: machine, name: "test")
+  defer { session.transport.stop() }
+  let view = session.view
+  view.pasteText(String(repeating: "a", count: TerminalInput.pasteLimit + 1))
+  #expect(session.pasteNotice?.hasPrefix("Not pasted") == true)
+  view.pasteText("ok")
+  #expect(session.pasteNotice == nil)
+}
+
+@MainActor @Test func zoomChangesTheFontWithinLimitsAndRemembersIt() {
+  let view = TerminalGridView()
+  view.defaults = UserDefaults(suiteName: UUID().uuidString)!
+  view.zoomReset(nil)
+  view.zoomIn(nil)
+  #expect(view.fontSize == TerminalGridView.defaultFontSize + 1)
+  #expect(view.defaults.double(forKey: TerminalGridView.fontSizeKey) == 13)
+  for _ in 0..<40 { view.zoomOut(nil) }
+  #expect(view.fontSize == 8)
+}

@@ -8,13 +8,23 @@ import SwiftUI
   /// Where the "Use Option as Meta key" preference is read, at each keystroke.
   var defaults = UserDefaults.standard
   static let optionAsMetaKey = "terminal.optionAsMeta"
-  private(set) var pasteNotice: String?
+  private(set) var pasteNotice: String? {
+    didSet { if pasteNotice != oldValue { onPasteNotice?(pasteNotice) } }
+  }
+  /// Told when a paste is refused or the refusal clears, to show it outside the grid.
+  var onPasteNotice: ((String?) -> Void)?
+  static let fontSizeKey = "terminal.fontSize"
+  static let defaultFontSize: CGFloat = 12
+  /// The gap between the grid and the view's edges.
+  static let inset: CGFloat = 10
   private var frameState = TerminalFrame()
   private var revision: UInt64 = 0
   private var timer: Timer?
   private var selection: (start: Int, end: Int)?
-  private let font: NSFont
-  private let cellWidth: CGFloat
+  private var font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+  private var cellWidth: CGFloat = 7
+  private var cellHeight: CGFloat = 16
+  private var focused = false
   private static let fontNames = [
     "JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "Symbols Nerd Font Mono", "Menlo",
   ]
@@ -22,14 +32,9 @@ import SwiftUI
   override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
   override init(frame: NSRect) {
-    let fonts = Self.fontNames.compactMap { NSFont(name: $0, size: 12) }
-    let first = fonts.first ?? NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-    let descriptor = first.fontDescriptor.addingAttributes([
-      .cascadeList: fonts.dropFirst().map(\.fontDescriptor)
-    ])
-    font = NSFont(descriptor: descriptor, size: 12) ?? first
-    cellWidth = ceil(("M" as NSString).size(withAttributes: [.font: font]).width * 100) / 100
     super.init(frame: frame)
+    let size = CGFloat(UserDefaults.standard.double(forKey: Self.fontSizeKey))
+    setFont(size: size > 0 ? size : Self.defaultFontSize)
     clipsToBounds = true
     setContentHuggingPriority(.defaultLow, for: .vertical)
     setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -39,12 +44,45 @@ import SwiftUI
     setAccessibilityHelp(
       "Select text with the mouse and press Command-C to copy. Paste with Command-V.")
   }
+  /// Sets the grid's font and derives the cell size from its metrics.
+  private func setFont(size: CGFloat) {
+    let fonts = Self.fontNames.compactMap { NSFont(name: $0, size: size) }
+    let first = fonts.first ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+    let descriptor = first.fontDescriptor.addingAttributes([
+      .cascadeList: fonts.dropFirst().map(\.fontDescriptor)
+    ])
+    font = NSFont(descriptor: descriptor, size: size) ?? first
+    cellWidth = ceil(("M" as NSString).size(withAttributes: [.font: font]).width * 100) / 100
+    cellHeight = ceil(font.ascender - font.descender + font.leading)
+    resizeTerminal()
+    needsDisplay = true
+  }
+  var fontSize: CGFloat { font.pointSize }
+  @objc func zoomIn(_ sender: Any?) { zoom(to: fontSize + 1) }
+  @objc func zoomOut(_ sender: Any?) { zoom(to: fontSize - 1) }
+  @objc func zoomReset(_ sender: Any?) { zoom(to: Self.defaultFontSize) }
+  private func zoom(to size: CGFloat) {
+    let size = min(36, max(8, size))
+    defaults.set(Double(size), forKey: Self.fontSizeKey)
+    setFont(size: size)
+  }
+  override func becomeFirstResponder() -> Bool {
+    focused = true
+    needsDisplay = true
+    return true
+  }
+  override func resignFirstResponder() -> Bool {
+    focused = false
+    needsDisplay = true
+    return true
+  }
   convenience init() { self.init(frame: NSRect(x: 0, y: 0, width: 700, height: 450)) }
   required init?(coder: NSCoder) { nil }
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     timer?.invalidate()
     timer = nil
+    keyObservers = []
     if window != nil {
       let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
         MainActor.assumeIsolated { self?.receiveFrame() }
@@ -53,7 +91,16 @@ import SwiftUI
       RunLoop.main.add(timer, forMode: .common)
       window?.makeFirstResponder(self)
       resizeTerminal()
+      for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+        keyObservers.append(
+          NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) {
+            [weak self] _ in MainActor.assumeIsolated { self?.needsDisplay = true }
+          })
+      }
     }
+  }
+  private var keyObservers: [any NSObjectProtocol] = [] {
+    willSet { keyObservers.forEach(NotificationCenter.default.removeObserver) }
   }
   private func receiveFrame() {
     guard let (revision, frame) = transport?.output.latest(after: revision) else { return }
@@ -67,7 +114,8 @@ import SwiftUI
     resizeTerminal()
   }
   private func resizeTerminal() {
-    let size = TerminalInput.fit(width: bounds.width, height: bounds.height, cellWidth: cellWidth)
+    let size = TerminalInput.fit(
+      width: bounds.width, height: bounds.height, cellWidth: cellWidth, cellHeight: cellHeight)
     transport?.resize(columns: size.columns, rows: size.rows)
   }
   private func color(_ rgb: UInt32) -> NSColor {
@@ -95,8 +143,9 @@ import SwiftUI
       ]
       for glyph in run.glyphs {
         let rect = NSRect(
-          x: 10 + CGFloat(glyph.column) * cellWidth, y: 10 + CGFloat(glyph.row) * 16,
-          width: CGFloat(glyph.width) * cellWidth, height: 16)
+          x: Self.inset + CGFloat(glyph.column) * cellWidth,
+          y: Self.inset + CGFloat(glyph.row) * cellHeight,
+          width: CGFloat(glyph.width) * cellWidth, height: cellHeight)
         guard dirtyRect.intersects(rect) else { continue }
         if let bg {
           color(bg).setFill()
@@ -132,8 +181,23 @@ import SwiftUI
       }
     }
     if frameState.cursor != nil {
-      color(0xc5dcc0).setStroke()
-      NSBezierPath(rect: cursorRect.insetBy(dx: 0.5, dy: 0.5)).stroke()
+      // A filled block while typing goes here, a hollow one otherwise, as in Terminal.
+      if focused && window?.isKeyWindow == true && markedText.isEmpty {
+        color(0xc5dcc0).setFill()
+        cursorRect.fill()
+        if let cursor = frameState.cursor,
+          let glyph = frameState.runs.lazy.flatMap(\.glyphs).first(where: {
+            $0.row == cursor.row && $0.column == cursor.column
+          }), glyph.text != " "
+        {
+          NSAttributedString(
+            string: glyph.text, attributes: [.font: font, .foregroundColor: Self.background]
+          ).draw(at: cursorRect.origin)
+        }
+      } else {
+        color(0xc5dcc0).setStroke()
+        NSBezierPath(rect: cursorRect.insetBy(dx: 0.5, dy: 0.5)).stroke()
+      }
       if !markedText.isEmpty {
         let attributes: [NSAttributedString.Key: Any] = [
           .font: font, .foregroundColor: color(0xf0eee8),
@@ -146,25 +210,16 @@ import SwiftUI
         marked.draw(at: origin)
       }
     }
-    if let pasteNotice {
-      let rect = NSRect(
-        x: 8, y: max(0, bounds.height - 28), width: max(0, bounds.width - 16), height: 24)
-      color(0x232d28).setFill()
-      rect.fill()
-      (pasteNotice as NSString).draw(
-        in: rect.insetBy(dx: 6, dy: 4),
-        withAttributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: color(0xd9a657)])
-    }
   }
   var cursorRect: NSRect {
     guard let cursor = frameState.cursor else { return .zero }
     return NSRect(
-      x: 10 + CGFloat(cursor.column) * cellWidth, y: 10 + CGFloat(cursor.row) * 16,
-      width: cellWidth, height: 16)
+      x: Self.inset + CGFloat(cursor.column) * cellWidth,
+      y: Self.inset + CGFloat(cursor.row) * cellHeight, width: cellWidth, height: cellHeight)
   }
   private func cell(at point: NSPoint) -> Int {
-    let column = max(0, min(frameState.columns - 1, Int((point.x - 10) / cellWidth)))
-    let row = max(0, min(frameState.rows - 1, Int((point.y - 10) / 16)))
+    let column = max(0, min(frameState.columns - 1, Int((point.x - Self.inset) / cellWidth)))
+    let row = max(0, min(frameState.rows - 1, Int((point.y - Self.inset) / cellHeight)))
     return row * frameState.columns + column
   }
   override func mouseDown(with event: NSEvent) {

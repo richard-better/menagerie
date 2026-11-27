@@ -9,6 +9,18 @@ struct TerminalWindow: View {
     Group {
       if let session = model.terminals[name] {
         TerminalPage(session: session).id(ObjectIdentifier(session))
+          .overlay(alignment: .bottom) {
+            if let notice = session.pasteNotice {
+              Label(notice, systemImage: "exclamationmark.triangle.fill")
+                .font(.callout).foregroundStyle(Palette.amber)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .glassEffect(.regular, in: .capsule)
+                .padding(16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+          }
+          .animation(.snappy, value: session.pasteNotice)
+          .focusedSceneValue(\.terminalSession, session)
       } else {
         ContentUnavailableView(
           "Session Ended", systemImage: "terminal",
