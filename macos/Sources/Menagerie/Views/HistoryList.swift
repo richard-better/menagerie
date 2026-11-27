@@ -21,6 +21,8 @@ struct HistoryList: View {
       }
       .padding(.vertical, 8)
     }
+    // Newest first: open at the top and stay there as polls refresh the list.
+    .defaultScrollAnchor(.top)
   }
   /// Machine names keyed by the commit each was built from, in fleet order.
   private var machinesByCommit: [String: [String]] {
