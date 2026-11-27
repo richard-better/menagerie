@@ -19,6 +19,14 @@ import Observation
     get { inspector != nil }
     set { inspector = newValue ? (inspector ?? .log) : nil }
   }
+  var showsLog: Bool {
+    get { inspector == .log }
+    set { inspector = newValue ? .log : nil }
+  }
+  var showsChanges: Bool {
+    get { inspector == .changes }
+    set { inspector = newValue ? .changes : nil }
+  }
   var isCommitSheetPresented = false
   var jobs: [String: Job] = [:]
   var files: [Change] = []

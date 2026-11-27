@@ -49,6 +49,7 @@ struct CommitSheet: View {
       }.buttonStyle(.glass)
     }
     .padding(20)
+    .tint(Palette.tint)
     .frame(minWidth: 560, idealWidth: 620, minHeight: 440, idealHeight: 520)
   }
 }

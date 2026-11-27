@@ -18,6 +18,7 @@ import SwiftUI
   private static let fontNames = [
     "JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "Symbols Nerd Font Mono", "Menlo",
   ]
+  static let background = NSColor(hex: 0x0e1311)
   override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
   override init(frame: NSRect) {
@@ -75,7 +76,7 @@ import SwiftUI
       blue: CGFloat(rgb & 255) / 255, alpha: 1)
   }
   override func draw(_ dirtyRect: NSRect) {
-    color(0x0e1311).setFill()
+    Self.background.setFill()
     dirtyRect.intersection(bounds).fill()
     for run in frameState.runs {
       let inverse = run.flags & 16 != 0

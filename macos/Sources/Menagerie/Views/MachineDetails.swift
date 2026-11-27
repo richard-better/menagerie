@@ -39,21 +39,30 @@ struct MachineDetails: View {
           }
         }.fixedSize(horizontal: false, vertical: true)
         GlassEffectContainer {
-          HStack {
-            Button("Changes") { model.toggleInspector(.changes) }
-            Button("Terminal", action: openTerminal).disabled(!model.canOpenTerminal)
-            Button("Log") { model.toggleInspector(.log) }
+          HStack(spacing: 8) {
+            Toggle("Changes", systemImage: "arrow.triangle.branch", isOn: $model.showsChanges)
+              .help("Commits this machine is missing")
+            Button("Terminal", systemImage: "terminal", action: openTerminal)
+              .disabled(!model.canOpenTerminal)
+            Toggle("Log", systemImage: "text.alignleft", isOn: $model.showsLog)
+              .help("Output of the last sync")
             Spacer()
-            Button("Sync", systemImage: "arrow.trianglehead.2.clockwise") {
-              model.deploy(model.selected, action: .sync)
-            }.buttonStyle(PanelButtonStyle(primary: true)).disabled(
-              machine.sync == nil || model.jobs[model.selected]?.running == true)
+            Button(
+              "Sync", systemImage: "arrow.trianglehead.2.clockwise", action: model.syncSelected
+            )
+            .buttonStyle(.glassProminent).tint(Palette.tint).disabled(!model.canDeploySelected)
+            .help("Build and switch to your checkout")
             Menu("More", systemImage: "ellipsis") {
               Button("Roll Back…", systemImage: "arrow.uturn.backward") {
                 model.requestRollback(model.selected)
               }
-            }.labelStyle(.iconOnly).menuIndicator(.hidden).disabled(machine.sync == nil)
-          }.buttonStyle(PanelButtonStyle())
+            }
+            .labelStyle(.iconOnly).menuStyle(.button).menuIndicator(.hidden).fixedSize()
+            .disabled(machine.sync == nil)
+          }
+          .toggleStyle(.button).buttonStyle(.glass).controlSize(.large)
+          // Neutral glass; only Sync carries the sage tint.
+          .tint(nil)
         }
         Divider()
         if let note = model.comparisonNote(model.selected) {

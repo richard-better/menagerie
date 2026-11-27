@@ -28,6 +28,7 @@ struct SettingsView: View {
       }
     }
     .formStyle(.grouped)
+    .tint(Palette.tint)
     .frame(width: 480)
     .fixedSize(horizontal: false, vertical: true)
   }

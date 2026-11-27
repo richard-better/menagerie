@@ -22,12 +22,12 @@ struct ServiceIcon: View {
     Group {
       if let name = service.icon, let glyph = Self.glyph(name) {
         Image(nsImage: glyph).renderingMode(.template).resizable().scaledToFit()
-          .frame(width: 13.2, height: 13.2)
+          .frame(width: Metrics.serviceGlyph, height: Metrics.serviceGlyph)
       } else {
-        Text(String(service.name.prefix(1)).uppercased()).font(.system(size: 14, weight: .bold))
+        Text(String(service.name.prefix(1)).uppercased()).font(.callout).bold()
       }
-    }.foregroundStyle(Palette.ink).frame(width: 24, height: 24)
-      .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
+    }.foregroundStyle(Palette.ink).frame(width: Metrics.serviceTile, height: Metrics.serviceTile)
+      .background(Palette.raised, in: .rect(cornerRadius: 6))
       .accessibilityLabel(service.name)
   }
 }

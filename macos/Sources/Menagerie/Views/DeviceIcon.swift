@@ -11,7 +11,8 @@ func symbol(_ machine: Machine) -> String {
   case .other: "display"
   }
 }
-/// A machine's device icon with its status badge in the bottom-right corner.
+/// A machine's device icon with its status badge in the bottom-right corner. The
+/// badge is cut out of the icon, so it reads on any surface.
 struct DeviceIcon: View {
   var machine: Machine
   var status: MachineStatus
@@ -19,9 +20,18 @@ struct DeviceIcon: View {
   var badge: CGFloat
   var tint: Color = Palette.ink
   var body: some View {
+    let offset = badge / 3
     Image(systemName: symbol(machine)).font(.system(size: size)).foregroundStyle(tint)
       .overlay(alignment: .bottomTrailing) {
-        StatusDot(status: status, size: badge).offset(x: badge / 3, y: badge / 3)
+        if status != .noAgent {
+          Circle().frame(width: badge + 4, height: badge + 4)
+            .offset(x: offset + 2, y: offset + 2).blendMode(.destinationOut)
+        }
       }
+      .compositingGroup()
+      .overlay(alignment: .bottomTrailing) {
+        StatusDot(status: status, size: badge).offset(x: offset, y: offset)
+      }
+      .accessibilityElement(children: .combine)
   }
 }

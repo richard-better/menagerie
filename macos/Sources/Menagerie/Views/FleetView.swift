@@ -12,7 +12,9 @@ struct FleetView: View {
       }
       .defaultScrollAnchor(.top).id(model.selected)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .background(NotchedPanel(fraction: selectedFraction).fill(Palette.panel))
+      .background(
+        NotchedPanel(fraction: selectedFraction).fill(Palette.panel)
+          .animation(.snappy, value: selectedFraction))
       HStack {
         Text(model.error ?? model.summary).lineLimit(1)
         Spacer()
@@ -20,7 +22,7 @@ struct FleetView: View {
           Text("Updated \(updated.formatted(.dateTime.hour().minute().second()))")
         }
       }.font(.caption).foregroundStyle(Palette.muted).padding(12)
-    }.foregroundStyle(Palette.ink).background(Palette.background).preferredColorScheme(.dark)
+    }.foregroundStyle(Palette.ink).background(Palette.background).tint(Palette.tint)
       .frame(minWidth: 680, minHeight: 520)
       // One surface from the traffic lights down to the panel, as in the
       // reference: no title, no separate title bar colour.

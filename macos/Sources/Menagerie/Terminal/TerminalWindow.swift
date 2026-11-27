@@ -16,6 +16,10 @@ struct TerminalWindow: View {
       }
     }
     .frame(minWidth: 480, minHeight: 280)
+    // The terminal keeps its own dark theme, title bar included.
+    .background(Color(nsColor: TerminalGridView.background))
+    .toolbarBackground(Color(nsColor: TerminalGridView.background), for: .windowToolbar)
+    .preferredColorScheme(.dark)
     .navigationTitle(name)
     .navigationSubtitle("Terminal")
     .onAppear { model.startTerminal(name) }

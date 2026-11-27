@@ -34,7 +34,6 @@ import SwiftUI
       let closing = note.object as? NSWindow
       MainActor.assumeIsolated { self.updateActivationPolicy(closing: closing) }
     }
-    NSApp.appearance = NSAppearance(named: .darkAqua)
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     item.button?.image =
       NSImage(contentsOfFile: Bundle.main.resourcePath!.appending("/menubar.png"))

@@ -25,6 +25,10 @@ struct DotDrawing: NSViewRepresentable {
       setContentHuggingPriority(.defaultLow, for: .horizontal)
       setContentHuggingPriority(.defaultLow, for: .vertical)
     }
+    override func viewDidChangeEffectiveAppearance() {
+      super.viewDidChangeEffectiveAppearance()
+      needsDisplay = true
+    }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func draw(_ dirtyRect: NSRect) {
       guard let context = NSGraphicsContext.current?.cgContext, let content else { return }
@@ -33,7 +37,7 @@ struct DotDrawing: NSViewRepresentable {
       case .meter(let fraction, let color):
         let count = max(1, Int(bounds.width / 6))
         let active = NSColor(color).cgColor
-        let inactive = NSColor(Color(hex: 0x2f3b35)).cgColor
+        let inactive = NSColor(Palette.track).cgColor
         for column in 0..<count {
           context.setFillColor(Double(column) / Double(count) < fraction ? active : inactive)
           for row in 0..<2 {

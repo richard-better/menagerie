@@ -1,6 +1,8 @@
 import SwiftUI
 
-struct NotchedPanel: Shape {
+/// The details panel, with a notch on its top edge pointing at the selected
+/// machine. The notch slides when the selection changes.
+@Animatable struct NotchedPanel: Shape {
   var fraction: CGFloat
   func path(in rect: CGRect) -> Path {
     let x = min(rect.maxX - 18, max(18, rect.width * fraction))

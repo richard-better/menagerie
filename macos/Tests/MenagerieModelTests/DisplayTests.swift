@@ -26,3 +26,16 @@ import Testing
   #expect(loadAxisLabels(hours: 24) == ["-24h", "-18h", "-12h", "-6h", "now"])
   #expect(loadAxisLabels(hours: 1) == ["-60m", "-45m", "-30m", "-15m", "now"])
 }
+
+@Test func driftReadsAsWords() {
+  #expect(
+    driftDescription(.drift(ahead: 0, behind: 1, dirty: false)) == "1 commit behind your checkout")
+  #expect(
+    driftDescription(.drift(ahead: 2, behind: 3, dirty: false))
+      == "3 commits behind your checkout, 2 commits ahead of your checkout")
+  #expect(driftDescription(.inSync(dirty: false)) == nil)
+  #expect(
+    machineAccessibilityLabel("box", status: .drift(ahead: 0, behind: 1, dirty: false))
+      == "box, online, 1 commit behind your checkout")
+  #expect(machineAccessibilityLabel("phone", status: .noAgent) == "phone")
+}
