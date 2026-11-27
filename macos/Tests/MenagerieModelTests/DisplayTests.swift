@@ -1,3 +1,4 @@
+import Foundation
 import MenagerieCore
 import Testing
 
@@ -38,4 +39,35 @@ import Testing
     machineAccessibilityLabel("box", status: .drift(ahead: 0, behind: 1, dirty: false))
       == "box, online, 1 commit behind your checkout")
   #expect(machineAccessibilityLabel("phone", status: .noAgent) == "phone")
+}
+
+@Test func loadHistoryBucketsTheWindowAndIgnoresOutsiders() {
+  let hour: Int64 = 3_600_000
+  let history = LoadHistory(
+    samples: [
+      .init(at: 10 * hour, value: 1), .init(at: 10 * hour, value: 3),
+      .init(at: 9 * hour + hour / 2, value: 2), .init(at: 8 * hour, value: 9),
+      .init(at: 11 * hour, value: 7),
+    ],
+    now: 10 * hour, hours: 1)
+  // The newest column keeps its highest sample; the future and the expired are dropped.
+  #expect(history.columns(3) == [2: 3, 1: 2])
+  #expect(history.peak == 3)
+  #expect(history.age(ofColumn: 0, of: 3) == hour && history.age(ofColumn: 2, of: 3) == 0)
+  #expect(LoadHistory(samples: [.init(at: .min, value: 1)], now: .max, hours: 1).peak == 0)
+}
+
+@Test func memoryCountsInBinaryUnitsAndDisksInDecimal() throws {
+  let gib: UInt64 = 1 << 30
+  let usage = try JSONDecoder().decode(
+    Usage.self, from: Data(#"{"used_bytes": \#(4 * gib), "total_bytes": \#(16 * gib)}"#.utf8))
+  #expect(usageText(usage, memory: true, locale: Locale(identifier: "en_US")).hasSuffix("of 16 GB"))
+  #expect(
+    usageText(usage, memory: false, locale: Locale(identifier: "en_US")).hasSuffix("of 17.18 GB"))
+  #expect(usageColor(0.5) == Palette.ink && usageColor(0.9) == Palette.amber)
+}
+
+@Test func downServicesAreRecognised() {
+  #expect(serviceIsDown("down · connection refused"))
+  #expect(!serviceIsDown("up · 20 ms"))
 }

@@ -1,0 +1,32 @@
+import MenagerieCore
+import SwiftUI
+
+/// The current load and its history over the last hour or day.
+struct LoadSection: View {
+  var report: AgentStatus
+  @State private var hours = 24
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .firstTextBaseline) {
+        Text("Load").font(.headline)
+        if let load = report.probes.load.value {
+          Text("\(load.one.formatted(.number.precision(.fractionLength(2)))) on \(load.cpus) CPUs")
+            .monospacedDigit().foregroundStyle(Palette.muted)
+        } else {
+          Text("Unavailable").foregroundStyle(Palette.muted)
+        }
+        Spacer()
+        Picker("History", selection: $hours) {
+          Text("1 Hour").tag(1)
+          Text("24 Hours").tag(24)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+      }
+      LoadChart(
+        history: LoadHistory(
+          samples: report.loadHistory.map { .init(at: $0.at, value: $0.value) },
+          now: report.agent.now, hours: hours),
+        cpus: Int(report.probes.load.value?.cpus ?? 1))
+    }
+  }
+}

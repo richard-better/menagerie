@@ -1,4 +1,6 @@
+import Foundation
 import MenagerieCore
+import SwiftUI
 
 func machineSubtitle(_ machine: Machine, uptime: UInt64?) -> String {
   let preset =
@@ -35,3 +37,23 @@ func machineAccessibilityLabel(_ name: String, status: MachineStatus) -> String 
     }
   return [name, reach, driftDescription(status)].compactMap { $0 }.joined(separator: ", ")
 }
+/// Used and total bytes, such as "3.7 GB of 16 GB". Memory counts in binary
+/// units, as Activity Monitor does; disks in decimal, as Finder does.
+func usageText(_ usage: Usage, memory: Bool, locale: Locale = .current) -> String {
+  let style = ByteCountFormatStyle(style: memory ? .memory : .file).locale(locale)
+  return
+    "\(Int64(clamping: usage.usedBytes).formatted(style)) of \(Int64(clamping: usage.totalBytes).formatted(style))"
+}
+/// Ink while there is room, amber when filling up, red when nearly full.
+func usageColor(_ fraction: Double) -> Color {
+  fraction > 0.95 ? Palette.red : fraction > 0.85 ? Palette.amber : Palette.ink
+}
+/// A temperature in the units the person's locale uses.
+func temperatureText(celsius: Double) -> String {
+  Measurement(value: celsius, unit: UnitTemperature.celsius).formatted(
+    .measurement(
+      width: .abbreviated, usage: .weather, numberFormatStyle: .number.precision(.fractionLength(0))
+    ))
+}
+/// Whether a service health line, such as "down · connection refused", reports a failure.
+func serviceIsDown(_ health: String) -> Bool { health.hasPrefix("down") }

@@ -7,8 +7,10 @@ struct FleetView: View {
     VStack(spacing: 0) {
       MachineStrip(model: model)
       ScrollView {
-        MachineDetails(model: model).frame(maxWidth: .infinity, alignment: .leading)
-          .padding(26).padding(.top, 10)
+        MachineDetails(model: model)
+          .frame(maxWidth: Metrics.readableWidth, alignment: .leading)
+          .padding(Metrics.panelPadding).padding(.top, 10)
+          .frame(maxWidth: .infinity)
       }
       .defaultScrollAnchor(.top).id(model.selected)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -19,9 +21,14 @@ struct FleetView: View {
         Text(model.error ?? model.summary).lineLimit(1)
         Spacer()
         if let updated = model.updated {
-          Text("Updated \(updated.formatted(.dateTime.hour().minute().second()))")
+          // Polls land every ten seconds; a clock ticking by the second is noise.
+          TimelineView(.periodic(from: .now, by: 30)) { _ in
+            Text("Updated \(updated, format: .relative(presentation: .named))")
+          }
+          .help(updated.formatted(date: .omitted, time: .standard))
         }
-      }.font(.caption).foregroundStyle(Palette.muted).padding(12)
+      }.font(.callout).foregroundStyle(Palette.muted)
+        .padding(.horizontal, Metrics.rowPadding).padding(.vertical, 8)
     }.foregroundStyle(Palette.ink).background(Palette.background).tint(Palette.tint)
       .frame(minWidth: 680, minHeight: 520)
       // One surface from the traffic lights down to the panel, as in the

@@ -1,28 +1,59 @@
 import MenagerieCore
 import SwiftUI
 
+/// Load over the last hour or day as columns of dots. Full height is the CPU
+/// count, so a busy machine looks busy; hovering reads out a column.
 struct LoadChart: View {
-  var samples: [AgentStatus.Sample]
-  var now: Int64
-  var hours: Int
+  var history: LoadHistory
+  var cpus: Int
+  @State private var width: CGFloat = 0
+  @State private var hovered: Int?
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(String(format: "peak %.2f", peak)).font(.caption).foregroundStyle(Palette.muted)
-      DotDrawing(content: .history(samples.map { .init(at: $0.at, value: $0.value) }, now, hours))
+      Text(readout).font(.callout).monospacedDigit().foregroundStyle(Palette.muted)
+        .contentTransition(.numericText())
+      DotDrawing(content: .history(history, ceiling: Double(cpus)), highlighted: hovered)
         .frame(maxWidth: .infinity).frame(height: 72)
-        .accessibilityLabel("Load history, \(samples.count) samples")
+        .onGeometryChange(for: CGFloat.self) {
+          $0.size.width
+        } action: {
+          width = $0
+        }
+        .onContinuousHover { phase in
+          switch phase {
+          case .active(let point): hovered = column(at: point.x)
+          case .ended: hovered = nil
+          }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Load history")
+        .accessibilityValue(summary)
       HStack {
-        ForEach(Array(loadAxisLabels(hours: hours).enumerated()), id: \.offset) { index, label in
+        ForEach(loadAxisLabels(hours: history.hours).enumerated(), id: \.offset) { index, label in
           if index > 0 { Spacer() }
           Text(label)
         }
-      }.font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
+      }
+      .font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
+      .accessibilityHidden(true)
     }
   }
-  var peak: Double {
-    samples.filter {
-      let age = now.subtractingReportingOverflow($0.at)
-      return !age.overflow && (0...Int64(hours) * 3_600_000).contains(age.partialValue)
-    }.map(\.value).max() ?? 0
+  private var columns: Int { max(1, Int(width / DotDrawing.pitch)) }
+  private func column(at x: CGFloat) -> Int {
+    min(columns - 1, max(0, Int(x / DotDrawing.pitch)))
+  }
+  private var summary: String {
+    "Peak \(history.peak.formatted(.number.precision(.fractionLength(2)))) over the last \(history.hours == 1 ? "hour" : "\(history.hours) hours"), out of \(cpus) CPUs"
+  }
+  private var readout: String {
+    guard let hovered else {
+      return "Peak \(history.peak.formatted(.number.precision(.fractionLength(2))))"
+    }
+    let age = Duration.milliseconds(history.age(ofColumn: hovered, of: columns))
+    let when =
+      age < .seconds(60)
+      ? "now" : "\(age.formatted(.units(allowed: [.hours, .minutes], width: .narrow))) ago"
+    guard let value = history.columns(columns)[hovered] else { return "No sample \(when)" }
+    return "\(value.formatted(.number.precision(.fractionLength(2)))) \(when)"
   }
 }

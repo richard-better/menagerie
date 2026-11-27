@@ -1,25 +1,26 @@
-import MenagerieCore
 import SwiftUI
 
+/// A named dot meter with its value on the right, read by VoiceOver as one
+/// element, such as "Memory, 3.7 GB of 16 GB, 23 percent".
 struct UsageMeter: View {
   var name: String
-  var usage: Usage?
+  var value: String
+  var fraction: Double?
+  var color: Color = Palette.ink
   var body: some View {
-    VStack(alignment: .leading) {
-      HStack {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(alignment: .firstTextBaseline) {
         Text(name)
         Spacer()
-        Text(
-          usage.map {
-            String(
-              format: "%.1f / %.1f GB", Double($0.usedBytes) / 1e9, Double($0.totalBytes) / 1e9)
-          } ?? "Unavailable"
-        ).font(.caption).monospacedDigit()
+        Text(value).monospacedDigit().foregroundStyle(Palette.muted)
       }
-      Dots(
-        fraction: usage?.fraction ?? 0,
-        color: (usage?.fraction ?? 0) > 0.95
-          ? .red : (usage?.fraction ?? 0) > 0.85 ? Palette.amber : Palette.ink)
-    }.frame(maxWidth: .infinity)
+      Dots(fraction: fraction ?? 0, color: color)
+    }
+    .frame(maxWidth: .infinity)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(name)
+    .accessibilityValue(
+      [value, fraction.map { $0.formatted(.percent.precision(.fractionLength(0))) }]
+        .compactMap { $0 }.joined(separator: ", "))
   }
 }
