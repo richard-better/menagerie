@@ -13,6 +13,8 @@ struct FleetView: View {
           .frame(maxWidth: .infinity)
       }
       .defaultScrollAnchor(.top).id(model.selected)
+      // Scrolled content stays inside the panel instead of drawing under the strip.
+      .clipped()
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .background(
         NotchedPanel(fraction: selectedFraction).fill(Palette.panel)
@@ -52,7 +54,9 @@ struct FleetView: View {
           }.help("Show or hide the log and missing changes")
         }
       }
-      .inspector(isPresented: $model.isInspectorPresented) { InspectorView(model: model) }
+      .inspector(isPresented: $model.isInspectorPresented) {
+        InspectorView(model: model).tint(Palette.tint)
+      }
       .sheet(isPresented: $model.isCommitSheetPresented) { CommitSheet(model: model) }
       .confirmationDialog(
         "Roll back \(model.rollbackRequest ?? "")?", isPresented: $model.isConfirmingRollback,
