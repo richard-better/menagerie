@@ -83,31 +83,47 @@ private func commit(_ hash: String, _ parents: String...) -> GitHistory.Commit {
   GitHistory.Commit(hash: hash, parents: parents, subject: hash, date: .now)
 }
 
-@Test func linearHistoryStaysInOneLane() {
-  let graph = CommitGraph([commit("c", "b"), commit("b", "a"), commit("a")])
-  #expect(graph.width == 1)
-  #expect(graph.rows.map(\.lane) == [0, 0, 0])
-  #expect(graph.rows.map(\.fromAbove) == [false, true, true])
-  #expect(graph.rows.map(\.toBelow) == [true, true, false])
+/// A tangled history: a long-running branch merged both ways, a criss-cross,
+/// an octopus merge, and a tip that only a machine has.
+private let tangled = [
+  commit("local2", "local1"), commit("local1", "merge-lr"), commit("hotfix", "merge-x1"),
+  commit("shipped", "merge-lr"), commit("merge-lr", "merge-x2", "lr-finish"),
+  commit("lr-finish", "x2-into"), commit("merge-x2", "merge-x1", "x2-into"),
+  commit("x2-into", "cross-two", "criss-one"), commit("merge-x1", "octopus", "x1-into"),
+  commit("x1-into", "criss-one", "cross-two"), commit("cross-two", "lr-sync"),
+  commit("lr-sync", "lr-overlays", "octopus"), commit("lr-overlays", "lr-split"),
+  commit("lr-split", "server"), commit("criss-one", "octopus"),
+  commit("octopus", "topic-merge", "o3", "o2", "o1"), commit("o3", "topic-merge"),
+  commit("o2", "topic-merge"), commit("o1", "topic-merge"),
+  commit("topic-merge", "cask", "skill-b"), commit("skill-b", "skill-a"),
+  commit("skill-a", "server"), commit("cask", "editor"), commit("editor", "server"),
+  commit("server", "initial"), commit("initial"),
+]
+
+@Test func everyLineLeavingARowArrivesAtTheNext() {
+  let history = CommitHistory(tangled)
+  #expect(history.entries.allSatisfy { $0.dotOffset != nil })
+  for (row, next) in zip(history.entries, history.entries.dropFirst()) {
+    let bottom = row.lines.compactMap(\.parentIndex)
+    let top = next.lines.compactMap(\.childIndex)
+    #expect(Set(bottom) == Set(top), "\(row.commit.hash) -> \(next.commit.hash)")
+  }
+  #expect(history.entries.first?.lines.allSatisfy { $0.childIndex == nil } == true)
+  #expect(history.entries.last?.lines.allSatisfy { $0.parentIndex == nil } == true)
 }
 
-@Test func mergesForkAndBranchesJoin() {
-  // m merges b2 into a2; both branches start from a1.
-  let graph = CommitGraph([
-    commit("m", "a2", "b2"), commit("b2", "a1"), commit("a2", "a1"), commit("a1"),
-  ])
-  #expect(graph.width == 2)
-  #expect(graph.rows[0] == .init(lane: 0, toBelow: true, forks: [1]))
-  #expect(graph.rows[1] == .init(lane: 1, fromAbove: true, toBelow: true, through: [0]))
-  #expect(graph.rows[2] == .init(lane: 0, fromAbove: true, toBelow: true, through: [1]))
-  #expect(graph.rows[3] == .init(lane: 0, fromAbove: true, joins: [1]))
+@Test func lanesCompactOnceBranchesEnd() {
+  let history = CommitHistory(tangled)
+  let columns = history.entries.map(\.columns)
+  // The octopus needs five columns at its widest, and the shared root needs one.
+  #expect(columns.max() == 5)
+  #expect(columns.suffix(2) == [1, 1])
 }
 
-@Test func separateTipsTakeTheirOwnLanes() {
-  // A machine built from a commit origin no longer has: two tips, one root.
-  let graph = CommitGraph([commit("o", "r"), commit("x", "r"), commit("r")])
-  #expect(graph.rows.map(\.lane) == [0, 1, 0])
-  #expect(graph.rows[2].joins == [1])
+@Test func aBranchKeepsItsColourAlongItsLine() {
+  let history = CommitHistory([commit("c", "b"), commit("b", "a"), commit("a")])
+  #expect(history.entries.map(\.dotOffset) == [0, 0, 0])
+  #expect(Set(history.entries.flatMap(\.lines).map(\.colorIndex)) == [0])
 }
 
 @Test func missingCommitsAreUpstreamOnlyAncestors() {

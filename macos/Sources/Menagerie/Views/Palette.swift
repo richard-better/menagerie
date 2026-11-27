@@ -35,6 +35,13 @@ enum Palette {
   static let amber = Color(light: 0x94600f, dark: 0xd9a657)
   static let green = Color(light: 0x2b7a43, dark: 0x7ccb93)
   static let red = Color(light: 0xb3261e, dark: 0xf2867c)
+  /// Commit graph lines, one colour per branch line, cycling. Amber is left out:
+  /// it marks commits the selected machine is missing.
+  static let graphLines = [
+    Color(light: 0x3f6b48, dark: 0x8fbf97), Color(light: 0x2f5f99, dark: 0x82aee3),
+    Color(light: 0x6a4a99, dark: 0xb79be0), Color(light: 0x2a7a75, dark: 0x76c7c0),
+    Color(light: 0x9a3f57, dark: 0xe293a8), Color(light: 0x6b5d3a, dark: 0xc4b48c),
+  ]
 }
 /// Shared spacing and sizes, so every surface keeps the same rhythm.
 enum Metrics {

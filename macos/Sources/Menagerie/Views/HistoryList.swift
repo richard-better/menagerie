@@ -6,16 +6,17 @@ struct HistoryList: View {
   var history: GitHistory
   var model: Model
   var body: some View {
-    let graph = CommitGraph(history.commits)
+    let graph = CommitHistory(history.commits)
+    let columns = graph.entries.map(\.columns).max() ?? 1
     let missing = history.missing(from: model.revision(model.selected))
     let machines = machinesByCommit
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
-        ForEach(Array(zip(history.commits, graph.rows)), id: \.0.hash) { commit, row in
+        ForEach(graph.entries, id: \.commit.hash) { entry in
           HistoryRow(
-            commit: commit, row: row, lanes: graph.width,
-            refs: refs(for: commit, machines: machines[commit.hash] ?? []),
-            missing: missing.contains(commit.hash))
+            entry: entry, columns: columns,
+            refs: refs(for: entry.commit, machines: machines[entry.commit.hash] ?? []),
+            missing: missing.contains(entry.commit.hash))
         }
       }
       .padding(.vertical, 8)
