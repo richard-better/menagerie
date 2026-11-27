@@ -36,6 +36,20 @@
       "entry": "sha256-85876fa644b96e00c78c5b4ef3b356973cef9905d1476955a2890581326f2015",
       "hash": "sha256-de0d2589f67f0f7917bbbc5212da91aeaa403ad0fdf0c1199ef452216bbf2559"
     },
+    "swift-concurrency": {
+      "source": "AvdLee/Swift-Concurrency-Agent-Skill",
+      "path": "skills/swift-concurrency",
+      "commit": "3b1580d8398e0b5408b3bf0bada0e941a1cfc642",
+      "entry": "sha256-ad16b0a2480002421a65b5b6dc2b3fbed4d273561c20863af2996227858064bf",
+      "hash": "sha256-e97c06c7c72e9dbee17fbb57b4ded9ac998266a0f8350251ada10d129a0bc9d0"
+    },
+    "swift-testing-pro": {
+      "source": "twostraws/Swift-Testing-Agent-Skill",
+      "path": "swift-testing-pro",
+      "commit": "2d6bba14a3c8bf3694f218b92fffe617c41ae43e",
+      "entry": "sha256-dcd6d7cd5b596eef773aeac6a321136c98cd61a12ea4c565194a91a64b96f2d5",
+      "hash": "sha256-7ca996a2626b7da146d59184579c41a9743b15d7cae2e50d8de31dad33ef4d28"
+    },
     "swiftpm-macos": {
       "source": "openai/plugins",
       "path": "plugins/build-macos-apps/skills/swiftpm-macos",
@@ -49,6 +63,13 @@
       "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
       "entry": "sha256-046c18b11f388826687ec3d08e39599393727656c6af6511890fd13342460132",
       "hash": "sha256-7b570136ae12e6bc9c62dc2cc52b9fe15b9b8bfa042812d9a3bd65ac99bda070"
+    },
+    "swiftui-pro": {
+      "source": "twostraws/SwiftUI-Agent-Skill",
+      "path": "swiftui-pro",
+      "commit": "f2920b63995263f57b3e198674e89a602efba6d2",
+      "entry": "sha256-ecb96bdb330913a792e5e4d7f12efec02e8f66f81e5c988692c33a526876110c",
+      "hash": "sha256-1efa2c7639bbe9fed1316298eaff82b468c0ca43a9c4572afb55ac5b9e9b669d"
     },
     "telemetry": {
       "source": "openai/plugins",

@@ -40,3 +40,16 @@ skills:
   window-management:
     <<: *macos
     path: plugins/build-macos-apps/skills/window-management
+
+  # AvdLee/Swift-Concurrency-Agent-Skill
+  swift-concurrency:
+    source: AvdLee/Swift-Concurrency-Agent-Skill
+    path: skills/swift-concurrency
+
+  # twostraws
+  swift-testing-pro:
+    source: twostraws/Swift-Testing-Agent-Skill
+    path: swift-testing-pro
+  swiftui-pro:
+    source: twostraws/SwiftUI-Agent-Skill
+    path: swiftui-pro
