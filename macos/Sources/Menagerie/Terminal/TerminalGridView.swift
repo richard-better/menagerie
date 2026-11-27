@@ -3,39 +3,6 @@ import CoreText
 import MenagerieCore
 import SwiftUI
 
-@MainActor final class TerminalSession {
-  private weak var cachedView: TerminalGridView?
-  var view: TerminalGridView {
-    if let cachedView { return cachedView }
-    let view = TerminalGridView()
-    view.transport = transport
-    cachedView = view
-    return view
-  }
-  let transport = PTYSession()
-  let destination: Command?
-  static func command(machine: Machine, name: String) -> Command? {
-    if Deployment.isLocal(name, machine) {
-      let checkout = machine.sync?.repo.map(expandHome) ?? NSHomeDirectory()
-      var isDirectory: ObjCBool = false
-      let exists = FileManager.default.fileExists(atPath: checkout, isDirectory: &isDirectory)
-      return Command(
-        ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh", ["-l"],
-        directory: exists && isDirectory.boolValue ? checkout : NSHomeDirectory())
-    }
-    return machine.ssh.map { Command("/usr/bin/ssh", ["-tt", "--", $0]) }
-  }
-  init(machine: Machine, name: String) {
-    destination = Self.command(machine: machine, name: name)
-    if let destination { transport.start(destination) }
-  }
-  deinit { transport.stop() }
-}
-struct TerminalPage: NSViewRepresentable {
-  let session: TerminalSession
-  func makeNSView(context: Context) -> TerminalGridView { session.view }
-  func updateNSView(_ nsView: TerminalGridView, context: Context) {}
-}
 @MainActor final class TerminalGridView: NSView {
   var transport: PTYSession?
   /// Where the "Use Option as Meta key" preference is read, at each keystroke.
@@ -259,7 +226,7 @@ struct TerminalPage: NSViewRepresentable {
     121: "pagedown",
   ]
   /// Text composed by a dead key or an input method, shown at the cursor until committed.
-  private(set) var markedText = ""
+  var markedText = ""
   override func keyDown(with event: NSEvent) {
     let flags = event.modifierFlags
     let meta = defaults.bool(forKey: Self.optionAsMetaKey) && flags.contains(.option)
@@ -269,12 +236,12 @@ struct TerminalPage: NSViewRepresentable {
     if Self.specialKeys[event.keyCode] != nil || flags.contains(.control) || meta
       || inputContext == nil
     {
-      send(event, alt: meta)
+      sendDirectly(event, alt: meta)
     } else {
       interpretKeyEvents([event])
     }
   }
-  private func send(_ event: NSEvent, alt: Bool) {
+  func sendDirectly(_ event: NSEvent, alt: Bool) {
     let flags = event.modifierFlags
     let name = Self.specialKeys[event.keyCode] ?? event.charactersIgnoringModifiers ?? ""
     if let bytes = TerminalInput.key(
@@ -286,42 +253,4 @@ struct TerminalPage: NSViewRepresentable {
     }
   }
   override func accessibilityValue() -> Any? { frameState.text }
-}
-extension TerminalGridView: @MainActor NSTextInputClient {
-  func insertText(_ string: Any, replacementRange: NSRange) {
-    let text = (string as? NSAttributedString)?.string ?? string as? String ?? ""
-    markedText = ""
-    needsDisplay = true
-    guard !text.isEmpty else { return }
-    transport?.input.enqueue(Data(text.utf8))
-  }
-  override func doCommand(by selector: Selector) {
-    // Keys the input system maps to editing commands still belong to the shell.
-    if let event = NSApp.currentEvent, event.type == .keyDown { send(event, alt: false) }
-  }
-  func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
-    markedText = (string as? NSAttributedString)?.string ?? string as? String ?? ""
-    needsDisplay = true
-  }
-  func unmarkText() {
-    markedText = ""
-    needsDisplay = true
-  }
-  func selectedRange() -> NSRange { NSRange(location: NSNotFound, length: 0) }
-  func markedRange() -> NSRange {
-    markedText.isEmpty
-      ? NSRange(location: NSNotFound, length: 0)
-      : NSRange(location: 0, length: (markedText as NSString).length)
-  }
-  func hasMarkedText() -> Bool { !markedText.isEmpty }
-  func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?)
-    -> NSAttributedString?
-  { nil }
-  func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
-  func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
-    // Input method candidate windows open under the cursor.
-    let rect = cursorRect
-    return window?.convertToScreen(convert(rect, to: nil)) ?? rect
-  }
-  func characterIndex(for point: NSPoint) -> Int { NSNotFound }
 }
