@@ -15,14 +15,14 @@ struct FleetView: View {
           .padding(Metrics.panelPadding)
       }
       .defaultScrollAnchor(.top).id(model.selected)
+      .transition(.opacity)
+      .animation(.easeOut(duration: 0.15), value: model.selected)
       .background(Palette.panel)
       .inspector(isPresented: $model.isHistoryPresented) {
         HistoryPanel(model: model).tint(Palette.tint)
       }
-      // The window keeps the machine's name for the Window menu and Mission
-      // Control; the detail shows it large, so the toolbar does not repeat it.
       .navigationTitle(model.selected.isEmpty ? "Menagerie" : model.selected)
-      .toolbar(removing: .title)
+      .navigationSubtitle(subtitle)
       .toolbar {
         ToolbarSpacer(.flexible)
         ToolbarItemGroup {
@@ -56,5 +56,9 @@ struct FleetView: View {
         "This switches the machine to its previous generation. Sync again to return to your checkout."
       )
     }
+  }
+  private var subtitle: String {
+    guard let machine = model.fleet?.machines[model.selected] else { return "" }
+    return machineToolbarSubtitle(machine, report: model.detailsReport(model.selected))
   }
 }

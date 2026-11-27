@@ -5,6 +5,7 @@ import SwiftUI
 struct MachineDetails: View {
   @Bindable var model: Model
   @Environment(\.openWindow) private var openWindow
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
       if let error = model.error {
@@ -13,12 +14,10 @@ struct MachineDetails: View {
       }
       if let machine = model.fleet?.machines[model.selected] {
         let report = model.detailsReport(model.selected)
-        MachineHeader(
-          name: model.selected, machine: machine, status: model.status(model.selected),
-          report: report)
         MachineActions(model: model, machine: machine, openTerminal: openTerminal)
         if let job = model.jobs[model.selected] {
           SyncLogCard(job: job) { model.dismissJob(model.selected) }.id(ObjectIdentifier(job))
+            .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
         }
         Divider()
         if let note = model.comparisonNote(model.selected) {
@@ -26,8 +25,7 @@ struct MachineDetails: View {
             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
         if let report {
-          LoadSection(report: report)
-          ResourceGrid(report: report)
+          MachineVitals(report: report)
         } else {
           ContentUnavailableView(
             "No Agent Report", systemImage: "network.slash",
@@ -51,6 +49,7 @@ struct MachineDetails: View {
         }
       }
     }
+    .animation(.snappy, value: model.jobs[model.selected].map(ObjectIdentifier.init))
   }
   private func openTerminal() {
     if model.startTerminal(model.selected) != nil {

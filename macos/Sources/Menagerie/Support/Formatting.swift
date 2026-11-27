@@ -57,3 +57,15 @@ func temperatureText(celsius: Double) -> String {
 }
 /// Whether a service health line, such as "down · connection refused", reports a failure.
 func serviceIsDown(_ health: String) -> Bool { health.hasPrefix("down") }
+/// The toolbar subtitle under a machine's name: how it is managed, its uptime,
+/// and the build it runs, such as "home-manager sync · up 40d · generation 3 · fe5550f".
+func machineToolbarSubtitle(_ machine: Machine, report: AgentStatus?) -> String {
+  var parts = [machineSubtitle(machine, uptime: report?.probes.system.value?.uptimeS)]
+  if let report, report.probes.revision.isFresh(now: report.agent.now),
+    let revision = report.probes.revision.value
+  {
+    if let generation = revision.generation { parts.append("generation \(generation)") }
+    parts.append(String(revision.rev.prefix(7)))
+  }
+  return parts.joined(separator: " · ")
+}

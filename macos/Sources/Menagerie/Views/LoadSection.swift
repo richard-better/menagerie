@@ -4,6 +4,7 @@ import SwiftUI
 /// The current load and its history over the last hour or day.
 struct LoadSection: View {
   var report: AgentStatus
+  var chartHeight: CGFloat = 72
   @State private var hours = 24
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -26,7 +27,7 @@ struct LoadSection: View {
         history: LoadHistory(
           samples: report.loadHistory.map { .init(at: $0.at, value: $0.value) },
           now: report.agent.now, hours: hours),
-        cpus: Int(report.probes.load.value?.cpus ?? 1))
+        cpus: Int(report.probes.load.value?.cpus ?? 1), height: chartHeight)
     }
   }
 }

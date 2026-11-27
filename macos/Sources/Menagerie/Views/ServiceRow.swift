@@ -10,22 +10,24 @@ struct ServiceRow: View {
     Link(destination: url) {
       HStack(spacing: 10) {
         ServiceIcon(service: service)
-        Text(service.name).foregroundStyle(Palette.ink)
+        Text(service.name).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
         Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(Palette.muted)
           .accessibilityHidden(true)
-        Spacer(minLength: 24)
+        Spacer().frame(width: 6)
         if let health {
           Label(
             health,
             systemImage: serviceIsDown(health) ? "exclamationmark.triangle.fill" : "circle.fill"
           )
           .labelStyle(HealthLabelStyle(down: serviceIsDown(health)))
+          .lineLimit(1).fixedSize()
         } else {
           Text("No health check").foregroundStyle(Palette.muted)
         }
       }
       .font(.callout)
-      .padding(.horizontal, 8).padding(.vertical, 6).contentShape(.rect)
+      .padding(.horizontal, 8).padding(.vertical, 6)
+      .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
       .hoverHighlight()
     }
     .buttonStyle(.plain)

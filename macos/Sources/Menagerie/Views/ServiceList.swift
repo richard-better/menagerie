@@ -12,7 +12,7 @@ struct ServiceList: View {
       // Columns of compact rows keep each health beside its service at any width.
       LazyVGrid(
         columns: [
-          GridItem(.adaptive(minimum: 260, maximum: 420), spacing: 16, alignment: .leading)
+          GridItem(.adaptive(minimum: 250, maximum: 320), spacing: 16, alignment: .leading)
         ],
         alignment: .leading, spacing: 2
       ) {

@@ -6,6 +6,7 @@ import SwiftUI
 struct LoadChart: View {
   var history: LoadHistory
   var cpus: Int
+  var height: CGFloat = 72
   @State private var width: CGFloat = 0
   @State private var hovered: Int?
   var body: some View {
@@ -13,7 +14,7 @@ struct LoadChart: View {
       Text(readout).font(.callout).monospacedDigit().foregroundStyle(Palette.muted)
         .contentTransition(.numericText())
       DotDrawing(content: .history(history, ceiling: Double(cpus)), highlighted: hovered)
-        .frame(maxWidth: .infinity).frame(height: 72)
+        .frame(maxWidth: .infinity).frame(height: height)
         .onGeometryChange(for: CGFloat.self) {
           $0.size.width
         } action: {
