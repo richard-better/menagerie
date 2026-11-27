@@ -22,6 +22,21 @@ import Observation
   var committing = false
   var drafting = false
   var terminals: [String: TerminalSession] = [:]
+  /// The machine whose rollback is waiting for confirmation.
+  var rollbackRequest: String?
+  var isConfirmingRollback: Bool {
+    get { rollbackRequest != nil }
+    set { if !newValue { rollbackRequest = nil } }
+  }
+  func requestRollback(_ name: String) {
+    guard fleet?.machines[name]?.sync != nil else { return }
+    rollbackRequest = name
+  }
+  func confirmRollback() {
+    guard let name = rollbackRequest else { return }
+    rollbackRequest = nil
+    deploy(name, action: .rollback)
+  }
   struct CommitContext: Equatable {
     var repo: String
     var branch: String

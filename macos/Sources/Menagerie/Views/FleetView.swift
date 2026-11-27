@@ -95,6 +95,16 @@ struct FleetView: View {
         }
         ToolbarItem { Button("Edit fleet", systemImage: "gearshape", action: model.editFleet) }
       }
+      .confirmationDialog(
+        "Roll back \(model.rollbackRequest ?? "")?", isPresented: $model.isConfirmingRollback,
+        titleVisibility: .visible
+      ) {
+        Button("Roll Back", role: .destructive, action: model.confirmRollback)
+      } message: {
+        Text(
+          "This switches the machine to its previous generation. Sync again to return to your checkout."
+        )
+      }
   }
   var selectedFraction: CGFloat {
     let order = model.fleet?.order ?? []
@@ -139,11 +149,11 @@ struct FleetView: View {
             model.deploy(model.selected, action: .sync)
           }.buttonStyle(PanelButtonStyle(primary: true)).disabled(
             machine.sync == nil || model.jobs[model.selected]?.running == true)
-          Menu {
-            Button("Roll back") { model.deploy(model.selected, action: .rollback) }
-          } label: {
-            Image(systemName: "ellipsis")
-          }.disabled(machine.sync == nil)
+          Menu("More", systemImage: "ellipsis") {
+            Button("Roll Back…", systemImage: "arrow.uturn.backward") {
+              model.requestRollback(model.selected)
+            }
+          }.labelStyle(.iconOnly).menuIndicator(.hidden).disabled(machine.sync == nil)
         }.buttonStyle(PanelButtonStyle())
       }
       Divider()

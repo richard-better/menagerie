@@ -189,3 +189,15 @@ private func modelReviewRepository() throws -> URL {
   await gate.release()
   await first?.value
 }
+
+@MainActor @Test func rollbackWaitsForConfirmation() async throws {
+  let model = Model()
+  model.fleet = try Fleet.parse(
+    "version: 1\nmachines: {box: {sync: {preset: nixos, repo: /tmp}}, bare: {}}")
+  model.requestRollback("bare")
+  #expect(model.rollbackRequest == nil)
+  model.requestRollback("box")
+  #expect(model.isConfirmingRollback && model.jobs["box"] == nil)
+  model.isConfirmingRollback = false
+  #expect(model.rollbackRequest == nil && model.jobs["box"] == nil)
+}
