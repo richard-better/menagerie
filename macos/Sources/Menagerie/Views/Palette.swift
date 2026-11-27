@@ -44,8 +44,6 @@ enum Metrics {
   static let sectionSpacing: CGFloat = 20
   static let rowPadding: CGFloat = 12
   static let cornerRadius: CGFloat = 8
-  /// Detail content stops growing here, so values stay near their labels.
-  static let readableWidth: CGFloat = 900
   static let serviceTile: CGFloat = 24
   static let serviceGlyph: CGFloat = 14
   static let hoverOpacity = 0.06

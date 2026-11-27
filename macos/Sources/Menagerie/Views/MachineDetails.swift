@@ -13,6 +13,14 @@ struct MachineDetails: View {
           name: model.selected, machine: machine, status: model.status(model.selected),
           report: report)
         MachineActions(model: model, machine: machine, openTerminal: openTerminal)
+        if let job = model.jobs[model.selected] {
+          SyncLogCard(job: job) { model.dismissJob(model.selected) }.id(ObjectIdentifier(job))
+        }
+        if model.status(model.selected).needsSync,
+          let missing = model.missingChanges(model.selected), !missing.isEmpty
+        {
+          MissingCommits(text: missing)
+        }
         Divider()
         if let note = model.comparisonNote(model.selected) {
           Label(note, systemImage: "info.circle").font(.callout).foregroundStyle(Palette.amber)

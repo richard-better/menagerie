@@ -21,10 +21,6 @@ struct MachineCommands: Commands {
       Divider()
       Button("Open Terminal", action: openTerminal).keyboardShortcut("t")
         .disabled(!model.canOpenTerminal)
-      Button("Show Log") { model.inspector = .log }
-        .keyboardShortcut("l", modifiers: [.command, .option])
-      Button("Show Missing Changes") { model.inspector = .changes }
-        .keyboardShortcut("c", modifiers: [.command, .option])
       Button("Commit Checkout Changes…", action: model.loadChanges)
         .disabled(model.fleet?.repoPath == nil)
       Divider()

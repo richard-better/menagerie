@@ -26,7 +26,6 @@ import Testing
   model.fleet = fleet
   let machine = fleet.machines["test"]!
   model.selected = "test"
-  model.inspector = .log
   model.isCommitSheetPresented = true
   model.message = "draft"
   model.included = ["file"]
@@ -35,7 +34,7 @@ import Testing
   model.jobs["test"] = job
   model.closeWindow()
   #expect(model.selected == "test")
-  #expect(model.inspector == nil && !model.isCommitSheetPresented)
+  #expect(!model.isCommitSheetPresented)
   // Terminals have their own windows and outlive the fleet window.
   #expect(model.terminals["test"] != nil)
   model.closeTerminal("test")
@@ -49,7 +48,6 @@ import Testing
   let notifications = Mutex(0)
   withObservationTracking {
     _ = model.terminals
-    _ = model.inspector
     _ = model.isCommitSheetPresented
     _ = model.files
     _ = model.included

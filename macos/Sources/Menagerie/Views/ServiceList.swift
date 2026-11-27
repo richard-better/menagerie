@@ -9,9 +9,17 @@ struct ServiceList: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       Text("Services").font(.headline).padding(.bottom, 4)
-      ForEach(services.enumerated(), id: \.offset) { index, service in
-        if let url = URL(string: service.url) {
-          ServiceRow(service: service, url: url, health: health(index))
+      // Columns of compact rows keep each health beside its service at any width.
+      LazyVGrid(
+        columns: [
+          GridItem(.adaptive(minimum: 260, maximum: 420), spacing: 16, alignment: .leading)
+        ],
+        alignment: .leading, spacing: 2
+      ) {
+        ForEach(services.enumerated(), id: \.offset) { index, service in
+          if let url = URL(string: service.url) {
+            ServiceRow(service: service, url: url, health: health(index))
+          }
         }
       }
     }

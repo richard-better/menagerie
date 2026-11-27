@@ -8,9 +8,8 @@ struct FleetView: View {
       MachineStrip(model: model)
       ScrollView {
         MachineDetails(model: model)
-          .frame(maxWidth: Metrics.readableWidth, alignment: .leading)
+          .frame(maxWidth: .infinity, alignment: .leading)
           .padding(Metrics.panelPadding).padding(.top, 10)
-          .frame(maxWidth: .infinity)
       }
       .defaultScrollAnchor(.top).id(model.selected)
       // Scrolled content stays inside the panel instead of drawing under the strip.
@@ -48,14 +47,6 @@ struct FleetView: View {
           Button("Edit Fleet File", systemImage: "doc.text", action: model.editFleet)
             .help("Edit the fleet file")
         }
-        ToolbarItem {
-          Button("Inspector", systemImage: "sidebar.trailing") {
-            model.isInspectorPresented.toggle()
-          }.help("Show or hide the log and missing changes")
-        }
-      }
-      .inspector(isPresented: $model.isInspectorPresented) {
-        InspectorView(model: model).tint(Palette.tint)
       }
       .sheet(isPresented: $model.isCommitSheetPresented) { CommitSheet(model: model) }
       .confirmationDialog(

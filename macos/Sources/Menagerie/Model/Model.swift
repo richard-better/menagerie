@@ -13,21 +13,11 @@ import Observation
   var changes: [String: String] = [:]
   var checkout: Checkout?
   var updated: Date?
-  /// What the fleet window's inspector shows, if it is open.
-  var inspector: InspectorPanel?
-  var isInspectorPresented: Bool {
-    get { inspector != nil }
-    set { inspector = newValue ? (inspector ?? .log) : nil }
-  }
-  var showsLog: Bool {
-    get { inspector == .log }
-    set { inspector = newValue ? .log : nil }
-  }
-  var showsChanges: Bool {
-    get { inspector == .changes }
-    set { inspector = newValue ? .changes : nil }
-  }
   var isCommitSheetPresented = false
+  /// Clears a finished job's result from the window and the popover.
+  func dismissJob(_ name: String) {
+    if jobs[name]?.running == false { jobs[name] = nil }
+  }
   var jobs: [String: Job] = [:]
   var files: [Change] = []
   var included: Set<String> = []
@@ -95,7 +85,6 @@ import Observation
   }
   /// Terminals live in their own windows, so closing the fleet window keeps them.
   func closeWindow() {
-    if inspector != nil { inspector = nil }
     if isCommitSheetPresented { isCommitSheetPresented = false }
     if commitContext != nil && !committing { invalidateCommitPage() }
     if !committing && !drafting {
@@ -137,9 +126,7 @@ import Observation
   func closeTerminal(_ name: String) {
     terminals.removeValue(forKey: name)?.transport.stop()
   }
-  func toggleInspector(_ panel: InspectorPanel) {
-    inspector = inspector == panel ? nil : panel
-  }
+
   private(set) var generation = 0
   let fleetPath: String
   private let notifications: DeploymentNotifications
@@ -345,7 +332,6 @@ import Observation
     selected = name
     let job = Job()
     jobs[name] = job
-    inspector = .log
     return Task {
       var paths: Set<String> = []
       let logUpdates = Task {

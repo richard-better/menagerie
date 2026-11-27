@@ -82,7 +82,7 @@ private func reviewFleet(_ repo: String, branch: String = "main", command: Strin
   let gate = ReviewGate()
   model.deploy("clicked", action: .sync, run: { _, _, _ in await gate.wait() })
   #expect(
-    model.selected == "clicked" && model.inspector == .log && model.jobs["clicked"]?.running == true
+    model.selected == "clicked" && model.jobs["clicked"]?.running == true
   )
   model.deploy("first", action: .sync, run: { _, _, _ in Issue.record("Concurrent checkout job") })
   #expect(model.jobs["first"] == nil)
@@ -212,4 +212,15 @@ private func modelReviewRepository() throws -> URL {
   model.select(offset: 1)
   model.select(offset: 1)
   #expect(model.selected == "b")
+}
+
+@MainActor @Test func onlyFinishedJobsCanBeDismissed() {
+  let model = Model()
+  let job = Job()
+  model.jobs["box"] = job
+  model.dismissJob("box")
+  #expect(model.jobs["box"] === job)
+  job.running = false
+  model.dismissJob("box")
+  #expect(model.jobs["box"] == nil)
 }

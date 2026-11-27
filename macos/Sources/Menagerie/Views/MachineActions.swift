@@ -10,14 +10,8 @@ struct MachineActions: View {
   var body: some View {
     GlassEffectContainer {
       HStack(spacing: 8) {
-        Toggle("Changes", systemImage: "arrow.triangle.branch", isOn: $model.showsChanges)
-          .tint(model.showsChanges ? Palette.tint : nil)
-          .help("Commits this machine is missing")
         Button("Terminal", systemImage: "terminal", action: openTerminal)
           .disabled(!model.canOpenTerminal).tint(nil)
-        Toggle("Log", systemImage: "text.alignleft", isOn: $model.showsLog)
-          .tint(model.showsLog ? Palette.tint : nil)
-          .help("Output of the last sync")
         Spacer()
         Button("Sync", systemImage: "arrow.trianglehead.2.clockwise", action: model.syncSelected)
           .buttonStyle(.glassProminent).tint(Palette.tint).disabled(!model.canDeploySelected)
@@ -30,7 +24,7 @@ struct MachineActions: View {
         .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(.glass).fixedSize().tint(nil)
         .disabled(machine.sync == nil)
       }
-      .toggleStyle(.button).buttonStyle(.glass).controlSize(.large)
+      .buttonStyle(.glass).controlSize(.large)
     }
   }
 }
