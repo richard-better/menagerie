@@ -4,6 +4,9 @@ import SwiftUI
 
 struct ServiceIcon: View {
   let service: Service
+  /// On glass the tile takes a translucent system fill, so it adapts to what
+  /// shows through instead of sitting as an opaque block.
+  var onGlass = false
   private static let resources = Dictionary(
     uniqueKeysWithValues: (Bundle.main.urls(
       forResourcesWithExtension: "svg", subdirectory: "services") ?? []).map {
@@ -26,8 +29,13 @@ struct ServiceIcon: View {
       } else {
         Text(String(service.name.prefix(1)).uppercased()).font(.callout).bold()
       }
-    }.foregroundStyle(Palette.ink).frame(width: Metrics.serviceTile, height: Metrics.serviceTile)
-      .background(Palette.raised, in: .rect(cornerRadius: 6))
-      .accessibilityLabel(service.name)
+    }
+    .foregroundStyle(onGlass ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.ink))
+    .frame(width: Metrics.serviceTile, height: Metrics.serviceTile)
+    .background(
+      onGlass ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(Palette.raised),
+      in: .rect(cornerRadius: 6)
+    )
+    .accessibilityLabel(service.name)
   }
 }

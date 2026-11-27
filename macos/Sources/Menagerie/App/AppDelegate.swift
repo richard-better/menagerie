@@ -133,6 +133,11 @@ import SwiftUI
     hosting.sizingOptions = .preferredContentSize
     popover.contentViewController = hosting
   }
+  /// Takes key status, so the popover's controls look and respond as active,
+  /// including its prominent Sync buttons and keyboard focus.
+  func popoverDidShow(_ notification: Notification) {
+    popover.contentViewController?.view.window?.makeKey()
+  }
   func popoverDidClose(_ notification: Notification) {
     popover.contentViewController = nil
     if !FleetWindow.isVisible {

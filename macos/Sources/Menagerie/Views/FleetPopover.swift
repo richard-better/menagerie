@@ -31,7 +31,9 @@ struct FleetPopover: View {
       }
     }
     .frame(width: 420)
-    .foregroundStyle(Palette.ink)
+    // System styles, not the palette's fixed ink, so text stays legible on the
+    // popover's glass whatever shows through it.
+    .foregroundStyle(.primary)
     .tint(Palette.tint)
   }
 }

@@ -13,8 +13,11 @@ struct PopoverMachineRow: View {
       HStack(spacing: 12) {
         Button(action: show) {
           HStack(spacing: 10) {
-            DeviceIcon(machine: machine, status: model.status(name), size: 20, badge: 8)
-              .frame(width: 32)
+            DeviceIcon(
+              machine: machine, status: model.status(name), size: 20, badge: 8,
+              tint: AnyShapeStyle(.primary)
+            )
+            .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
               Text(name).font(.headline).lineLimit(1)
               if let job = model.jobs[name], !job.running, let result = job.result {
@@ -46,7 +49,8 @@ struct PopoverMachineRow: View {
         HStack(spacing: 4) {
           ForEach(machine.services.enumerated(), id: \.offset) { _, service in
             if let url = URL(string: service.url) {
-              Link(destination: url) { ServiceIcon(service: service) }.help(service.name)
+              Link(destination: url) { ServiceIcon(service: service, onGlass: true) }.help(
+                service.name)
             }
           }
         }

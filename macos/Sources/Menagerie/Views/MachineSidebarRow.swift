@@ -16,7 +16,7 @@ struct MachineSidebarRow: View {
     HStack(spacing: 10) {
       DeviceIcon(
         machine: machine, status: status, size: 16, badge: 7,
-        tint: selected ? .primary : Palette.ink
+        tint: selected ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.ink)
       )
       .frame(width: 24)
       Text(name).lineLimit(1).truncationMode(.middle)

@@ -18,7 +18,7 @@ struct DeviceIcon: View {
   var status: MachineStatus
   var size: CGFloat
   var badge: CGFloat
-  var tint: Color = Palette.ink
+  var tint: AnyShapeStyle = AnyShapeStyle(Palette.ink)
   var body: some View {
     let offset = badge / 3
     Image(systemName: symbol(machine)).font(.system(size: size)).foregroundStyle(tint)
