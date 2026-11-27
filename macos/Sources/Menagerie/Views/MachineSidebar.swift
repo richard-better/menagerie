@@ -1,8 +1,7 @@
 import MenagerieCore
 import SwiftUI
 
-/// The fleet as a source list, one row per machine, with the fleet's state and
-/// last update pinned to the bottom.
+/// The fleet as a source list, one row per machine.
 struct MachineSidebar: View {
   @Bindable var model: Model
   var body: some View {
@@ -18,6 +17,5 @@ struct MachineSidebar: View {
       }
     }
     .listStyle(.sidebar)
-    .safeAreaInset(edge: .bottom) { FleetFooter(model: model) }
   }
 }

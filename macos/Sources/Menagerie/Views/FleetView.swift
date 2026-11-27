@@ -24,7 +24,10 @@ struct FleetView: View {
         ToolbarSpacer(.flexible)
         ToolbarItemGroup {
           Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
-            .help("Check every machine now")
+            .help(
+              model.updated.map {
+                "Checked \($0.formatted(.relative(presentation: .named))). Check again now."
+              } ?? "Check every machine now")
           Button("Edit Fleet File", systemImage: "doc.text", action: model.editFleet)
             .help("Edit the fleet file")
         }

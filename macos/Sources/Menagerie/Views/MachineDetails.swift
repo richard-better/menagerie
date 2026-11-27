@@ -7,6 +7,10 @@ struct MachineDetails: View {
   @Environment(\.openWindow) private var openWindow
   var body: some View {
     VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
+      if let error = model.error {
+        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.amber)
+          .textSelection(.enabled)
+      }
       if let machine = model.fleet?.machines[model.selected] {
         let report = model.detailsReport(model.selected)
         MachineHeader(
@@ -15,11 +19,6 @@ struct MachineDetails: View {
         MachineActions(model: model, machine: machine, openTerminal: openTerminal)
         if let job = model.jobs[model.selected] {
           SyncLogCard(job: job) { model.dismissJob(model.selected) }.id(ObjectIdentifier(job))
-        }
-        if model.status(model.selected).needsSync,
-          let missing = model.missingChanges(model.selected), !missing.isEmpty
-        {
-          MissingCommits(text: missing)
         }
         Divider()
         if let note = model.comparisonNote(model.selected) {

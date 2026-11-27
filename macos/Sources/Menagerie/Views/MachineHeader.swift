@@ -1,8 +1,9 @@
 import MenagerieCore
 import SwiftUI
 
-/// The selected machine's name, role and management on the left; on the right,
-/// how far it has drifted from your checkout and the build it runs.
+/// The selected machine's name and management on the left; on the right, its
+/// drift label and the build it runs. Drift is in words only for the tooltip and
+/// VoiceOver.
 struct MachineHeader: View {
   var name: String
   var machine: Machine
@@ -11,8 +12,7 @@ struct MachineHeader: View {
   var body: some View {
     HStack(alignment: .top) {
       VStack(alignment: .leading, spacing: 4) {
-        Text(name).font(.title2).bold().textSelection(.enabled)
-        if let role = machine.role { Text(role).font(.title3).foregroundStyle(Palette.muted) }
+        Text(name).font(.title2).bold().textSelection(.enabled).help(machine.role ?? "")
         Text(machineSubtitle(machine, uptime: report?.probes.system.value?.uptimeS))
           .font(.callout).foregroundStyle(Palette.muted)
       }
@@ -21,8 +21,7 @@ struct MachineHeader: View {
         // Only drift is worth words: online shows as the badge, in sync as nothing.
         if let drift = driftDescription(status) {
           Text(status.label).font(.title2).monospacedDigit().foregroundStyle(Palette.amber)
-            .accessibilityLabel(drift)
-          Text(drift).font(.callout).foregroundStyle(Palette.amber).accessibilityHidden(true)
+            .help(drift).accessibilityLabel(drift)
         }
         if let report, report.probes.revision.isFresh(now: report.agent.now),
           let revision = report.probes.revision.value

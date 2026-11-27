@@ -143,10 +143,6 @@ import Observation
   private var polling = false
   private var comparing = false
   var attention: Int { fleet?.order.filter { status($0).needsSync }.count ?? 0 }
-  var summary: String {
-    let online = fleet?.order.filter { status($0).online }.count ?? 0
-    return "\(attention) needs sync · \(online)/\(fleet?.order.count ?? 0) online"
-  }
   func status(_ name: String) -> MachineStatus {
     guard let machine = fleet?.machines[name] else { return .noAgent }
     return (observations[name] ?? LiveReport()).status(machine: machine, drift: drift)

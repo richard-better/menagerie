@@ -21,8 +21,6 @@ struct PopoverMachineRow: View {
                 Text(result).font(.callout)
                   .foregroundStyle(result == "Succeeded" ? Palette.green : Palette.amber)
                   .lineLimit(2).help(result)
-              } else if let role = machine.role {
-                Text(role).font(.callout).foregroundStyle(Palette.muted).lineLimit(1)
               }
             }
           }
