@@ -19,7 +19,6 @@ struct FleetPopover: View {
             HStack(spacing: 12) {
               Button {
                 model.selected = name
-                model.page = "details"
                 open()
               } label: {
                 HStack(spacing: 10) {

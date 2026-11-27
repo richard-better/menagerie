@@ -1,8 +1,9 @@
 import MenagerieCore
 import SwiftUI
 
-struct CommitPage: View {
+struct CommitSheet: View {
   @Bindable var model: Model
+  @Environment(\.dismiss) private var dismiss
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Text("Commit checkout changes").font(.title2)
@@ -37,14 +38,17 @@ struct CommitPage: View {
       ).disabled(model.committing)
       Text(model.commitNote).font(.caption).textSelection(.enabled)
       HStack {
+        Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
         Button(model.drafting ? "Drafting…" : "Draft message", action: model.draft).disabled(
           model.drafting || model.committing || model.loadingChanges
             || model.commitContext?.draftCommand == nil)
         Spacer()
         Button(model.committing ? "Committing…" : "Commit and push", action: model.commit)
-          .buttonStyle(.glassProminent).disabled(
+          .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction).disabled(
             model.committing || model.drafting || model.included.isEmpty || model.message.isEmpty)
       }.buttonStyle(.glass)
     }
+    .padding(20)
+    .frame(minWidth: 560, idealWidth: 620, minHeight: 440, idealHeight: 520)
   }
 }

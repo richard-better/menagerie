@@ -4,6 +4,7 @@ import SwiftUI
 /// keyboard paths for everything the fleet window offers.
 struct MachineCommands: Commands {
   @Bindable var model: Model
+  @Environment(\.openWindow) private var openWindow
   var body: some Commands {
     CommandGroup(replacing: .newItem) {}
     CommandGroup(after: .appSettings) {
@@ -18,11 +19,11 @@ struct MachineCommands: Commands {
       Button("Roll Back…") { model.requestRollback(model.selected) }
         .disabled(!model.canDeploySelected)
       Divider()
-      Button("Open Terminal", action: model.openTerminal).keyboardShortcut("t")
+      Button("Open Terminal", action: openTerminal).keyboardShortcut("t")
         .disabled(!model.canOpenTerminal)
-      Button("Show Log") { model.page = "log" }.keyboardShortcut(
-        "l", modifiers: [.command, .option])
-      Button("Show Missing Changes") { model.page = "changes" }
+      Button("Show Log") { model.inspector = .log }
+        .keyboardShortcut("l", modifiers: [.command, .option])
+      Button("Show Missing Changes") { model.inspector = .changes }
         .keyboardShortcut("c", modifiers: [.command, .option])
       Button("Commit Checkout Changes…", action: model.loadChanges)
         .disabled(model.fleet?.repoPath == nil)
@@ -41,6 +42,11 @@ struct MachineCommands: Commands {
           }
         }
       }.pickerStyle(.inline).labelsHidden()
+    }
+  }
+  private func openTerminal() {
+    if model.startTerminal(model.selected) != nil {
+      openWindow(id: TerminalWindow.id, value: model.selected)
     }
   }
 }

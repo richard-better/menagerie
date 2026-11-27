@@ -33,7 +33,7 @@ func fleetReloadEndsSessionsWithChangedDestinations(change: String) async throws
   let model = Model(path: path.path)
   await model.reload()
   model.selected = "test"
-  model.openTerminal()
+  model.startTerminal(model.selected)
   let session = try #require(model.terminals["test"])
   defer { session.transport.stop() }
   await model.reload()
@@ -44,7 +44,7 @@ func fleetReloadEndsSessionsWithChangedDestinations(change: String) async throws
     : change == "remove" ? "version: 1\nmachines: {}" : "invalid: ["
   try replacement.write(to: path, atomically: true, encoding: .utf8)
   await model.reload()
-  #expect(model.terminals.isEmpty && model.page == "details")
+  #expect(model.terminals.isEmpty)
   #expect(!session.transport.input.enqueue(Data("must not reach old host".utf8)))
 }
 
@@ -72,6 +72,6 @@ func localTerminalFallsBackWhenCheckoutIsNotADirectory(isFile: Bool) throws {
   #expect(model.canOpenTerminal)
   model.selected = "none"
   #expect(!model.canOpenTerminal)
-  model.openTerminal()
-  #expect(model.terminals.isEmpty && model.page == "details")
+  model.startTerminal(model.selected)
+  #expect(model.terminals.isEmpty)
 }

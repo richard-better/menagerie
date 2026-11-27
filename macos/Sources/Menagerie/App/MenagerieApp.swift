@@ -22,6 +22,12 @@ import SwiftUI
       ProcessInfo.processInfo.arguments.contains("--show-window") ? .presented : .suppressed
     )
     .commands { MachineCommands(model: model) }
+    WindowGroup("Terminal", id: TerminalWindow.id, for: String.self) { $name in
+      if let name { TerminalWindow(model: model, name: name) }
+    }
+    .defaultSize(width: 760, height: 480)
+    .defaultLaunchBehavior(.suppressed)
+    .restorationBehavior(.disabled)
     Settings { SettingsView(model: model) }
   }
 }

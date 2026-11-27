@@ -13,7 +13,13 @@ import Observation
   var changes: [String: String] = [:]
   var checkout: Checkout?
   var updated: Date?
-  var page = "details"
+  /// What the fleet window's inspector shows, if it is open.
+  var inspector: InspectorPanel?
+  var isInspectorPresented: Bool {
+    get { inspector != nil }
+    set { inspector = newValue ? (inspector ?? .log) : nil }
+  }
+  var isCommitSheetPresented = false
   var jobs: [String: Job] = [:]
   var files: [Change] = []
   var included: Set<String> = []
@@ -79,10 +85,10 @@ import Observation
     mutatingCheckouts.formUnion(keys)
     return keys
   }
+  /// Terminals live in their own windows, so closing the fleet window keeps them.
   func closeWindow() {
-    for terminal in terminals.values { terminal.transport.stop() }
-    if !terminals.isEmpty { terminals.removeAll() }
-    if page != "details" { page = "details" }
+    if inspector != nil { inspector = nil }
+    if isCommitSheetPresented { isCommitSheetPresented = false }
     if commitContext != nil && !committing { invalidateCommitPage() }
     if !committing && !drafting {
       if !files.isEmpty { files = [] }
@@ -107,17 +113,24 @@ import Observation
     let index = order.firstIndex(of: selected) ?? 0
     selected = order[((index + offset) % order.count + order.count) % order.count]
   }
-  var canOpenTerminal: Bool {
-    guard let machine = fleet?.machines[selected] else { return false }
-    return TerminalSession.command(machine: machine, name: selected) != nil
+  var canOpenTerminal: Bool { canOpenTerminal(selected) }
+  func canOpenTerminal(_ name: String) -> Bool {
+    guard let machine = fleet?.machines[name] else { return false }
+    return TerminalSession.command(machine: machine, name: name) != nil
   }
-  func openTerminal() {
-    guard canOpenTerminal, let machine = fleet?.machines[selected] else { return }
-    if terminals[selected] == nil || terminals[selected]?.transport.finished == true {
-      terminals[selected] = TerminalSession(
-        machine: machine, name: selected)
+  /// The machine's shell session, reusing a live one and replacing a finished one.
+  @discardableResult func startTerminal(_ name: String) -> TerminalSession? {
+    guard canOpenTerminal(name), let machine = fleet?.machines[name] else { return nil }
+    if terminals[name] == nil || terminals[name]?.transport.finished == true {
+      terminals[name] = TerminalSession(machine: machine, name: name)
     }
-    page = "terminal"
+    return terminals[name]
+  }
+  func closeTerminal(_ name: String) {
+    terminals.removeValue(forKey: name)?.transport.stop()
+  }
+  func toggleInspector(_ panel: InspectorPanel) {
+    inspector = inspector == panel ? nil : panel
   }
   private(set) var generation = 0
   let fleetPath: String
@@ -193,7 +206,6 @@ import Observation
         terminals.removeValue(forKey: name)
       }
     }
-    if page == "terminal", terminals[selected] == nil { page = "details" }
   }
   func reload() async {
     let path = fleetPath
@@ -325,7 +337,7 @@ import Observation
     selected = name
     let job = Job()
     jobs[name] = job
-    page = "log"
+    inspector = .log
     return Task {
       var paths: Set<String> = []
       let logUpdates = Task {
@@ -368,7 +380,7 @@ import Observation
     invalidateCommitPage()
     commitContext = captured
     let token = commitGeneration
-    page = "commit"
+    isCommitSheetPresented = true
     commitNote = "Loading changes…"
     loadingChanges = true
     return Task {

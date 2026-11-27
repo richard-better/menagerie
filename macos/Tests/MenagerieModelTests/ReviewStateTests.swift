@@ -82,7 +82,8 @@ private func reviewFleet(_ repo: String, branch: String = "main", command: Strin
   let gate = ReviewGate()
   model.deploy("clicked", action: .sync, run: { _, _, _ in await gate.wait() })
   #expect(
-    model.selected == "clicked" && model.page == "log" && model.jobs["clicked"]?.running == true)
+    model.selected == "clicked" && model.inspector == .log && model.jobs["clicked"]?.running == true
+  )
   model.deploy("first", action: .sync, run: { _, _, _ in Issue.record("Concurrent checkout job") })
   #expect(model.jobs["first"] == nil)
   model.jobs["clicked"]?.cancel.cancel()

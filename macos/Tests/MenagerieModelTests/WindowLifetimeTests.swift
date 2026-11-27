@@ -20,13 +20,14 @@ import Testing
   #expect(session.view.transport === session.transport)
 }
 
-@MainActor @Test func closingWindowDropsSessionsAndDraftButPreservesSelectionAndJobs() throws {
+@MainActor @Test func closingWindowDropsPanelsAndDraftButKeepsSelectionJobsAndTerminals() throws {
   let model = Model()
   let fleet = try Fleet.parse("version: 1\nmachines: {first: {}, test: {}}")
   model.fleet = fleet
   let machine = fleet.machines["test"]!
   model.selected = "test"
-  model.page = "terminal"
+  model.inspector = .log
+  model.isCommitSheetPresented = true
   model.message = "draft"
   model.included = ["file"]
   model.terminals["test"] = TerminalSession(machine: machine, name: "test")
@@ -34,7 +35,10 @@ import Testing
   model.jobs["test"] = job
   model.closeWindow()
   #expect(model.selected == "test")
-  #expect(model.page == "details")
+  #expect(model.inspector == nil && !model.isCommitSheetPresented)
+  // Terminals have their own windows and outlive the fleet window.
+  #expect(model.terminals["test"] != nil)
+  model.closeTerminal("test")
   #expect(model.terminals.isEmpty)
   #expect(model.message.isEmpty && model.included.isEmpty)
   #expect(model.jobs["test"] === job && !job.cancel.isCancelled)
@@ -45,7 +49,8 @@ import Testing
   let notifications = Mutex(0)
   withObservationTracking {
     _ = model.terminals
-    _ = model.page
+    _ = model.inspector
+    _ = model.isCommitSheetPresented
     _ = model.files
     _ = model.included
     _ = model.message
