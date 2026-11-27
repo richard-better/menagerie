@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "skills": {
+    "appkit-interop": {
+      "source": "openai/plugins",
+      "path": "plugins/build-macos-apps/skills/appkit-interop",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "entry": "sha256-804e83de7c425da0efbedc2099f81f27209baeb4b1d7cfbba2af9dd193384efe",
+      "hash": "sha256-af2a9488c2f8277dbe06b8225859c862eba3886df21f8eed7c0d30fa64ff758e"
+    },
+    "build-run-debug": {
+      "source": "openai/plugins",
+      "path": "plugins/build-macos-apps/skills/build-run-debug",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "entry": "sha256-62afa808688db1345b5ea949ca511609d8f11cea1da29a21a4196992eab4f46c",
+      "hash": "sha256-aadbe933bd6e5ca3f22a84721d369f338d48e415b82404ee01a2b99b8b977542"
+    },
+    "liquid-glass": {
+      "source": "openai/plugins",
+      "path": "plugins/build-macos-apps/skills/liquid-glass",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "entry": "sha256-5b0ce177f735b661d2bb4e002fa315e7d30b5df80e34e6ff48b2cccce9bb8145",
+      "hash": "sha256-22f7d58ac9fcc931cd4c692079397dbf1c0cfe5f089de6228ff85da6ae726e33"
+    },
+    "packaging-notarization": {
+      "source": "openai/plugins",
+      "path": "plugins/build-macos-apps/skills/packaging-notarization",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "entry": "sha256-917ca78d353c2c63f2b9f3a8934fb5fd3e80a5f41e62214eb649fcd27e7847a1",
+      "hash": "sha256-2cfd260266f2316469529ede3899fb0e69cbc80891db1083b276b2534851351f"
+    },
+    "signing-entitlements": {
+      "source": "openai/plugins",
+      "path": "plugins/build-macos-apps/skills/signing-entitlements",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "entry": "sha256-85876fa644b96e00c78c5b4ef3b356973cef9905d1476955a2890581326f2015",
+      "hash": "sha256-de0d2589f67f0f7917bbbc5212da91aeaa403ad0fdf0c1199ef452216bbf2559"
+    },
+    "swiftpm-macos": {
+      "source": "openai/plugins",
+      "path": "plugins/build-macos-apps/skills/swiftpm-macos",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "entry": "sha256-f04561c0f9f565512527cb82ba2cd8a0a5dce988faa4a400ddfcfe3d1e870c69",
+      "hash": "sha256-8128496c7ad151e664d4333e415918bbf612cc249e7cdd6ba676157f80a3f5d4"
+    },
+    "swiftui-patterns": {
+      "source": "openai/plugins",
+      "path": "plugins/build-macos-apps/skills/swiftui-patterns",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "entry": "sha256-046c18b11f388826687ec3d08e39599393727656c6af6511890fd13342460132",
+      "hash": "sha256-7b570136ae12e6bc9c62dc2cc52b9fe15b9b8bfa042812d9a3bd65ac99bda070"
+    },
+    "telemetry": {
+      "source": "openai/plugins",
+      "path": "plugins/build-macos-apps/skills/telemetry",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "entry": "sha256-47f0f1774f2b477324d322eb06c8f773c7b1e19fef3bcc4c1daeca33c574013b",
+      "hash": "sha256-33c69f45a4fb4d17bc9bc490154a74f76c8882f0181e2e6555ad1fd979b2c909"
+    },
+    "test-triage": {
+      "source": "openai/plugins",
+      "path": "plugins/build-macos-apps/skills/test-triage",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "entry": "sha256-acf3a4bb21e0d46bc589365c75ce56d470fc9b37293b964316f6650b10a5816f",
+      "hash": "sha256-1417b7537309817d34719623a507ef7fda140ef39aa9f6ac75ac62018379b2c9"
+    },
+    "view-refactor": {
+      "source": "openai/plugins",
+      "path": "plugins/build-macos-apps/skills/view-refactor",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "entry": "sha256-8303bbfee0846c4d3b3eedefa8da418eec3d6b6df2377f5397e20e5b2a12b501",
+      "hash": "sha256-429f0ae435547fd8eea30e23e248160ae7a735ad141a54597746d57006473316"
+    },
+    "window-management": {
+      "source": "openai/plugins",
+      "path": "plugins/build-macos-apps/skills/window-management",
+      "commit": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "entry": "sha256-23a56b2ba7faa548b5029aa936dff15f7c45d6a0868da531a666e70f9f22b513",
+      "hash": "sha256-e50e9d586ad5fa40b9f2950194bbd52ccf322a346d620755d9aabe61a6915177"
+    }
+  }
+}

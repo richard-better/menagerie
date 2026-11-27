@@ -1,0 +1,42 @@
+# Project skills, installed by skillsfile (https://github.com/richard-better/skillsfile)
+# into .agents/skills; .claude/skills links there. Run `npx skillsfile` to install,
+# `npx skillsfile update` to move to upstream HEAD.
+
+x-macos: &macos
+  source: openai/plugins
+
+skills:
+  # openai/plugins: build-macos-apps
+  appkit-interop:
+    <<: *macos
+    path: plugins/build-macos-apps/skills/appkit-interop
+  build-run-debug:
+    <<: *macos
+    path: plugins/build-macos-apps/skills/build-run-debug
+  liquid-glass:
+    <<: *macos
+    path: plugins/build-macos-apps/skills/liquid-glass
+  packaging-notarization:
+    <<: *macos
+    path: plugins/build-macos-apps/skills/packaging-notarization
+  signing-entitlements:
+    <<: *macos
+    path: plugins/build-macos-apps/skills/signing-entitlements
+  swiftpm-macos:
+    <<: *macos
+    path: plugins/build-macos-apps/skills/swiftpm-macos
+  swiftui-patterns:
+    <<: *macos
+    path: plugins/build-macos-apps/skills/swiftui-patterns
+  telemetry:
+    <<: *macos
+    path: plugins/build-macos-apps/skills/telemetry
+  test-triage:
+    <<: *macos
+    path: plugins/build-macos-apps/skills/test-triage
+  view-refactor:
+    <<: *macos
+    path: plugins/build-macos-apps/skills/view-refactor
+  window-management:
+    <<: *macos
+    path: plugins/build-macos-apps/skills/window-management
