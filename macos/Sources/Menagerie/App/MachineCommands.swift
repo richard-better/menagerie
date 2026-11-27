@@ -21,6 +21,10 @@ struct MachineCommands: Commands {
       Divider()
       Button("Open Terminal", action: openTerminal).keyboardShortcut("t")
         .disabled(!model.canOpenTerminal)
+      Button(model.isHistoryPresented ? "Hide History" : "Show History") {
+        model.isHistoryPresented.toggle()
+      }
+      .keyboardShortcut("y")
       Button("Commit Checkout Changes…", action: model.loadChanges)
         .disabled(model.fleet?.repoPath == nil)
       Divider()

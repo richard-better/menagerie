@@ -12,8 +12,18 @@ import Observation
   var driftErrors: [String: String] = [:]
   var changes: [String: String] = [:]
   var checkout: Checkout?
+  /// Recent commits of the checkout, with where origin, HEAD and each machine sit.
+  var history: GitHistory?
   var updated: Date?
   var isCommitSheetPresented = false
+  var isHistoryPresented = false
+  /// The commit a machine reports it was built from, while its report is fresh.
+  func revision(_ name: String, now: Date = Date()) -> String? {
+    guard let report = detailsReport(name, now: now),
+      report.probes.revision.isFresh(now: report.agent.now)
+    else { return nil }
+    return report.probes.revision.value?.rev
+  }
   /// The selection as a source list binds it: nil while the fleet is empty.
   var sidebarSelection: String? {
     get { selected.isEmpty ? nil : selected }
@@ -220,6 +230,7 @@ import Observation
         drift = [:]
         driftErrors = [:]
         checkout = nil
+        history = nil
         changes = [:]
       }
       fleet = new
@@ -234,6 +245,7 @@ import Observation
         drift = [:]
         driftErrors = [:]
         checkout = nil
+        history = nil
         changes = [:]
       }
       fleet = nil
@@ -294,6 +306,7 @@ import Observation
     driftErrors = result.driftErrors
     changes = result.changes
     checkout = result.checkout
+    history = result.history
   }
   private func publishHealth(_ result: [String: String], generation: Int) {
     guard generation == self.generation else { return }

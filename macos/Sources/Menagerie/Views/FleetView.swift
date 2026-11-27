@@ -16,6 +16,9 @@ struct FleetView: View {
       }
       .defaultScrollAnchor(.top).id(model.selected)
       .background(Palette.panel)
+      .inspector(isPresented: $model.isHistoryPresented) {
+        HistoryPanel(model: model).tint(Palette.tint)
+      }
       // The window keeps the machine's name for the Window menu and Mission
       // Control; the detail shows it large, so the toolbar does not repeat it.
       .navigationTitle(model.selected.isEmpty ? "Menagerie" : model.selected)
@@ -30,6 +33,12 @@ struct FleetView: View {
               } ?? "Check every machine now")
           Button("Edit Fleet File", systemImage: "doc.text", action: model.editFleet)
             .help("Edit the fleet file")
+        }
+        ToolbarItem {
+          Button("History", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90") {
+            model.isHistoryPresented.toggle()
+          }
+          .help("Show the checkout's history and where each machine is")
         }
       }
     }

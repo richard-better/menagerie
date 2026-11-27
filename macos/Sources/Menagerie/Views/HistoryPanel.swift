@@ -1,0 +1,23 @@
+import MenagerieCore
+import SwiftUI
+
+/// The checkout's recent history as a commit graph, with badges where origin,
+/// your checkout and each machine sit. Commits the selected machine is missing
+/// have amber dots.
+struct HistoryPanel: View {
+  var model: Model
+  var body: some View {
+    Group {
+      if model.fleet?.repoPath == nil {
+        ContentUnavailableView(
+          "No Checkout", systemImage: "point.3.connected.trianglepath.dotted",
+          description: Text("Add repo: to the fleet file to see its history here."))
+      } else if let history = model.history, !history.commits.isEmpty {
+        HistoryList(history: history, model: model)
+      } else {
+        ProgressView("Loading History…").frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+    }
+    .inspectorColumnWidth(min: 320, ideal: 440, max: 720)
+  }
+}

@@ -78,3 +78,44 @@ import Testing
   set[contains: "a"] = false
   #expect(set == ["b"] && set[contains: "b"] && !set[contains: "a"])
 }
+
+private func commit(_ hash: String, _ parents: String...) -> GitHistory.Commit {
+  GitHistory.Commit(hash: hash, parents: parents, subject: hash, date: .now)
+}
+
+@Test func linearHistoryStaysInOneLane() {
+  let graph = CommitGraph([commit("c", "b"), commit("b", "a"), commit("a")])
+  #expect(graph.width == 1)
+  #expect(graph.rows.map(\.lane) == [0, 0, 0])
+  #expect(graph.rows.map(\.fromAbove) == [false, true, true])
+  #expect(graph.rows.map(\.toBelow) == [true, true, false])
+}
+
+@Test func mergesForkAndBranchesJoin() {
+  // m merges b2 into a2; both branches start from a1.
+  let graph = CommitGraph([
+    commit("m", "a2", "b2"), commit("b2", "a1"), commit("a2", "a1"), commit("a1"),
+  ])
+  #expect(graph.width == 2)
+  #expect(graph.rows[0] == .init(lane: 0, toBelow: true, forks: [1]))
+  #expect(graph.rows[1] == .init(lane: 1, fromAbove: true, toBelow: true, through: [0]))
+  #expect(graph.rows[2] == .init(lane: 0, fromAbove: true, toBelow: true, through: [1]))
+  #expect(graph.rows[3] == .init(lane: 0, fromAbove: true, joins: [1]))
+}
+
+@Test func separateTipsTakeTheirOwnLanes() {
+  // A machine built from a commit origin no longer has: two tips, one root.
+  let graph = CommitGraph([commit("o", "r"), commit("x", "r"), commit("r")])
+  #expect(graph.rows.map(\.lane) == [0, 1, 0])
+  #expect(graph.rows[2].joins == [1])
+}
+
+@Test func missingCommitsAreUpstreamOnlyAncestors() {
+  let history = GitHistory(
+    commits: [commit("c", "b"), commit("x", "a"), commit("b", "a"), commit("a")], branch: "main",
+    upstream: "c", head: "c")
+  #expect(history.missing(from: "a") == ["b", "c"])
+  #expect(history.missing(from: "x") == ["b", "c"])
+  #expect(history.missing(from: "c").isEmpty)
+  #expect(history.missing(from: "unknown").isEmpty)
+}
