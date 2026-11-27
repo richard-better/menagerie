@@ -4,6 +4,7 @@
 #
 #   scripts/bundle              # target/Menagerie.app, signed
 #   scripts/bundle --notarize   # ...and notarized, so the administrator prompt offers Touch ID
+#   scripts/bundle --relaunch   # ...then quit the running copy and open the new build
 #
 # Signing uses $MENAGERIE_SIGN_IDENTITY, else the first "Developer ID Application" identity
 # in the keychain. Notarizing uses the notarytool keychain profile $MENAGERIE_NOTARY_PROFILE
@@ -16,11 +17,13 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 notarize=false
+relaunch=false
 for arg in "$@"; do
   case "$arg" in
   --notarize) notarize=true ;;
+  --relaunch) relaunch=true ;;
   *)
-    echo "usage: scripts/bundle [--notarize]" >&2
+    echo "usage: scripts/bundle [--notarize] [--relaunch]" >&2
     exit 2
     ;;
   esac
@@ -81,4 +84,23 @@ if $notarize; then
   xcrun stapler staple "$app"
   spctl --assess --type execute --verbose "$app"
   rm -f "$zip"
+fi
+
+if $relaunch; then
+  # Quit through the app, so it cancels jobs and ends terminal sessions, then
+  # wait for it before opening the new build.
+  bundle_id=me.richardb.menagerie
+  if pgrep -f "$root/$app/Contents/MacOS/Menagerie" >/dev/null; then
+    osascript -e "tell application id \"$bundle_id\" to quit" 2>/dev/null || true
+  fi
+  for _ in $(seq 1 100); do
+    pgrep -f "$root/$app/Contents/MacOS/Menagerie" >/dev/null || break
+    sleep 0.1
+  done
+  if pgrep -f "$root/$app/Contents/MacOS/Menagerie" >/dev/null; then
+    echo "Menagerie did not quit; not relaunching" >&2
+    exit 1
+  fi
+  open "$app"
+  echo "Relaunched $app"
 fi
