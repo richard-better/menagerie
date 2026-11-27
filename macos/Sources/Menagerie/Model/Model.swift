@@ -431,7 +431,6 @@ import Observation
     let token = commitGeneration
     Task {
       var checkoutPaths: Set<String> = []
-      var failure: String?
       do {
         guard let claimed = await claim([repo]) else {
           resolvingCheckout = false
