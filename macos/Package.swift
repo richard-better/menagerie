@@ -21,7 +21,11 @@ let package = Package(
       linkerSettings: [.unsafeFlags(["-L" + root + "/target/ghostty/lib"])]),
     .target(name: "AdminBridge", linkerSettings: [.linkedFramework("Security")]),
     .target(name: "MenagerieCore", dependencies: ["Yams", "AdminBridge", "GhosttyBridge"]),
-    .executableTarget(name: "Menagerie", dependencies: ["MenagerieCore"]),
+    .executableTarget(
+      name: "Menagerie", dependencies: ["MenagerieCore"],
+      // The vendored Xit code's license and notes ship in the app bundle, not
+      // as SwiftPM resources.
+      exclude: ["Vendor/Xit/LICENSE", "Vendor/Xit/README.md"]),
     .testTarget(name: "MenagerieCoreTests", dependencies: ["MenagerieCore"]),
     .testTarget(name: "MenagerieModelTests", dependencies: ["Menagerie", "MenagerieCore"]),
   ]

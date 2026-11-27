@@ -51,6 +51,9 @@ cp assets/brand/menubar.png "$app/Contents/Resources/menubar.png"
 cp examples/fleet.yaml "$app/Contents/Resources/fleet-example.yaml"
 cp assets/brand/Menagerie.icns "$app/Contents/Resources/Menagerie.icns"
 cp -R assets/services "$app/Contents/Resources/services"
+mkdir -p "$app/Contents/Resources/Licenses"
+cp LICENSE "$app/Contents/Resources/Licenses/Menagerie.txt"
+cp macos/Sources/Menagerie/Vendor/Xit/LICENSE "$app/Contents/Resources/Licenses/Xit-Apache-2.0.txt"
 cat >"$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
