@@ -17,7 +17,7 @@ import SwiftUI
             live: model.observations[model.selected]?.report != nil,
             sequence: WindowTiming.shared.sequence))
     }
-    .defaultSize(width: 820, height: 760)
+    .defaultSize(width: 1000, height: 720)
     .defaultLaunchBehavior(
       ProcessInfo.processInfo.arguments.contains("--show-window") ? .presented : .suppressed
     )

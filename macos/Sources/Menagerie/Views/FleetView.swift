@@ -1,67 +1,48 @@
 import MenagerieCore
 import SwiftUI
 
+/// The fleet window: machines in a sidebar, the selected machine in the detail.
 struct FleetView: View {
   @Bindable var model: Model
   var body: some View {
-    VStack(spacing: 0) {
-      MachineStrip(model: model)
+    NavigationSplitView {
+      MachineSidebar(model: model)
+        .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
+    } detail: {
       ScrollView {
         MachineDetails(model: model)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(Metrics.panelPadding).padding(.top, 10)
+          .padding(Metrics.panelPadding)
       }
       .defaultScrollAnchor(.top).id(model.selected)
-      // Scrolled content stays inside the panel instead of drawing under the strip.
-      .clipped()
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .background(
-        NotchedPanel(fraction: selectedFraction).fill(Palette.panel)
-          .animation(.snappy, value: selectedFraction))
-      HStack {
-        Text(model.error ?? model.summary).lineLimit(1)
-        Spacer()
-        if let updated = model.updated {
-          // Polls land every ten seconds; a clock ticking by the second is noise.
-          TimelineView(.periodic(from: .now, by: 30)) { _ in
-            Text("Updated \(updated, format: .relative(presentation: .named))")
-          }
-          .help(updated.formatted(date: .omitted, time: .standard))
-        }
-      }.font(.callout).foregroundStyle(Palette.muted)
-        .padding(.horizontal, Metrics.rowPadding).padding(.vertical, 8)
-    }.foregroundStyle(Palette.ink).background(Palette.background).tint(Palette.tint)
-      .frame(minWidth: 680, minHeight: 520)
-      // One surface from the traffic lights down to the panel, as in the
-      // reference: no title, no separate title bar colour.
+      .background(Palette.panel)
+      // The window keeps the machine's name for the Window menu and Mission
+      // Control; the detail shows it large, so the toolbar does not repeat it.
+      .navigationTitle(model.selected.isEmpty ? "Menagerie" : model.selected)
       .toolbar(removing: .title)
-      .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
       .toolbar {
-        // Pinned right: without a title the default placement drifts left,
-        // next to the traffic lights.
         ToolbarSpacer(.flexible)
-        ToolbarItem {
+        ToolbarItemGroup {
           Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
-        }
-        ToolbarItem {
+            .help("Check every machine now")
           Button("Edit Fleet File", systemImage: "doc.text", action: model.editFleet)
             .help("Edit the fleet file")
         }
       }
-      .sheet(isPresented: $model.isCommitSheetPresented) { CommitSheet(model: model) }
-      .confirmationDialog(
-        "Roll back \(model.rollbackRequest ?? "")?", isPresented: $model.isConfirmingRollback,
-        titleVisibility: .visible
-      ) {
-        Button("Roll Back", role: .destructive, action: model.confirmRollback)
-      } message: {
-        Text(
-          "This switches the machine to its previous generation. Sync again to return to your checkout."
-        )
-      }
-  }
-  var selectedFraction: CGFloat {
-    let order = model.fleet?.order ?? []
-    return (CGFloat(order.firstIndex(of: model.selected) ?? 0) + 0.5) / CGFloat(max(1, order.count))
+    }
+    .foregroundStyle(Palette.ink)
+    .tint(Palette.tint)
+    .frame(minWidth: 760, minHeight: 520)
+    .sheet(isPresented: $model.isCommitSheetPresented) { CommitSheet(model: model) }
+    .confirmationDialog(
+      "Roll back \(model.rollbackRequest ?? "")?", isPresented: $model.isConfirmingRollback,
+      titleVisibility: .visible
+    ) {
+      Button("Roll Back", role: .destructive, action: model.confirmRollback)
+    } message: {
+      Text(
+        "This switches the machine to its previous generation. Sync again to return to your checkout."
+      )
+    }
   }
 }
