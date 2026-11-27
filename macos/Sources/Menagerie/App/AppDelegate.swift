@@ -18,6 +18,12 @@ import SwiftUI
   #endif
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.setActivationPolicy(.accessory)
+    // For inspecting both appearances without changing the system's setting.
+    switch ProcessInfo.processInfo.environment["MENAGERIE_APPEARANCE"] {
+    case "light": NSApp.appearance = NSAppearance(named: .aqua)
+    case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+    default: break
+    }
     // A menu bar app while windowless; a regular app, with a menu bar and Dock
     // icon, while any of its windows is open.
     for name in [
