@@ -38,6 +38,9 @@ struct TerminalPage: NSViewRepresentable {
 }
 @MainActor final class TerminalGridView: NSView {
   var transport: PTYSession?
+  /// Where the "Use Option as Meta key" preference is read, at each keystroke.
+  var defaults = UserDefaults.standard
+  static let optionAsMetaKey = "terminal.optionAsMeta"
   private(set) var pasteNotice: String?
   private var frameState = TerminalFrame()
   private var revision: UInt64 = 0
@@ -160,14 +163,20 @@ struct TerminalPage: NSViewRepresentable {
         }
       }
     }
-    if let cursor = frameState.cursor {
+    if frameState.cursor != nil {
       color(0xc5dcc0).setStroke()
-      NSBezierPath(
-        rect: NSRect(
-          x: 10 + CGFloat(cursor.column) * cellWidth, y: 10 + CGFloat(cursor.row) * 16,
-          width: cellWidth, height: 16
-        ).insetBy(dx: 0.5, dy: 0.5)
-      ).stroke()
+      NSBezierPath(rect: cursorRect.insetBy(dx: 0.5, dy: 0.5)).stroke()
+      if !markedText.isEmpty {
+        let attributes: [NSAttributedString.Key: Any] = [
+          .font: font, .foregroundColor: color(0xf0eee8),
+          .underlineStyle: NSUnderlineStyle.single.rawValue,
+        ]
+        let marked = NSAttributedString(string: markedText, attributes: attributes)
+        let origin = NSPoint(x: cursorRect.minX, y: cursorRect.minY)
+        color(0x0e1311).setFill()
+        NSRect(origin: origin, size: marked.size()).fill()
+        marked.draw(at: origin)
+      }
     }
     if let pasteNotice {
       let rect = NSRect(
@@ -178,6 +187,12 @@ struct TerminalPage: NSViewRepresentable {
         in: rect.insetBy(dx: 6, dy: 4),
         withAttributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: color(0xd9a657)])
     }
+  }
+  var cursorRect: NSRect {
+    guard let cursor = frameState.cursor else { return .zero }
+    return NSRect(
+      x: 10 + CGFloat(cursor.column) * cellWidth, y: 10 + CGFloat(cursor.row) * 16,
+      width: cellWidth, height: 16)
   }
   private func cell(at point: NSPoint) -> Int {
     let column = max(0, min(frameState.columns - 1, Int((point.x - 10) / cellWidth)))
@@ -238,23 +253,75 @@ struct TerminalPage: NSViewRepresentable {
     default: return super.performKeyEquivalent(with: event)
     }
   }
+  private static let specialKeys: [UInt16: String] = [
+    123: "left", 124: "right", 125: "down", 126: "up", 36: "enter", 76: "enter", 51: "backspace",
+    48: "tab", 53: "escape", 115: "home", 119: "end", 117: "delete", 116: "pageup",
+    121: "pagedown",
+  ]
+  /// Text composed by a dead key or an input method, shown at the cursor until committed.
+  private(set) var markedText = ""
   override func keyDown(with event: NSEvent) {
-    let names: [UInt16: String] = [
-      123: "left", 124: "right", 125: "down", 126: "up", 36: "enter", 76: "enter", 51: "backspace",
-      48: "tab", 53: "escape", 115: "home", 119: "end", 117: "delete", 116: "pageup",
-      121: "pagedown",
-    ]
-    let name = names[event.keyCode] ?? event.charactersIgnoringModifiers ?? ""
+    let flags = event.modifierFlags
+    let meta = defaults.bool(forKey: Self.optionAsMetaKey) && flags.contains(.option)
+    // Named keys, control chords and Meta bypass composition; everything else goes
+    // through the input system, so ⌥ composes the layout's characters (⌥V is @ on a
+    // Hungarian keyboard), dead keys combine and input methods work.
+    if Self.specialKeys[event.keyCode] != nil || flags.contains(.control) || meta
+      || inputContext == nil
+    {
+      send(event, alt: meta)
+    } else {
+      interpretKeyEvents([event])
+    }
+  }
+  private func send(_ event: NSEvent, alt: Bool) {
+    let flags = event.modifierFlags
+    let name = Self.specialKeys[event.keyCode] ?? event.charactersIgnoringModifiers ?? ""
     if let bytes = TerminalInput.key(
-      name,
-      text: event.modifierFlags.contains(.option)
-        ? event.charactersIgnoringModifiers : event.characters,
-      control: event.modifierFlags.contains(.control),
-      alt: event.modifierFlags.contains(.option), command: event.modifierFlags.contains(.command),
+      name, text: alt ? event.charactersIgnoringModifiers : event.characters,
+      control: flags.contains(.control), alt: alt, command: flags.contains(.command),
       applicationCursor: frameState.applicationCursor)
     {
       transport?.input.enqueue(bytes)
     }
   }
   override func accessibilityValue() -> Any? { frameState.text }
+}
+extension TerminalGridView: @MainActor NSTextInputClient {
+  func insertText(_ string: Any, replacementRange: NSRange) {
+    let text = (string as? NSAttributedString)?.string ?? string as? String ?? ""
+    markedText = ""
+    needsDisplay = true
+    guard !text.isEmpty else { return }
+    transport?.input.enqueue(Data(text.utf8))
+  }
+  override func doCommand(by selector: Selector) {
+    // Keys the input system maps to editing commands still belong to the shell.
+    if let event = NSApp.currentEvent, event.type == .keyDown { send(event, alt: false) }
+  }
+  func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+    markedText = (string as? NSAttributedString)?.string ?? string as? String ?? ""
+    needsDisplay = true
+  }
+  func unmarkText() {
+    markedText = ""
+    needsDisplay = true
+  }
+  func selectedRange() -> NSRange { NSRange(location: NSNotFound, length: 0) }
+  func markedRange() -> NSRange {
+    markedText.isEmpty
+      ? NSRange(location: NSNotFound, length: 0)
+      : NSRange(location: 0, length: (markedText as NSString).length)
+  }
+  func hasMarkedText() -> Bool { !markedText.isEmpty }
+  func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?)
+    -> NSAttributedString?
+  { nil }
+  func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
+  func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+    // Input method candidate windows open under the cursor.
+    let rect = cursorRect
+    return window?.convertToScreen(convert(rect, to: nil)) ?? rect
+  }
+  func characterIndex(for point: NSPoint) -> Int { NSNotFound }
 }

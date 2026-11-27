@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -29,4 +30,36 @@ import Testing
   #expect(view.pasteNotice == "Not pasted: 257 KB is more than the 256 KB limit.")
   view.pasteText("safe")
   #expect(transport.input.first() == Data("safe".utf8) && view.pasteNotice == nil)
+}
+
+@MainActor private func typing(
+  _ characters: String, ignoringModifiers: String, flags: NSEvent.ModifierFlags = [],
+  keyCode: UInt16 = 9, optionAsMeta: Bool = false
+) -> Data? {
+  let window = NSWindow(
+    contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: .titled,
+    backing: .buffered, defer: true)
+  let view = TerminalGridView()
+  let defaults = UserDefaults(suiteName: UUID().uuidString)!
+  defaults.set(optionAsMeta, forKey: TerminalGridView.optionAsMetaKey)
+  view.defaults = defaults
+  let transport = PTYSession()
+  view.transport = transport
+  window.contentView = view
+  let event = NSEvent.keyEvent(
+    with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+    context: nil, characters: characters, charactersIgnoringModifiers: ignoringModifiers,
+    isARepeat: false, keyCode: keyCode)!
+  view.keyDown(with: event)
+  return transport.input.first()
+}
+
+@MainActor @Test func optionComposesLayoutCharactersUnlessItIsMeta() {
+  // ⌥V types @ on Hungarian and similar layouts.
+  #expect(typing("@", ignoringModifiers: "v", flags: .option) == Data("@".utf8))
+  #expect(
+    typing("@", ignoringModifiers: "v", flags: .option, optionAsMeta: true)
+      == Data("\u{1b}v".utf8))
+  #expect(typing("a", ignoringModifiers: "a") == Data("a".utf8))
+  #expect(typing("\r", ignoringModifiers: "\r", keyCode: 36) == Data("\r".utf8))
 }
