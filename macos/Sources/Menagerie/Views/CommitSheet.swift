@@ -1,52 +1,67 @@
 import MenagerieCore
 import SwiftUI
 
+/// Commits chosen files from your configuration checkout and pushes them.
 struct CommitSheet: View {
   @Bindable var model: Model
   @Environment(\.dismiss) private var dismiss
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      Text("Commit checkout changes").font(.title2)
-      List(model.files) { change in
-        Toggle(
-          isOn: Binding(
-            get: { model.included.contains(change.path) },
-            set: {
-              if $0 {
-                model.included.insert(change.path)
-              } else {
-                model.included.remove(change.path)
-              }
-            })
-        ) {
-          HStack {
-            Text(change.path).textSelection(.enabled)
-            Spacer()
-            Text(change.kind).foregroundStyle(Palette.muted)
-            if let lines = change.lines {
-              Text("+\(lines.added) -\(lines.removed)").font(.caption.monospacedDigit())
-                .foregroundStyle(Palette.muted)
-            }
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Commit Checkout Changes").font(.title2).bold()
+        if let context = model.commitContext {
+          Text("\(context.repo) on \(context.branch)").font(.callout)
+            .foregroundStyle(Palette.muted).truncationMode(.middle).lineLimit(1)
+        }
+      }
+      Group {
+        if model.loadingChanges {
+          ProgressView("Loading changes…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.files.isEmpty {
+          ContentUnavailableView(
+            "Nothing to Commit", systemImage: "checkmark.circle",
+            description: Text("Your checkout has no uncommitted changes."))
+        } else {
+          List(model.files) { change in
+            CommitFileRow(change: change, included: $model.included[contains: change.path])
           }
-        }.toggleStyle(.checkbox)
-      }.scrollContentBackground(.hidden).disabled(model.committing)
-      TextField(
-        "Commit message",
-        text: Binding(get: { model.message }, set: { model.message = Commit.oneLine($0) })
-      ).textFieldStyle(
-        .roundedBorder
-      ).disabled(model.committing)
-      Text(model.commitNote).font(.caption).textSelection(.enabled)
+          .listStyle(.bordered(alternatesRowBackgrounds: true))
+        }
+      }
+      .frame(minHeight: 180)
+      .disabled(model.committing)
+      TextField("Commit message", text: $model.message, axis: .vertical)
+        .lineLimit(1...3).textFieldStyle(.roundedBorder).disabled(model.committing)
+        .onChange(of: model.message) { _, message in
+          let line = Commit.oneLine(message)
+          if line != message { model.message = line }
+        }
+      if !model.commitNote.isEmpty {
+        Text(model.commitNote).font(.callout).foregroundStyle(Palette.muted)
+          .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+      }
       HStack {
-        Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(model.drafting ? "Drafting…" : "Draft message", action: model.draft).disabled(
+        Button(action: model.draft) {
+          if model.drafting {
+            HStack(spacing: 6) {
+              ProgressView().controlSize(.small)
+              Text("Drafting…")
+            }
+          } else {
+            Label("Draft Message", systemImage: "sparkles")
+          }
+        }
+        .disabled(
           model.drafting || model.committing || model.loadingChanges
             || model.commitContext?.draftCommand == nil)
         Spacer()
-        Button(model.committing ? "Committing…" : "Commit and push", action: model.commit)
-          .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction).disabled(
+        Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+        Button(model.committing ? "Committing…" : "Commit and Push", action: model.commit)
+          .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
+          .disabled(
             model.committing || model.drafting || model.included.isEmpty || model.message.isEmpty)
-      }.buttonStyle(.glass)
+      }
+      .buttonStyle(.glass).controlSize(.large)
     }
     .padding(20)
     .tint(Palette.tint)

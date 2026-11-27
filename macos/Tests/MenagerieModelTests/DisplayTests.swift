@@ -71,3 +71,10 @@ import Testing
   #expect(serviceIsDown("down · connection refused"))
   #expect(!serviceIsDown("up · 20 ms"))
 }
+
+@Test func setMembershipBindsLikeABoolean() {
+  var set: Set<String> = ["a"]
+  set[contains: "b"] = true
+  set[contains: "a"] = false
+  #expect(set == ["b"] && set[contains: "b"] && !set[contains: "a"])
+}
