@@ -201,3 +201,14 @@ private func modelReviewRepository() throws -> URL {
   model.isConfirmingRollback = false
   #expect(model.rollbackRequest == nil && model.jobs["box"] == nil)
 }
+
+@MainActor @Test func machineNavigationWrapsThroughTheFleetOrder() throws {
+  let model = Model()
+  model.fleet = try Fleet.parse("version: 1\nmachines: {a: {}, b: {}, c: {}}")
+  model.selected = "a"
+  model.select(offset: -1)
+  #expect(model.selected == "c")
+  model.select(offset: 1)
+  model.select(offset: 1)
+  #expect(model.selected == "b")
+}

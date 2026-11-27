@@ -4,6 +4,7 @@ import SwiftUI
 struct FleetPopover: View {
   @Bindable var model: Model
   var open: () -> Void
+  var openSettings: () -> Void
   var body: some View {
     VStack(spacing: 0) {
       ForEach(model.fleet?.order ?? [], id: \.self) { name in

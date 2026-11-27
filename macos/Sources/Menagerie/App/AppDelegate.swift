@@ -7,17 +7,33 @@ import SwiftUI
   private var item: NSStatusItem!
   private let popover = NSPopover()
   private var terminating = false
-  /// Opens the fleet window. Only SwiftUI views can open scenes, so the
-  /// popover hands this over when it first appears; until then the menu's
-  /// Open item shows the popover once to get it.
-  private var openFleet: (() -> Void)?
-  private var openWhenReady = false
+  /// Opens the fleet window and settings. Only SwiftUI views can open scenes, so
+  /// the popover hands these over when it first appears; until then the menu's
+  /// items show the popover once to get them.
+  private var actions: SceneActions?
+  private var pending: ((SceneActions) -> Void)?
   #if MENAGERIE_BENCHMARK
     private var benchmarkSource: DispatchSourceSignal?
     private var benchmarkAnchor: NSWindow?
   #endif
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.setActivationPolicy(.accessory)
+    // A menu bar app while windowless; a regular app, with a menu bar and Dock
+    // icon, while any of its windows is open.
+    for name in [
+      NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeKeyNotification,
+      NSWindow.didDeminiaturizeNotification,
+    ] {
+      NotificationCenter.default.addObserver(
+        forName: name, object: nil, queue: .main
+      ) { _ in MainActor.assumeIsolated { self.updateActivationPolicy() } }
+    }
+    NotificationCenter.default.addObserver(
+      forName: NSWindow.willCloseNotification, object: nil, queue: .main
+    ) { note in
+      let closing = note.object as? NSWindow
+      MainActor.assumeIsolated { self.updateActivationPolicy(closing: closing) }
+    }
     NSApp.appearance = NSAppearance(named: .darkAqua)
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     item.button?.image =
@@ -70,9 +86,7 @@ import SwiftUI
                 NotificationCenter.default.post(name: .init("MenagerieBenchmarkOpen"), object: nil)
               }
             } else if command == "close" {
-              if let window = NSApp.windows.first(where: {
-                $0.title == "Menagerie" && $0.canBecomeMain
-              }) {
+              if let window = FleetWindow.current {
                 if ProcessInfo.processInfo.environment["MENAGERIE_KEEP_WINDOW"] == "1" {
                   window.orderOut(nil)
                   WindowTiming.shared.record("window-hidden")
@@ -103,12 +117,12 @@ import SwiftUI
     let hosting = NSHostingController(
       rootView: PopoverRoot(
         model: model, dismiss: { [weak self] in self?.popover.performClose(nil) },
-        register: { [weak self] open in
+        register: { [weak self] actions in
           guard let self else { return }
-          self.openFleet = open
-          if self.openWhenReady {
-            self.openWhenReady = false
-            open()
+          self.actions = actions
+          if let pending = self.pending {
+            self.pending = nil
+            pending(actions)
           }
         }))
     hosting.sizingOptions = .preferredContentSize
@@ -116,7 +130,7 @@ import SwiftUI
   }
   func popoverDidClose(_ notification: Notification) {
     popover.contentViewController = nil
-    if !NSApp.windows.contains(where: { $0.title == "Menagerie" && $0.isVisible }) {
+    if !FleetWindow.isVisible {
       ServiceIcon.releaseImages()
     }
     WindowTiming.shared.record("popover-released")
@@ -151,23 +165,36 @@ import SwiftUI
       Task { @MainActor in self?.observeStatus() }
     }
   }
-  @objc private func openWindow() {
-    if let openFleet {
-      openFleet()
+  private func perform(_ action: @escaping (SceneActions) -> Void) {
+    if let actions {
+      action(actions)
     } else if let button = item.button {
-      openWhenReady = true
+      pending = action
       NSApp.activate()
       preparePopover()
       popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
   }
+  private func updateActivationPolicy(closing: NSWindow? = nil) {
+    let windowed = NSApp.windows.contains {
+      $0 !== closing && $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized)
+    }
+    let policy: NSApplication.ActivationPolicy = windowed ? .regular : .accessory
+    guard NSApp.activationPolicy() != policy else { return }
+    NSApp.setActivationPolicy(policy)
+    if windowed { NSApp.activate() }
+  }
+  @objc private func openWindow() { perform { $0.openFleet() } }
+  @objc private func openSettings() { perform { $0.openSettings() } }
   @objc private func editFleet() { model.editFleet() }
   @objc private func click() {
     if NSApp.currentEvent?.type == .rightMouseUp {
       let menu = NSMenu()
       menu.addItem(withTitle: "Open Menagerie", action: #selector(openWindow), keyEquivalent: "o")
         .target = self
-      menu.addItem(withTitle: "Edit Fleet File", action: #selector(editFleet), keyEquivalent: ",")
+      menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        .target = self
+      menu.addItem(withTitle: "Edit Fleet File…", action: #selector(editFleet), keyEquivalent: "")
         .target = self
       menu.addItem(.separator())
       let quit = menu.addItem(

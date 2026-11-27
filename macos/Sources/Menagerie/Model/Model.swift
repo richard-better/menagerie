@@ -91,6 +91,22 @@ import Observation
       if !commitNote.isEmpty { commitNote = "" }
     }
   }
+  var canDeploySelected: Bool {
+    fleet?.machines[selected]?.sync != nil && jobs[selected]?.running != true
+  }
+  func syncSelected() { deploy(selected, action: .sync) }
+  func refresh() {
+    Task {
+      await reload()
+      await poll()
+    }
+  }
+  /// Moves the selection through the fleet order, wrapping at either end.
+  func select(offset: Int) {
+    guard let order = fleet?.order, !order.isEmpty else { return }
+    let index = order.firstIndex(of: selected) ?? 0
+    selected = order[((index + offset) % order.count + order.count) % order.count]
+  }
   var canOpenTerminal: Bool {
     guard let machine = fleet?.machines[selected] else { return false }
     return TerminalSession.command(machine: machine, name: selected) != nil

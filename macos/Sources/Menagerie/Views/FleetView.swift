@@ -86,14 +86,12 @@ struct FleetView: View {
         // next to the traffic lights.
         ToolbarSpacer(.flexible)
         ToolbarItem {
-          Button("Refresh", systemImage: "arrow.clockwise") {
-            Task {
-              await model.reload()
-              await model.poll()
-            }
-          }
+          Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
         }
-        ToolbarItem { Button("Edit fleet", systemImage: "gearshape", action: model.editFleet) }
+        ToolbarItem {
+          Button("Edit Fleet File", systemImage: "doc.text", action: model.editFleet)
+            .help("Edit the fleet file")
+        }
       }
       .confirmationDialog(
         "Roll back \(model.rollbackRequest ?? "")?", isPresented: $model.isConfirmingRollback,

@@ -6,7 +6,7 @@ import SwiftUI
   @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
   var body: some Scene {
     let model = delegate.model
-    return WindowGroup("Menagerie", id: "fleet") {
+    Window("Menagerie", id: FleetWindow.id) {
       FleetView(model: model).task { model.start() }
         .onDisappear {
           model.closeWindow()
@@ -16,7 +16,12 @@ import SwiftUI
           WindowLifetime(
             live: model.observations[model.selected]?.report != nil,
             sequence: WindowTiming.shared.sequence))
-    }.defaultSize(width: 820, height: 760).defaultLaunchBehavior(
-      ProcessInfo.processInfo.arguments.contains("--show-window") ? .presented : .suppressed)
+    }
+    .defaultSize(width: 820, height: 760)
+    .defaultLaunchBehavior(
+      ProcessInfo.processInfo.arguments.contains("--show-window") ? .presented : .suppressed
+    )
+    .commands { MachineCommands(model: model) }
+    Settings { SettingsView(model: model) }
   }
 }

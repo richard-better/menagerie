@@ -4,11 +4,12 @@ import SwiftUI
 struct PopoverRoot: View {
   var model: Model
   var dismiss: () -> Void
-  var register: (@escaping () -> Void) -> Void
-  @Environment(\.openWindow) var openWindow
+  var register: (SceneActions) -> Void
+  @Environment(\.openWindow) private var openWindow
+  @Environment(\.openSettings) private var openSettings
   var body: some View {
-    FleetPopover(model: model, open: openFleet)
-      .onAppear { register(openFleet) }
+    FleetPopover(model: model, open: openFleet, openSettings: showSettings)
+      .onAppear { register(SceneActions(openFleet: openFleet, openSettings: showSettings)) }
       #if MENAGERIE_BENCHMARK
         .onReceive(NotificationCenter.default.publisher(for: .init("MenagerieBenchmarkOpen"))) {
           _ in
@@ -19,14 +20,19 @@ struct PopoverRoot: View {
   private func openFleet() {
     WindowTiming.shared.begin()
     dismiss()
-    if let window = NSApp.windows.first(where: { $0.title == "Menagerie" && $0.canBecomeMain }) {
+    if let window = FleetWindow.current {
       window.makeKeyAndOrderFront(nil)
       DispatchQueue.main.async {
         WindowTiming.shared.display(window, live: model.observations[model.selected]?.report != nil)
       }
     } else {
-      openWindow(id: "fleet")
+      openWindow(id: FleetWindow.id)
     }
+    NSApp.activate()
+  }
+  private func showSettings() {
+    dismiss()
+    openSettings()
     NSApp.activate()
   }
 }
