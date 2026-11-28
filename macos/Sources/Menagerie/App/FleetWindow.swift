@@ -5,12 +5,12 @@ import AppKit
   static let id = "fleet"
   static var current: NSWindow? { NSApp?.windows.first { $0.identifier?.rawValue == id } }
   static var isVisible: Bool { current?.isVisible == true }
-  /// Wide enough for the sidebar, the detail at full width and the history.
+  /// Wide enough for the detail at full width beside the history.
   static let widthWithHistory: CGFloat = 1360
   /// The width the window gained for the history, and the width it then had.
   private static var widened: (by: CGFloat, to: CGFloat)?
-  /// Widens the window when the history opens, so the detail keeps its width
-  /// and the sidebar stays open, and gives the width back once it closes, as
+  /// Widens the window when the history opens, so the detail keeps its width,
+  /// and gives the width back once it closes, as
   /// Xcode does with its inspector.
   static func makeRoom(forHistory shown: Bool) {
     guard let window = current, let visible = window.screen?.visibleFrame else { return }

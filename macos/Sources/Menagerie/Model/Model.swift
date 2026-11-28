@@ -28,11 +28,6 @@ import Observation
     else { return nil }
     return report.probes.revision.value?.rev
   }
-  /// The selection as a source list binds it: nil while the fleet is empty.
-  var sidebarSelection: String? {
-    get { selected.isEmpty ? nil : selected }
-    set { if let newValue { selected = newValue } }
-  }
   /// Clears a finished job's result from the window and the popover.
   func dismissJob(_ name: String) {
     if jobs[name]?.running == false { jobs[name] = nil }
