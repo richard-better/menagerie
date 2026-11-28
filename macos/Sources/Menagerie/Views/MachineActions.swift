@@ -11,7 +11,7 @@ struct MachineActions: View {
     GlassEffectContainer {
       HStack(spacing: 8) {
         Button("Terminal", systemImage: "terminal", action: openTerminal)
-          .disabled(!model.canOpenTerminal).tint(nil)
+          .disabled(!model.canOpenTerminal)
         Spacer()
         if let drift = driftDescription(model.status(model.selected)) {
           Text(model.status(model.selected).label).font(.title3).monospacedDigit()
@@ -26,7 +26,7 @@ struct MachineActions: View {
             model.requestRollback(model.selected)
           }
         }
-        .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(.glass).fixedSize().tint(nil)
+        .labelStyle(.iconOnly).menuIndicator(.hidden).buttonStyle(.glass).fixedSize()
         .disabled(machine.sync == nil)
       }
       .buttonStyle(.glass).controlSize(.large)

@@ -46,6 +46,7 @@ struct MachineDetails: View {
           Text("List your machines in the fleet file to watch and sync them here.")
         } actions: {
           Button("Edit Fleet File…", action: model.editFleet).buttonStyle(.glassProminent)
+            .tint(Palette.tint)
         }
       }
     }

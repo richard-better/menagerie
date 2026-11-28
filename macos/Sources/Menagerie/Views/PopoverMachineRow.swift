@@ -35,14 +35,14 @@ struct PopoverMachineRow: View {
         if let job = model.jobs[name], job.running {
           ProgressView().controlSize(.small)
           Button("Cancel", action: job.cancel.cancel).buttonStyle(.glass)
-        } else if model.status(name).needsSync {
-          Button(action: sync) {
-            Label(model.status(name).label, systemImage: "arrow.trianglehead.2.clockwise")
-              .monospacedDigit()
-          }
-          .buttonStyle(.glassProminent)
-          .help("Sync \(name): \(driftDescription(model.status(name)) ?? "")")
-          .accessibilityLabel("Sync \(name)")
+        } else if let drift = driftDescription(model.status(name)) {
+          // As in the window: the amber drift label, then the Sync it calls for.
+          Text(model.status(name).label).monospacedDigit().foregroundStyle(Palette.amber)
+            .help(drift).accessibilityLabel(drift)
+          Button("Sync", systemImage: "arrow.trianglehead.2.clockwise", action: sync)
+            .buttonStyle(.glassProminent).tint(Palette.tint)
+            .help("Build \(name) from your checkout")
+            .accessibilityLabel("Sync \(name)")
         }
       }
       if !machine.services.isEmpty {
