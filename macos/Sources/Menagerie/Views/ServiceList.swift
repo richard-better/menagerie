@@ -8,7 +8,7 @@ struct ServiceList: View {
   var health: (Int) -> String?
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text("Services").font(.headline).padding(.bottom, 4)
+      Text("Services").font(Metrics.heading).padding(.bottom, 4)
       // Columns of compact rows keep each health beside its service at any width.
       LazyVGrid(
         columns: [

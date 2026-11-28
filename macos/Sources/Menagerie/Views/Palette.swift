@@ -52,4 +52,6 @@ enum Metrics {
   static let serviceTile: CGFloat = 24
   static let serviceGlyph: CGFloat = 14
   static let hoverOpacity = 0.06
+  /// Section headings in the detail, such as Load and Services.
+  static let heading: Font = .title3.weight(.semibold)
 }

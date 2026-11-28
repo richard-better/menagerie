@@ -2,7 +2,8 @@ import MenagerieCore
 import SwiftUI
 
 /// Load over the last hour or day as columns of dots. Full height is the CPU
-/// count, so a busy machine looks busy; hovering reads out a column.
+/// count, so a busy machine looks busy and an overloaded one turns amber;
+/// hovering reads out a column.
 struct LoadChart: View {
   var history: LoadHistory
   var cpus: Int
