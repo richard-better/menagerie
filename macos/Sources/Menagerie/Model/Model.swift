@@ -375,6 +375,7 @@ import Observation
       } catch {
         failure = String(describing: error)
         job.result = failure
+        job.signIn = (error as? SignInRequired)?.url
       }
       job.running = false
       mutatingCheckouts.subtract(paths)

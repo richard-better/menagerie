@@ -32,6 +32,13 @@ struct SyncLogCard: View {
         Text(result).font(.callout).foregroundStyle(Palette.amber).lineLimit(3)
           .textSelection(.enabled)
       }
+      if let signIn = job.signIn {
+        HStack(spacing: 8) {
+          Link(destination: signIn) { Text("Sign In to Tailscale…") }
+            .buttonStyle(.glassProminent).tint(Palette.tint)
+          Text("Then sync again.").font(.callout).foregroundStyle(Palette.muted)
+        }
+      }
       if showsOutput {
         ScrollView {
           Text(job.text.isEmpty ? "No output yet." : job.text)

@@ -41,11 +41,24 @@ public enum Deployment {
         try Commit.pushCheckout(repo: repo, branch: branch, cancel: cancel, output: output)
         continue
       }
-      let result =
-        try step.administrator
-        ? Administrator.run(step.command, cancel: cancel, output: output)
-        : Runner.run(step.command, cancel: cancel, output: output)
-      _ = try result.checked()
+      let watch = SignInWatch()
+      let stepCancel = Cancellation(parent: cancel)
+      do {
+        try withoutActuallyEscaping(output) { output in
+          let watched: @Sendable (String) -> Void = { chunk in
+            output(chunk)
+            if watch.scan(chunk) != nil { stepCancel.cancel() }
+          }
+          let result =
+            try step.administrator
+            ? Administrator.run(step.command, cancel: stepCancel, output: watched)
+            : Runner.run(step.command, cancel: stepCancel, output: watched)
+          _ = try result.checked()
+        }
+      } catch {
+        if let url = watch.url { throw SignInRequired(url: url) }
+        throw error
+      }
     }
   }
   public static func flakeURL(path: String, branch: String, attribute: String) -> String {

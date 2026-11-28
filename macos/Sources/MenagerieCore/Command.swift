@@ -22,9 +22,11 @@ public struct Command: Sendable, Equatable {
 }
 public final class Cancellation: Sendable {
   private let state = Mutex(false)
-  public init() {}
+  private let parent: Cancellation?
+  /// A cancellation that also follows `parent`, so one step can stop on its own.
+  public init(parent: Cancellation? = nil) { self.parent = parent }
   public func cancel() { state.withLock { $0 = true } }
-  public var isCancelled: Bool { state.withLock { $0 } }
+  public var isCancelled: Bool { state.withLock { $0 } || parent?.isCancelled == true }
 }
 public struct CommandResult: Sendable {
   public let status: Int32

@@ -55,3 +55,20 @@ func deploymentCompletionNotifiesForSyncAndRollback(fails: Bool) async throws {
   await notifications.completed(machine: "test", action: .rollback, failure: "failed")
   #expect(requests == 1)
 }
+
+@MainActor @Test func aSyncHeldByTailscaleKeepsItsSignInLink() async throws {
+  let repo = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: repo) }
+  _ = try Runner.git(repo.path, ["init", "-q", "-b", "main"])
+  let model = Model(
+    notifications: DeploymentNotifications(requestAuthorization: { false }, post: { _ in }))
+  model.fleet = try Fleet.parse(
+    "version: 1\nmachines: {test: {agent: 'http://localhost:9184', sync: {preset: nix-darwin, repo: '\(repo.path)'}}}"
+  )
+  let link = try #require(URL(string: "https://login.tailscale.com/a/abc123"))
+  await model.deploy("test", action: .sync, run: { _, _, _ in throw SignInRequired(url: link) })?
+    .value
+  #expect(model.jobs["test"]?.signIn == link)
+  #expect(model.jobs["test"]?.result?.hasPrefix("Tailscale needs you to sign in") == true)
+}
