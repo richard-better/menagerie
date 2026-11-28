@@ -17,5 +17,17 @@ struct MachineSidebar: View {
       }
     }
     .listStyle(.sidebar)
+    // The fleet's actions sit over the fleet, apart from the machine's.
+    .toolbar {
+      ToolbarItemGroup {
+        Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
+          .help(
+            model.updated.map {
+              "Checked \($0.formatted(.relative(presentation: .named))). Check again now."
+            } ?? "Check every machine now")
+        Button("Edit Fleet File", systemImage: "list.bullet.rectangle", action: model.editFleet)
+          .help("Edit the fleet file")
+      }
+    }
   }
 }
