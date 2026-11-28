@@ -18,9 +18,17 @@ final class SignInWatch: Sendable {
     state.withLock { state in
       if let url = state.url { return url }
       state.tail = String((state.tail + chunk).suffix(4096))
-      guard state.tail.contains("Tailscale SSH requires an additional check"),
-        let match = state.tail.firstMatch(of: /To authenticate, visit:\s*(https:\/\/\S+)\s/),
-        let url = URL(string: String(match.1))
+      // Only Tailscale's own prompt, both lines whole and in order, and only a
+      // link to Tailscale's sign-in page: build output on the machine could
+      // print the same words with a link of its own.
+      guard
+        let match = state.tail.firstMatch(
+          of:
+            /(?m)^# Tailscale SSH requires an additional check\.\s*^# To authenticate, visit: (https:\/\/\S+)\s/
+        ),
+        let url = URL(string: String(match.1)), url.scheme == "https",
+        url.host == "login.tailscale.com", url.path.hasPrefix("/a/"), url.user == nil,
+        url.port == nil
       else { return nil }
       state.url = url
       return url
