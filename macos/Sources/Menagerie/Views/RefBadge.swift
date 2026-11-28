@@ -10,8 +10,6 @@ struct RefBadge: View {
     case machine(String, Machine, selected: Bool)
   }
   var kind: Kind
-  /// Machines show only their device icon, for rows crowded with badges.
-  var compact = false
   var body: some View {
     Group {
       switch kind {
@@ -23,17 +21,13 @@ struct RefBadge: View {
         Label(name, systemImage: symbol(machine)).help("\(name) runs this commit")
       }
     }
-    .labelStyle(BadgeLabelStyle(iconOnly: compact && isMachine))
+    .labelStyle(BadgeLabelStyle())
     .font(.caption.bold())
     .foregroundStyle(selected ? Palette.panel : Palette.ink)
     .padding(.horizontal, 6).padding(.vertical, 2)
     .background(fill, in: .capsule)
     .overlay { Capsule().strokeBorder(stroke, lineWidth: 1) }
     .fixedSize()
-  }
-  private var isMachine: Bool {
-    if case .machine = kind { return true }
-    return false
   }
   private var selected: Bool {
     if case .machine(_, _, let selected) = kind { return selected }
