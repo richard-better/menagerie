@@ -117,6 +117,10 @@ struct Repository {
   let remote = try Deployment.plan(.sync, fleet: fleet, name: "remote")
   #expect(remote.last?.command.program == "/usr/bin/ssh")
   #expect(remote.last?.command.arguments.last?.contains("?rev=") == true)
+  // A fish login shell exports nix's guard, which would keep nix off PATH.
+  #expect(
+    remote.last?.command.arguments.last?.hasPrefix("env -u __ETC_PROFILE_NIX_SOURCED sh -lc ")
+      == true)
   #expect(!remote.last!.command.arguments.joined().contains("git pull"))
 }
 

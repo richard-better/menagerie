@@ -150,7 +150,9 @@ public enum Deployment {
         "/usr/bin/ssh",
         [
           "-tt", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", machine.ssh!,
-          "sh -lc " + shellQuote(script),
+          // A fish or zsh login shell exports nix's guard, so the profile
+          // that resets PATH would otherwise skip putting nix back on it.
+          "env -u __ETC_PROFILE_NIX_SOURCED sh -lc " + shellQuote(script),
         ], timeout: 3600)
     steps.append(
       DeploymentStep(
