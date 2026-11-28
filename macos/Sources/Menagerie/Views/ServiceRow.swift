@@ -1,7 +1,8 @@
 import MenagerieCore
 import SwiftUI
 
-/// One service: its tile and name open it in the browser; health sits next to it.
+/// One service: its tile and name open it in the browser. Health is the badge on
+/// the tile; a service that is down also says why, in amber.
 struct ServiceRow: View {
   var service: Service
   var url: URL
@@ -9,20 +10,12 @@ struct ServiceRow: View {
   var body: some View {
     Link(destination: url) {
       HStack(spacing: 10) {
-        ServiceIcon(service: service)
+        ServiceIcon(service: service, health: health)
         Text(service.name).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.tail)
         Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(Palette.muted)
           .accessibilityHidden(true)
-        Spacer().frame(width: 6)
-        if let health {
-          Label(
-            health,
-            systemImage: serviceIsDown(health) ? "exclamationmark.triangle.fill" : "circle.fill"
-          )
-          .labelStyle(HealthLabelStyle(down: serviceIsDown(health)))
-          .lineLimit(1).fixedSize()
-        } else {
-          Text("No health check").foregroundStyle(Palette.muted)
+        if let reason = downReason {
+          Text(reason).foregroundStyle(Palette.amber).lineLimit(1).truncationMode(.tail)
         }
       }
       .font(.callout)
@@ -32,5 +25,11 @@ struct ServiceRow: View {
     }
     .buttonStyle(.plain)
     .help(url.absoluteString)
+  }
+  /// Why a down service is down, such as "connection refused".
+  private var downReason: String? {
+    guard let health, serviceIsDown(health) else { return nil }
+    let reason = health.drop { $0 != "·" }.dropFirst().trimmingCharacters(in: .whitespaces)
+    return reason.isEmpty ? "Down" : reason
   }
 }

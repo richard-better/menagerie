@@ -47,10 +47,13 @@ struct PopoverMachineRow: View {
       }
       if !machine.services.isEmpty {
         HStack(spacing: 4) {
-          ForEach(machine.services.enumerated(), id: \.offset) { _, service in
+          ForEach(machine.services.enumerated(), id: \.offset) { index, service in
             if let url = URL(string: service.url) {
-              Link(destination: url) { ServiceIcon(service: service, onGlass: true) }.help(
-                service.name)
+              Link(destination: url) {
+                ServiceIcon(
+                  service: service, health: model.health["\(name)/\(index)"], onGlass: true)
+              }
+              .help(service.name)
             }
           }
         }

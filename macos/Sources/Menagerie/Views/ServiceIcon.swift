@@ -2,8 +2,12 @@ import AppKit
 import MenagerieCore
 import SwiftUI
 
+/// A service's tile: its glyph or monogram, with its health as a badge when it
+/// has a health check, green when up and amber when down.
 struct ServiceIcon: View {
   let service: Service
+  /// The health line, such as "up · 20 ms"; nil when the service has no check.
+  var health: String?
   /// On glass the tile takes a translucent system fill, so it adapts to what
   /// shows through instead of sitting as an opaque block.
   var onGlass = false
@@ -36,6 +40,13 @@ struct ServiceIcon: View {
       onGlass ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(Palette.raised),
       in: .rect(cornerRadius: 6)
     )
+    .cornerBadge(size: 7) {
+      if let health {
+        Circle().fill(serviceIsDown(health) ? Palette.amber : Palette.green)
+      }
+    }
+    .accessibilityElement(children: .ignore)
     .accessibilityLabel(service.name)
+    .accessibilityValue(health.map { serviceIsDown($0) ? "Down" : "Up" } ?? "")
   }
 }

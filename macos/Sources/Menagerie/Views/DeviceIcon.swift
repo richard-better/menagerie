@@ -20,17 +20,9 @@ struct DeviceIcon: View {
   var badge: CGFloat
   var tint: AnyShapeStyle = AnyShapeStyle(Palette.ink)
   var body: some View {
-    let offset = badge / 3
     Image(systemName: symbol(machine)).font(.system(size: size)).foregroundStyle(tint)
-      .overlay(alignment: .bottomTrailing) {
-        if status != .noAgent {
-          Circle().frame(width: badge + 4, height: badge + 4)
-            .offset(x: offset + 2, y: offset + 2).blendMode(.destinationOut)
-        }
-      }
-      .compositingGroup()
-      .overlay(alignment: .bottomTrailing) {
-        StatusDot(status: status, size: badge).offset(x: offset, y: offset)
+      .cornerBadge(size: badge) {
+        if status != .noAgent { StatusDot(status: status, size: badge) }
       }
       .accessibilityElement(children: .combine)
   }
