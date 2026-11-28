@@ -51,6 +51,11 @@ cp assets/brand/menubar.png "$app/Contents/Resources/menubar.png"
 cp examples/fleet.yaml "$app/Contents/Resources/fleet-example.yaml"
 cp assets/brand/Menagerie.icns "$app/Contents/Resources/Menagerie.icns"
 cp -R assets/services "$app/Contents/Resources/services"
+# The asset catalog holds the accent colour, sage, which macOS uses for
+# selections and controls unless the person picked their own accent.
+xcrun actool assets/brand/Assets.xcassets --compile "$app/Contents/Resources" \
+  --platform macosx --minimum-deployment-target 27.0 --accent-color AccentColor \
+  --output-partial-info-plist target/assets-info.plist >/dev/null
 mkdir -p "$app/Contents/Resources/Licenses"
 cp LICENSE "$app/Contents/Resources/Licenses/Menagerie.txt"
 cp macos/Sources/Menagerie/Vendor/Xit/LICENSE "$app/Contents/Resources/Licenses/Xit-Apache-2.0.txt"
@@ -70,6 +75,7 @@ cat >"$app/Contents/Info.plist" <<EOF
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAccentColorName</key><string>AccentColor</string>
 </dict>
 </plist>
 EOF
