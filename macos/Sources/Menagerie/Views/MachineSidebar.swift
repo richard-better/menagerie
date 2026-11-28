@@ -17,17 +17,22 @@ struct MachineSidebar: View {
       }
     }
     .listStyle(.sidebar)
-    // The fleet's actions sit over the fleet, apart from the machine's.
-    .toolbar {
-      ToolbarItemGroup {
-        Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
-          .help(
-            model.updated.map {
-              "Checked \($0.formatted(.relative(presentation: .named))). Check again now."
-            } ?? "Check every machine now")
-        Button("Edit Fleet File", systemImage: "list.bullet.rectangle", action: model.editFleet)
-          .help("Edit the fleet file")
+    // The fleet's actions sit at the foot of the fleet, apart from the machine's.
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      GlassEffectContainer {
+        HStack(spacing: 8) {
+          Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
+            .help(
+              model.updated.map {
+                "Checked \($0.formatted(.relative(presentation: .named))). Check again now."
+              } ?? "Check every machine now")
+          Button("Edit Fleet File", systemImage: "list.bullet.rectangle", action: model.editFleet)
+            .help("Edit the fleet file")
+          Spacer()
+        }
       }
+      .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+      .padding(14)
     }
   }
 }
