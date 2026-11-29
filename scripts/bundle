@@ -75,6 +75,11 @@ cat >"$app/Contents/Info.plist" <<EOF
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAccentColorName</key><string>AccentColor</string>
+  <!-- Agents and services answer plain HTTP on a private network, by whatever
+       name the fleet file gives them. Without this, App Transport Security
+       allows only unqualified names and refuses "server.tailnet.ts.net". -->
+  <key>NSAppTransportSecurity</key>
+  <dict><key>NSAllowsArbitraryLoads</key><true/></dict>
 </dict>
 </plist>
 EOF
