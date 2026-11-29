@@ -258,6 +258,7 @@ mod tests {
                 current_system: dir.join("menagerie-no-such-system"),
                 system_profile: dir.join("menagerie-no-such-profile"),
                 home: None,
+                store: dir.join("menagerie-no-such-store"),
             },
         );
         prober.run_all();

@@ -6,8 +6,10 @@
 //! (for example with `home.extraBuilderCommands`). The system's answer wins
 //! when both exist, since it is what a sync rebuilds.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
 
 use menagerie_protocol::{Generation, Revision, RevisionSource};
 
@@ -17,6 +19,8 @@ pub struct Roots {
     pub current_system: PathBuf,
     pub system_profile: PathBuf,
     pub home: Option<PathBuf>,
+    /// The Nix store. What is inside never changes, so it is read once.
+    pub store: PathBuf,
 }
 
 impl Roots {
@@ -25,13 +29,21 @@ impl Roots {
             current_system: PathBuf::from("/run/current-system"),
             system_profile: PathBuf::from("/nix/var/nix/profiles/system"),
             home: std::env::var_os("HOME").map(PathBuf::from),
+            store: PathBuf::from("/nix/store"),
         }
     }
 }
 
 pub fn read(roots: &Roots) -> Result<Option<Revision>, String> {
-    let system =
-        |source, stamp| stamped(&roots.system_profile, &roots.current_system, source, stamp);
+    let system = |source, stamp| {
+        stamped(
+            &roots.system_profile,
+            &roots.current_system,
+            &roots.store,
+            source,
+            stamp,
+        )
+    };
     if let Some(rev) = system(RevisionSource::NixDarwin, nix_darwin)? {
         return Ok(Some(rev));
     }
@@ -44,6 +56,7 @@ pub fn read(roots: &Roots) -> Result<Option<Revision>, String> {
     stamped(
         &home.join(".local/state/nix/profiles/home-manager"),
         &home.join(".local/state/home-manager/gcroots/current-home"),
+        &roots.store,
         RevisionSource::HomeManager,
         home_manager,
     )
@@ -55,22 +68,63 @@ const MAX_GENERATIONS: usize = 100;
 /// The running revision from `current`, with every generation of `profile`
 /// that records its commit. Old generations that predate stamping, or whose
 /// stamp can't be read, are left out rather than failing the probe.
+type Stamp = fn(&Path) -> Result<Option<String>, String>;
+
+/// Stamps already read from the store, by what read them and where. Reading
+/// one can mean running a program, and a profile keeps many generations.
+static STAMPS: Mutex<Option<Stamps>> = Mutex::new(None);
+type Stamps = HashMap<(RevisionSource, PathBuf), Option<String>>;
+
+/// The stamp of `link`, read once if it resolves into `store`.
+fn remembered(
+    link: &Path,
+    store: &Path,
+    source: RevisionSource,
+    stamp: Stamp,
+) -> Result<Option<String>, String> {
+    let Some(path) = std::fs::canonicalize(link)
+        .ok()
+        .filter(|path| path.starts_with(store))
+    else {
+        return stamp(link);
+    };
+    let key = (source, path);
+    if let Some(known) = STAMPS.lock().unwrap().get_or_insert_default().get(&key) {
+        return Ok(known.clone());
+    }
+    let value = stamp(link)?;
+    let mut stamps = STAMPS.lock().unwrap();
+    let stamps = stamps.get_or_insert_default();
+    // Generations come and go; start over rather than grow without end.
+    if stamps.len() >= 8 * MAX_GENERATIONS {
+        stamps.clear();
+    }
+    stamps.insert(key, value.clone());
+    Ok(value)
+}
+
 fn stamped(
     profile: &Path,
     current: &Path,
+    store: &Path,
     source: RevisionSource,
-    stamp: fn(&Path) -> Result<Option<String>, String>,
+    stamp: Stamp,
 ) -> Result<Option<Revision>, String> {
-    let Some(running) = stamp(current)? else {
+    let Some(running) = remembered(current, store, source, stamp)? else {
         return Ok(None);
     };
     let Some(mut revision) = Revision::parse(&running, generation(profile, current), source) else {
         return Ok(None);
     };
-    let mut generations: Vec<Generation> = numbered(profile)
+    let mut links = numbered(profile);
+    links.sort_by_key(|(number, _)| *number);
+    let skip = links.len().saturating_sub(MAX_GENERATIONS);
+    revision.generations = links
+        .split_off(skip)
         .into_iter()
         .filter_map(|(number, link)| {
-            let parsed = Revision::parse(&stamp(&link).ok()??, None, source)?;
+            let stamp = remembered(&link, store, source, stamp).ok()??;
+            let parsed = Revision::parse(&stamp, None, source)?;
             Some(Generation {
                 number,
                 rev: parsed.rev,
@@ -78,9 +132,6 @@ fn stamped(
             })
         })
         .collect();
-    generations.sort_by_key(|g| g.number);
-    let skip = generations.len().saturating_sub(MAX_GENERATIONS);
-    revision.generations = generations.split_off(skip);
     Ok(Some(revision))
 }
 
@@ -177,6 +228,8 @@ mod tests {
             current_system: dir.join("current-system"),
             system_profile: dir.join("profiles/system"),
             home: Some(dir.join("home")),
+            // Outside the temporary tree, so tests read every stamp afresh.
+            store: PathBuf::from("/nix/store"),
         }
     }
 
@@ -290,6 +343,45 @@ mod tests {
                 (6, "ccccccc3", false)
             ]
         );
+    }
+
+    #[test]
+    fn reads_each_store_generation_once_and_only_the_newest() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static READS: AtomicUsize = AtomicUsize::new(0);
+        fn counted(link: &Path) -> Result<Option<String>, String> {
+            READS.fetch_add(1, Ordering::SeqCst);
+            Ok(std::fs::read_to_string(link.join("stamp")).ok())
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let r = roots(dir.path());
+        let numbers: Vec<u64> = (1..=(MAX_GENERATIONS as u64 + 20)).collect();
+        let newest = *numbers.last().unwrap();
+        generations(&r.system_profile, &r.current_system, &numbers, newest);
+        let store =
+            std::fs::canonicalize(r.system_profile.parent().unwrap().join("store")).unwrap();
+        for n in &numbers {
+            std::fs::write(store.join(n.to_string()).join("stamp"), format!("{n:07x}")).unwrap();
+        }
+        let read = || {
+            stamped(
+                &r.system_profile,
+                &r.current_system,
+                &store,
+                RevisionSource::Nixos,
+                counted,
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let first = read();
+        assert_eq!(first.generations.len(), MAX_GENERATIONS);
+        assert_eq!(first.generations[0].number, 21);
+        assert_eq!(first.generation, Some(newest));
+        // The running generation is one of the hundred, so it is read with them.
+        assert_eq!(READS.load(Ordering::SeqCst), MAX_GENERATIONS);
+        assert_eq!(read(), first);
+        assert_eq!(READS.load(Ordering::SeqCst), MAX_GENERATIONS);
     }
 
     #[test]

@@ -175,7 +175,7 @@ fn is_commit_hash(rev: &str) -> bool {
     (7..=64).contains(&rev.len()) && rev.chars().all(|c| c.is_ascii_hexdigit())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RevisionSource {
     NixDarwin,
