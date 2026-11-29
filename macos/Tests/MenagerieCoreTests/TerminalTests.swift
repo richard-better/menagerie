@@ -207,3 +207,20 @@ import Testing
   terminal.scrollToBottom()
   #expect(terminal.snapshot().text == live.text)
 }
+@Test func webAddressesOnScreenAreLinksAndNothingElseIs() throws {
+  let terminal = try GhosttyScreen(columns: 30, rows: 10)
+  terminal.write("Press Enter to open https://github.com/login/device in your browser.\r\n")
+  terminal.write("see (http://a.example/x_(y)), file:///etc/passwd t3code://pair https://\r\n")
+  let frame = terminal.snapshot()
+  let links = frame.links()
+  #expect(
+    links.map(\.url.absoluteString) == [
+      "https://github.com/login/device", "http://a.example/x_(y)",
+    ]
+  )
+  // The first address starts on row 0 and wraps onto row 1.
+  let first = try #require(links.first)
+  #expect(first.cells == [20...29, 30...50])
+  #expect(first.contains(29) && first.contains(30) && !first.contains(19) && !first.contains(51))
+  #expect(frame.selectedText(from: 20, through: 50) == "https://gi\nthub.com/login/device")
+}

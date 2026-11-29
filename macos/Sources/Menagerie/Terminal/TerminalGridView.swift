@@ -13,6 +13,8 @@ import SwiftUI
   }
   /// Told when a paste is refused or the refusal clears, to show it outside the grid.
   var onPasteNotice: ((String?) -> Void)?
+  private static let help =
+    "Select text with the mouse and press Command-C to copy. Paste with Command-V. Command-click a web address to open it."
   static let fontSizeKey = "terminal.fontSize"
   static let defaultFontSize: CGFloat = 12
   /// The gap between the grid and the view's edges.
@@ -21,6 +23,66 @@ import SwiftUI
   private var revision: UInt64 = 0
   private var timer: Timer?
   private var selection: (start: Int, end: Int)?
+  /// The web addresses on screen, found when first asked for after a frame.
+  private var links: [TerminalLink]?
+  /// The link under the pointer while Command is held, drawn underlined.
+  private var hovered: TerminalLink? {
+    didSet {
+      guard hovered != oldValue else { return }
+      needsDisplay = true
+      (hovered == nil ? NSCursor.arrow : NSCursor.pointingHand).set()
+    }
+  }
+  private func link(at point: NSPoint) -> TerminalLink? {
+    guard bounds.contains(point) else { return nil }
+    if links == nil { links = frameState.links() }
+    let cell = cell(at: point)
+    return links?.first { $0.contains(cell) }
+  }
+  /// Command turns the address under the pointer into a link, as in Terminal.
+  private func updateHover(command: Bool) {
+    guard command, let window else {
+      hovered = nil
+      return
+    }
+    hovered = link(at: convert(window.mouseLocationOutsideOfEventStream, from: nil))
+  }
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(
+      NSTrackingArea(
+        rect: .zero,
+        options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+        owner: self))
+  }
+  override func mouseMoved(with event: NSEvent) {
+    updateHover(command: event.modifierFlags.contains(.command))
+  }
+  override func mouseExited(with event: NSEvent) { hovered = nil }
+  override func flagsChanged(with event: NSEvent) {
+    updateHover(command: event.modifierFlags.contains(.command))
+    super.flagsChanged(with: event)
+  }
+  /// Opens a link in the browser; tests put their own here.
+  var openLink: (URL) -> Void = { NSWorkspace.shared.open($0) }
+  private var menuLink: URL?
+  override func menu(for event: NSEvent) -> NSMenu? {
+    guard let link = link(at: convert(event.locationInWindow, from: nil)) else { return nil }
+    menuLink = link.url
+    let menu = NSMenu()
+    menu.addItem(withTitle: "Open Link", action: #selector(openMenuLink), keyEquivalent: "")
+      .target = self
+    menu.addItem(withTitle: "Copy Link", action: #selector(copyMenuLink), keyEquivalent: "")
+      .target = self
+    return menu
+  }
+  @objc private func openMenuLink() { if let menuLink { openLink(menuLink) } }
+  @objc private func copyMenuLink() {
+    guard let menuLink else { return }
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(menuLink.absoluteString, forType: .string)
+  }
   private var font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
   private var cellWidth: CGFloat = 7
   private var cellHeight: CGFloat = 16
@@ -53,7 +115,7 @@ import SwiftUI
     setAccessibilityRole(.textArea)
     setAccessibilityLabel("Terminal")
     setAccessibilityHelp(
-      "Select text with the mouse and press Command-C to copy. Paste with Command-V.")
+      Self.help)
   }
   /// Sets the grid's font and derives the cell size from its metrics.
   private func setFont(size: CGFloat) {
@@ -111,7 +173,13 @@ import SwiftUI
   private func receiveFrame() {
     guard let (revision, frame) = transport?.output.latest(after: revision) else { return }
     self.revision = revision
+    show(frame)
+  }
+  /// Draws `frame` as the screen.
+  func show(_ frame: TerminalFrame) {
     frameState = frame
+    links = nil
+    if hovered != nil { updateHover(command: NSEvent.modifierFlags.contains(.command)) }
     needsDisplay = true
     setAccessibilityValue(frame.text)
   }
@@ -186,6 +254,18 @@ import SwiftUI
         }
       }
     }
+    if let hovered {
+      Self.foreground.setFill()
+      for range in hovered.cells {
+        let row = range.lowerBound / frameState.columns
+        let column = range.lowerBound % frameState.columns
+        NSRect(
+          x: Self.inset + CGFloat(column) * cellWidth,
+          y: Self.inset + CGFloat(row + 1) * cellHeight - 2,
+          width: CGFloat(range.count) * cellWidth, height: 1
+        ).fill()
+      }
+    }
     if frameState.cursor != nil {
       // A filled block while typing goes here, a hollow one otherwise, as in Terminal.
       if focused && window?.isKeyWindow == true && markedText.isEmpty {
@@ -232,7 +312,12 @@ import SwiftUI
   private var pressed: Int?
   override func mouseDown(with event: NSEvent) {
     window?.makeFirstResponder(self)
-    pressed = cell(at: convert(event.locationInWindow, from: nil))
+    let point = convert(event.locationInWindow, from: nil)
+    if event.modifierFlags.contains(.command), let link = link(at: point) {
+      openLink(link.url)
+      return
+    }
+    pressed = cell(at: point)
     selection = nil
     needsDisplay = true
   }
@@ -276,7 +361,7 @@ import SwiftUI
     pasteNotice = TerminalInput.pasteRejection(text)
     needsDisplay = true
     setAccessibilityHelp(
-      pasteNotice ?? "Select text with the mouse and press Command-C to copy. Paste with Command-V."
+      pasteNotice ?? Self.help
     )
     if pasteNotice != nil {
       NSAccessibility.post(element: self, notification: .valueChanged)

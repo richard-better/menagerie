@@ -85,3 +85,39 @@ import Testing
   for _ in 0..<40 { view.zoomOut(nil) }
   #expect(view.fontSize == 8)
 }
+
+@MainActor @Test func commandClickOpensTheWebAddressUnderThePointer() throws {
+  let window = NSWindow(
+    contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: .titled,
+    backing: .buffered, defer: true)
+  let view = TerminalGridView()
+  window.contentView = view
+  var opened: [URL] = []
+  view.openLink = { opened.append($0) }
+  let screen = try GhosttyScreen(columns: 60, rows: 5)
+  screen.write("open https://github.com/login/device now")
+  view.show(screen.snapshot())
+  // The cursor's cell gives the grid's metrics: it sits at column 40.
+  let cell = view.cursorRect
+  let width = cell.width
+  func click(column: Int, flags: NSEvent.ModifierFlags) {
+    let point = NSPoint(
+      x: cell.minX + (CGFloat(column - 40) + 0.5) * width, y: view.bounds.height - cell.midY)
+    let event = NSEvent.mouseEvent(
+      with: .leftMouseDown, location: point, modifierFlags: flags, timestamp: 0,
+      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    view.mouseDown(with: event)
+  }
+  click(column: 12, flags: [])
+  click(column: 2, flags: .command)
+  #expect(opened.isEmpty)
+  click(column: 12, flags: .command)
+  #expect(opened == [URL(string: "https://github.com/login/device")!])
+  let menu = view.menu(
+    for: NSEvent.mouseEvent(
+      with: .rightMouseDown,
+      location: NSPoint(x: cell.minX - 28.5 * width, y: view.bounds.height - cell.midY),
+      modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+      eventNumber: 0, clickCount: 1, pressure: 1)!)
+  #expect(menu?.items.map(\.title) == ["Open Link", "Copy Link"])
+}
