@@ -196,9 +196,14 @@ import Observation
   private(set) var generation = 0
   let fleetPath: String
   private let notifications: DeploymentNotifications
-  init(path: String = Fleet.path, notifications: DeploymentNotifications = .shared) {
+  private let store: JobStore
+  init(
+    path: String = Fleet.path, notifications: DeploymentNotifications = .shared,
+    store: JobStore = JobStore()
+  ) {
     fleetPath = path
     self.notifications = notifications
+    self.store = store
   }
   private var started = false
   private var polling = false
@@ -238,6 +243,7 @@ import Observation
     started = true
     Task {
       await reload()
+      resumeJobs()
       Task {
         while !Task.isCancelled {
           if let fleet {
@@ -384,17 +390,57 @@ import Observation
       open(url)
     } catch { self.error = error.localizedDescription }
   }
+  /// What a rebuild on another machine does to its record: kept from before it
+  /// starts until it is known to have ended.
+  private func observer(_ name: String, _ job: Job) -> Remote.Observer {
+    let store = store
+    let fleet = fleetPath
+    let action = job.action
+    return Remote.Observer(
+      began: { remote in
+        store.add(JobStore.Record(fleet: fleet, machine: name, action: action, job: remote))
+        Task { @MainActor in job.remote = remote }
+      },
+      ended: { remote in
+        store.remove(remote)
+        Task { @MainActor in if job.remote == remote { job.remote = nil } }
+      })
+  }
+  /// Keeps the job's log and result up to date while `work` runs.
+  private func track(_ name: String, _ job: Job, work: () async throws -> Void) async {
+    let logUpdates = Task {
+      while job.running {
+        job.text = job.output.text
+        try? await Task.sleep(for: .milliseconds(200))
+      }
+    }
+    var failure: String?
+    do {
+      try await work()
+      job.result = "Succeeded"
+    } catch {
+      failure = String(describing: error)
+      job.result = failure
+      job.signIn = (error as? SignInRequired)?.url
+    }
+    job.running = false
+    logUpdates.cancel()
+    job.text = job.output.text
+    // A job left running as the app quits has not finished.
+    guard !job.cancel.isLeaving else { return }
+    await notifications.completed(machine: name, action: job.action, failure: failure)
+  }
   @discardableResult func deploy(
     _ name: String, action: Deployment.Action,
-    run: @escaping @Sendable ([DeploymentStep], Cancellation, OutputBuffer) async throws -> Void = {
-      steps, cancellation, buffer in
-      try await Task.detached {
-        try Deployment.run(steps, cancel: cancellation, output: { buffer.append($0) })
-      }.value
-    }
+    run: (@Sendable ([DeploymentStep], Cancellation, OutputBuffer) async throws -> Void)? = nil
   ) -> Task<Void, Never>? {
     guard !resolvingCheckout, let fleet, jobs[name]?.running != true else { return nil }
     error = nil
+    // A rebuild already running there is followed, not started over.
+    if let record = record(for: name) {
+      selected = name
+      return follow(record)
+    }
     let steps: [DeploymentStep]
     do { steps = try Deployment.plan(action, fleet: fleet, name: name) } catch {
       self.error = String(describing: error)
@@ -404,20 +450,18 @@ import Observation
     selected = name
     let job = Job(action: action)
     jobs[name] = job
+    let observer = observer(name, job)
+    let run =
+      run
+      ?? { steps, cancellation, buffer in
+        try await Task.detached {
+          try Deployment.run(
+            steps, cancel: cancellation, remote: observer, output: { buffer.append($0) })
+        }.value
+      }
     return Task {
       var paths: Set<String> = []
-      let logUpdates = Task {
-        while job.running {
-          job.text = job.output.text
-          try? await Task.sleep(for: .milliseconds(200))
-        }
-      }
-      defer {
-        logUpdates.cancel()
-        job.text = job.output.text
-      }
-      var failure: String?
-      do {
+      await track(name, job) {
         guard let claimed = await claim(steps.flatMap(\.checkouts), cancel: job.cancel) else {
           resolvingCheckout = false
           throw FleetError(error ?? "Checkout unavailable")
@@ -425,15 +469,50 @@ import Observation
         paths = claimed
         resolvingCheckout = false
         try await run(steps, job.cancel, job.output)
-        job.result = "Succeeded"
-      } catch {
-        failure = String(describing: error)
-        job.result = failure
-        job.signIn = (error as? SignInRequired)?.url
       }
-      job.running = false
       mutatingCheckouts.subtract(paths)
-      await notifications.completed(machine: name, action: action, failure: failure)
+      await poll()
+    }
+  }
+  /// The record of a rebuild on `name` that can still be followed: the machine
+  /// is in the fleet, at the destination the rebuild was started on.
+  private func record(for name: String) -> JobStore.Record? {
+    store.records(fleet: fleetPath).first {
+      $0.machine == name && fleet?.machines[name]?.ssh == $0.job.ssh
+    }
+  }
+  /// Follows the rebuilds that were running on other machines when the app
+  /// last quit, and forgets those whose machine is no longer in the fleet.
+  func resumeJobs() {
+    for saved in store.records(fleet: fleetPath) {
+      if record(for: saved.machine) == saved {
+        if jobs[saved.machine]?.running != true { follow(saved) }
+      } else {
+        store.remove(saved.job)
+      }
+    }
+  }
+  /// Follows a rebuild on another machine to its end; tests put their own here.
+  var following:
+    @Sendable (RemoteJob, Cancellation, OutputBuffer, Remote.Observer) async throws -> Void = {
+      remote, cancellation, buffer, observer in
+      try await Task.detached {
+        try Remote.follow(
+          remote, shell: Remote.ssh(remote.ssh), timeout: Deployment.rebuildTimeout,
+          cancel: cancellation, observer: observer, output: { buffer.append($0) })
+      }.value
+    }
+  /// Shows a rebuild already running on another machine as that machine's job.
+  @discardableResult func follow(_ record: JobStore.Record) -> Task<Void, Never> {
+    let name = record.machine
+    let job = Job(action: record.action)
+    job.remote = record.job
+    job.append("▸ Following the \(record.action.noun) already running on \(name)\n")
+    jobs[name] = job
+    let observer = observer(name, job)
+    let following = following
+    return Task {
+      await track(name, job) { try await following(record.job, job.cancel, job.output, observer) }
       await poll()
     }
   }

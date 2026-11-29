@@ -3,7 +3,7 @@ import MenagerieCore
 import SwiftUI
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
-  let model = Model()
+  let model = Model(store: .standard)
   private var item: NSStatusItem!
   private let popover = NSPopover()
   private var terminating = false
@@ -167,8 +167,9 @@ import SwiftUI
   }
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard !terminating else { return .terminateLater }
-    // Quitting stops a rebuild part-way through switching a machine.
-    let running = model.jobs.filter(\.value.running).keys.sorted()
+    // Quitting stops a rebuild part-way through switching this Mac. One on
+    // another machine carries on there and is followed again at the next launch.
+    let running = model.jobs.filter { $0.value.running && $0.value.remote == nil }.keys.sorted()
     if !running.isEmpty {
       let alert = NSAlert()
       alert.messageText = "Stop the work on \(running.formatted(.list(type: .and))) and quit?"
@@ -180,7 +181,7 @@ import SwiftUI
       guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
     }
     terminating = true
-    for job in model.jobs.values { job.cancel.cancel() }
+    for job in model.jobs.values { job.cancel.leave() }
     PTYSession.killAll()
     Task {
       try? await Task.sleep(for: .milliseconds(1200))
