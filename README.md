@@ -4,9 +4,11 @@ A macOS menu bar manager for a small fleet of personal machines: pets, not cattl
 
 Menagerie tracks each machine's health, services, and how far its Nix configuration is ahead of or behind your Git repository. From the menu bar or the fleet window, you can sync machines in one click, roll back from a commit graph, or open an embedded terminal powered by Ghostty.
 
-![Studio in the sample fleet, showing 24-hour load, memory, disk, and service links](docs/screenshots/fleet.png)
-
-<img src="docs/screenshots/popover.png" width="446" alt="The sample fleet in the menu bar, with shortcuts to each machine’s services." />
+| Fleet window | Menu bar shortcuts |
+| --- | --- |
+| [![Fleet window](docs/screenshots/fleet.png)](docs/screenshots/fleet.png)<br>Inspect the selected machine and its services. | [![Menu bar shortcuts](docs/screenshots/popover.png)](docs/screenshots/popover.png)<br>Open a service directly from its machine’s row. |
+| **Load history** | **Resource usage** |
+| [![Load history](docs/screenshots/load.png)](docs/screenshots/load.png)<br>Switch between one hour and 24 hours of CPU load. | [![Resource usage](docs/screenshots/resources.png)](docs/screenshots/resources.png)<br>Check memory, disk space, and temperature together. |
 
 ## Highlights
 
