@@ -33,8 +33,12 @@ struct CheckoutStatus: View {
   }
   private var summary: String {
     if checkout.dirty { return "Your checkout has uncommitted changes" }
-    let ahead = checkout.counts.ahead
-    let behind = checkout.counts.behind
-    return "Your checkout has \(ahead) unpushed and \(behind) unpulled commits"
+    let commits = { (count: Int, kind: String) in
+      count == 0 ? nil : "\(count) \(kind) \(count == 1 ? "commit" : "commits")"
+    }
+    let parts = [
+      commits(checkout.counts.ahead, "unpushed"), commits(checkout.counts.behind, "unpulled"),
+    ]
+    return "Your checkout has " + parts.compactMap { $0 }.joined(separator: " and ")
   }
 }
