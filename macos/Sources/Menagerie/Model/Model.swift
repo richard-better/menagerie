@@ -220,8 +220,9 @@ import Observation
   }
   func comparisonNote(_ name: String, now: Date = Date()) -> String? {
     guard fleet?.machines[name]?.sync != nil else { return nil }
-    guard let report = detailsReport(name, now: now),
-      report.probes.revision.isFresh(now: report.agent.now),
+    // A machine that reports nothing is offline, which its icon already says.
+    guard let report = detailsReport(name, now: now) else { return nil }
+    guard report.probes.revision.isFresh(now: report.agent.now),
       let revision = report.probes.revision.value
     else {
       return

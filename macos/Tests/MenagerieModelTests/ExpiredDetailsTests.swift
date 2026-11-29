@@ -36,5 +36,5 @@ import Testing
   let expired = received.addingTimeInterval(35)
   #expect(model.detailsReport("test", now: expired) == nil)
   #expect(model.missingChanges("test", now: expired) == nil)
-  #expect(model.comparisonNote("test", now: expired)?.contains("old comparison") == false)
+  #expect(model.comparisonNote("test", now: expired) == nil)
 }
