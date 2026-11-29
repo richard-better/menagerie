@@ -34,6 +34,15 @@ struct MachineToolbar: ToolbarContent {
         }
       }
     } else if model.fleet?.machines[model.selected] != nil {
+      if model.fleet?.machines.count == 1 {
+        ToolbarItem(placement: .navigation) {
+          Menu("Fleet Actions", systemImage: "ellipsis.circle") {
+            Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
+            Button("Edit Fleet File", systemImage: "list.bullet.rectangle", action: model.editFleet)
+          }
+          .help("Fleet Actions")
+        }
+      }
       if let drift = driftDescription(model.status(model.selected)) {
         ToolbarItem(placement: .primaryAction) {
           Text(model.status(model.selected).label).font(.title3).monospacedDigit()

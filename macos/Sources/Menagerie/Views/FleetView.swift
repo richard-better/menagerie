@@ -87,10 +87,10 @@ struct FleetView: View {
       )
     }
   }
-  /// The column shows with the fleet and hides behind a focused view.
+  /// The column shows when there is a choice of machines and no focused view.
   private var columnVisibility: Binding<NavigationSplitViewVisibility> {
     Binding {
-      model.focus == nil ? .all : .detailOnly
+      model.focus == nil && model.fleet?.machines.count != 1 ? .all : .detailOnly
     } set: { _ in
     }
   }
