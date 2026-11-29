@@ -17,18 +17,12 @@ struct FleetPopover: View {
           }
         }
         if model.fleet?.order.isEmpty ?? true {
-          ContentUnavailableView(
-            "No Machines", systemImage: "desktopcomputer",
-            description: Text("Add machines to the fleet file to see them here."))
+          FleetSetup(model: model)
         }
       }
       .padding(6)
-      if let error = model.error {
-        Label(error, systemImage: "exclamationmark.triangle").font(.callout)
-          .foregroundStyle(Palette.amber).textSelection(.enabled).lineLimit(4)
-          .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
-          .padding(.bottom, 10)
-      }
+      FleetNotes(model: model).font(.callout).lineLimit(4).padding(.horizontal, 16)
+        .padding(.bottom, 10)
     }
     .frame(width: 420)
     // System styles, not the palette's fixed ink, so text stays legible on the

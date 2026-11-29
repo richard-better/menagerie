@@ -112,6 +112,70 @@ public struct Fleet: Sendable, Equatable {
       guard seen.insert(key).inserted else { throw FleetError("Duplicate field \(key)") }
     }
   }
+  /// The fleet file is not there to read.
+  public struct Missing: Error, Equatable, Sendable {}
+  /// Reads the fleet file at `path`. A file that is not there throws `Missing`;
+  /// any other failure throws a `FleetError` that says what to fix.
+  public static func load(path: String) throws -> Fleet {
+    guard FileManager.default.fileExists(atPath: path) else { throw Missing() }
+    do {
+      return try parse(String(contentsOfFile: path, encoding: .utf8))
+    } catch let error as FleetError {
+      throw error
+    } catch let error as DecodingError {
+      throw FleetError(describe(error))
+    } catch let error as YamlError {
+      throw FleetError(String(describing: error))
+    } catch {
+      throw FleetError(error.localizedDescription)
+    }
+  }
+  private static func describe(_ error: DecodingError) -> String {
+    let location = { (path: [any CodingKey]) in
+      path.isEmpty ? "" : " at " + path.map(\.stringValue).joined(separator: ".")
+    }
+    switch error {
+    case .keyNotFound(let key, let context):
+      return "Missing field \(key.stringValue)" + location(context.codingPath)
+    case .typeMismatch(_, let context), .valueNotFound(_, let context),
+      .dataCorrupted(let context):
+      return context.debugDescription + location(context.codingPath)
+    @unknown default: return error.localizedDescription
+    }
+  }
+  /// A first fleet file: this Mac alone, with what else a fleet holds as comments.
+  public static func starter(hostname: String) -> String {
+    let plain = hostname.wholeMatch(of: /[A-Za-z][A-Za-z0-9-]*/) != nil
+    let name = plain ? hostname : "'" + hostname.replacingOccurrences(of: "'", with: "''") + "'"
+    return """
+      # Menagerie's fleet file. The app reads it again whenever you save it.
+      # The README describes every field and how to install the agent:
+      # https://github.com/richard-better/menagerie#readme
+      version: 1
+      # Your checkout of the configuration repo. Machines are compared with its
+      # origin/<branch> to show how far behind they are.
+      # repo: ~/path/to/your/config
+      # branch: main
+      machines:
+        \(name):
+          role: Workstation
+          device: laptop # or desktop, server, box, phone
+          # The Mac the app runs on reaches its own agent locally.
+          agent: http://localhost:9184
+          # sync: { preset: nix-darwin, repo: ~/path/to/your/config }
+
+        # A machine reached over SSH:
+        # my-server:
+        #   role: Server
+        #   device: server
+        #   agent: http://my-server:9184
+        #   ssh: me@my-server
+        #   sync: { preset: nixos, repo: ~/path/to/your/config }
+        #   services:
+        #     - { name: Jellyfin, icon: jellyfin, url: "http://my-server:8096", health: "http://my-server:8096/health" }
+
+      """
+  }
   public static var path: String {
     let env = ProcessInfo.processInfo.environment
     if let path = env["MENAGERIE_FLEET"], !path.isEmpty { return path }

@@ -18,8 +18,11 @@ import SwiftUI
             sequence: WindowTiming.shared.sequence))
     }
     .defaultSize(width: 1000, height: 720)
+    // A first launch has no fleet file, and a mark in the menu bar alone
+    // would not say where to start.
     .defaultLaunchBehavior(
-      ProcessInfo.processInfo.arguments.contains("--show-window") ? .presented : .suppressed
+      ProcessInfo.processInfo.arguments.contains("--show-window")
+        || !FileManager.default.fileExists(atPath: model.fleetPath) ? .presented : .suppressed
     )
     .commands {
       MachineCommands(model: model)

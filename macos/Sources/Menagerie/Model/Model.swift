@@ -4,6 +4,14 @@ import Observation
 
 @MainActor @Observable final class Model {
   var fleet: Fleet?
+  /// Why the fleet file is not in use. A file that stops parsing leaves the
+  /// last fleet it gave in place, with its terminals and reports.
+  enum FleetProblem: Equatable {
+    case missing
+    case invalid(String)
+  }
+  var fleetProblem: FleetProblem?
+  /// Why the last action could not start, until the next one or a dismissal.
   var error: String?
   /// The selected machine; choosing another leaves any focused view.
   var selected = "" {
@@ -137,6 +145,18 @@ import Observation
       if !commitNote.isEmpty { commitNote = "" }
     }
   }
+  /// What stands between the fleet file and the fleet on screen, in words.
+  var fleetProblemNote: String? {
+    switch fleetProblem {
+    case .invalid(let reason):
+      fleet == nil
+        ? "The fleet file can’t be read: \(reason)"
+        : "Still showing the last fleet that worked. The fleet file can’t be read: \(reason)"
+    case .missing where fleet != nil:
+      "Still showing the last fleet that worked. The fleet file is gone."
+    default: nil
+    }
+  }
   var canDeploySelected: Bool {
     fleet?.machines[selected]?.sync != nil && jobs[selected]?.running != true
   }
@@ -247,12 +267,12 @@ import Observation
   func reload() async {
     let path = fleetPath
     let result = await Task.detached { () -> Result<Fleet, any Error> in
-      Result { try Fleet.parse(String(contentsOfFile: path, encoding: .utf8)) }
+      Result { try Fleet.load(path: path) }
     }.value
     switch result {
     case .success(let new):
       reconcileTerminals(with: new)
-      error = nil
+      fleetProblem = nil
       if context(for: new) != context(for: fleet) { invalidateCommitPage() }
       if new.machines != fleet?.machines || new.repo != fleet?.repo || new.branch != fleet?.branch {
         generation += 1
@@ -268,21 +288,9 @@ import Observation
       fleet = new
       if new.machines[selected] == nil { selected = new.order.first ?? "" }
     case .failure(let failure):
-      reconcileTerminals(with: nil)
-      invalidateCommitPage()
-      if fleet != nil {
-        generation += 1
-        observations = [:]
-        health = [:]
-        drift = [:]
-        driftErrors = [:]
-        checkout = nil
-        history = nil
-        historyError = nil
-        changes = [:]
-      }
-      fleet = nil
-      error = String(describing: failure)
+      let problem: FleetProblem =
+        failure is Fleet.Missing ? .missing : .invalid(String(describing: failure))
+      if fleetProblem != problem { fleetProblem = problem }
     }
   }
   func poll(
@@ -346,20 +354,34 @@ import Observation
     guard generation == self.generation else { return }
     health = result
   }
+  /// Opens the fleet file in a text editor, first creating one that lists
+  /// this Mac if there is none.
   func editFleet() {
+    editFleet(hostname: ProcessInfo.processInfo.hostName.components(separatedBy: ".")[0]) { url in
+      // A YAML file may have no application of its own.
+      let editor =
+        NSWorkspace.shared.urlForApplication(toOpen: url)
+        ?? NSWorkspace.shared.urlForApplication(toOpen: .plainText)
+      if let editor {
+        NSWorkspace.shared.open(
+          [url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+      } else {
+        NSWorkspace.shared.open(url)
+      }
+    }
+  }
+  func editFleet(hostname: String, open: (URL) -> Void) {
+    error = nil
     let url = URL(fileURLWithPath: fleetPath)
     do {
       if !FileManager.default.fileExists(atPath: url.path) {
         try FileManager.default.createDirectory(
           at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let example = Bundle.main.url(forResource: "fleet-example", withExtension: "yaml")
-        let contents =
-          try example.map { try String(contentsOf: $0, encoding: .utf8) }
-          ?? "version: 1\nmachines: {}\n"
-        try contents.write(to: url, atomically: true, encoding: .utf8)
+        try Fleet.starter(hostname: hostname).write(to: url, atomically: true, encoding: .utf8)
+        Task { await reload() }
       }
-      NSWorkspace.shared.open(url)
-    } catch { self.error = String(describing: error) }
+      open(url)
+    } catch { self.error = error.localizedDescription }
   }
   @discardableResult func deploy(
     _ name: String, action: Deployment.Action,
@@ -371,6 +393,7 @@ import Observation
     }
   ) -> Task<Void, Never>? {
     guard !resolvingCheckout, let fleet, jobs[name]?.running != true else { return nil }
+    error = nil
     let steps: [DeploymentStep]
     do { steps = try Deployment.plan(action, fleet: fleet, name: name) } catch {
       self.error = String(describing: error)
@@ -481,6 +504,7 @@ import Observation
     else { return nil }
     let repo = captured.repo
     let branch = captured.branch
+    error = nil
     resolvingCheckout = true
     committing = true
     let paths = files.filter { included.contains($0.path) }.map(\.path)

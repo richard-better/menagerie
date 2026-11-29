@@ -7,10 +7,7 @@ struct MachineDetails: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
-      if let error = model.error {
-        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.amber)
-          .textSelection(.enabled)
-      }
+      FleetNotes(model: model)
       if let machine = model.fleet?.machines[model.selected] {
         let report = model.detailsReport(model.selected)
         if let job = model.jobs[model.selected] {
@@ -45,14 +42,7 @@ struct MachineDetails: View {
           CheckoutStatus(checkout: checkout, commit: model.loadChanges)
         }
       } else {
-        ContentUnavailableView {
-          Label("Add Your Machines", systemImage: "desktopcomputer")
-        } description: {
-          Text("List your machines in the fleet file to watch and sync them here.")
-        } actions: {
-          Button("Edit Fleet File…", action: model.editFleet).buttonStyle(.glassProminent)
-            .tint(Palette.tint)
-        }
+        FleetSetup(model: model)
       }
     }
     .animation(.snappy, value: model.jobs[model.selected].map(ObjectIdentifier.init))

@@ -24,7 +24,7 @@ import Testing
       == NSHomeDirectory())
 }
 
-@MainActor @Test(arguments: ["retarget", "remove", "invalid"])
+@MainActor @Test(arguments: ["retarget", "remove"])
 func fleetReloadEndsSessionsWithChangedDestinations(change: String) async throws {
   let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: path) }
@@ -41,11 +41,70 @@ func fleetReloadEndsSessionsWithChangedDestinations(change: String) async throws
   let replacement =
     change == "retarget"
     ? original.replacingOccurrences(of: "old@", with: "new@")
-    : change == "remove" ? "version: 1\nmachines: {}" : "invalid: ["
+    : "version: 1\nmachines: {}"
   try replacement.write(to: path, atomically: true, encoding: .utf8)
   await model.reload()
   #expect(model.terminals.isEmpty)
   #expect(!session.transport.input.enqueue(Data("must not reach old host".utf8)))
+}
+
+@MainActor @Test(arguments: ["machines: [", "version: 1\nmachines: { test: { shh: typo } }", nil])
+func aFleetFileThatStopsParsingKeepsTheLastFleetAndItsShells(broken: String?) async throws {
+  let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: path) }
+  try "version: 1\nmachines: {test: {ssh: 'old@invalid.invalid'}}".write(
+    to: path, atomically: true, encoding: .utf8)
+  let model = Model(path: path.path)
+  await model.reload()
+  await model.poll(using: { _, _ in
+    var result = PollResult()
+    result.observations["test"] = LiveReport(error: "retained")
+    return result
+  })
+  let session = try #require(model.startTerminal("test"))
+  defer { session.transport.stop() }
+  let generation = model.generation
+  if let broken {
+    try broken.write(to: path, atomically: true, encoding: .utf8)
+  } else {
+    try FileManager.default.removeItem(at: path)
+  }
+  await model.reload()
+  #expect(model.fleetProblem == (broken == nil ? .missing : model.fleetProblem))
+  #expect(model.fleetProblemNote?.hasPrefix("Still showing the last fleet that worked.") == true)
+  #expect(model.fleet?.order == ["test"] && model.generation == generation)
+  #expect(model.terminals["test"] === session && !session.transport.finished)
+  #expect(model.observations["test"]?.error == "retained")
+  try "version: 1\nmachines: {test: {ssh: 'old@invalid.invalid'}}".write(
+    to: path, atomically: true, encoding: .utf8)
+  await model.reload()
+  #expect(model.fleetProblem == nil && model.fleetProblemNote == nil)
+}
+
+@MainActor @Test func aFirstFleetFileListsThisMacAndReadableErrors() async throws {
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let path = directory.appendingPathComponent("menagerie/fleet.yaml").path
+  let model = Model(path: path)
+  await model.reload()
+  #expect(model.fleetProblem == .missing && model.fleet == nil && model.fleetProblemNote == nil)
+  var opened: URL?
+  model.editFleet(hostname: "my-mac") { opened = $0 }
+  #expect(opened?.path == path)
+  let fleet = try Fleet.load(path: path)
+  #expect(fleet.order == ["my-mac"] && fleet.repo == nil)
+  #expect(Deployment.isLocal("my-mac", fleet.machines["my-mac"]!, hostname: "other"))
+  #expect(try Fleet.parse(Fleet.starter(hostname: "9 o'clock")).order == ["9 o'clock"])
+  // An existing file is opened as it is.
+  try "version: 1\nmachines: { a: { device: toaster } }".write(
+    toFile: path, atomically: true, encoding: .utf8)
+  model.editFleet(hostname: "my-mac") { _ in }
+  await model.reload()
+  guard case .invalid(let reason) = model.fleetProblem else {
+    Issue.record("expected an invalid fleet")
+    return
+  }
+  #expect(reason.contains("machines.a.device") && !reason.contains("DecodingError"))
 }
 
 @MainActor @Test(arguments: [false, true])
