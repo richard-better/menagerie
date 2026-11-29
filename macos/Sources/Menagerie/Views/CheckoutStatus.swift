@@ -1,8 +1,8 @@
 import MenagerieCore
 import SwiftUI
 
-/// Your configuration checkout's state, with a way to commit what is uncommitted.
-/// Uncommitted changes show in amber.
+/// Your configuration checkout, when it differs from its remote: uncommitted
+/// changes, in amber with a way to commit them, or commits to push or pull.
 struct CheckoutStatus: View {
   var checkout: Checkout
   var commit: () -> Void
@@ -35,7 +35,6 @@ struct CheckoutStatus: View {
     if checkout.dirty { return "Your checkout has uncommitted changes" }
     let ahead = checkout.counts.ahead
     let behind = checkout.counts.behind
-    if ahead == 0 && behind == 0 { return "Your checkout matches its remote" }
     return "Your checkout has \(ahead) unpushed and \(behind) unpulled commits"
   }
 }

@@ -38,7 +38,10 @@ struct MachineDetails: View {
           Divider()
           ServiceList(services: machine.services) { model.health["\(model.selected)/\($0)"] }
         }
-        if let checkout = model.checkout {
+        // A checkout that matches its remote needs no words.
+        if let checkout = model.checkout,
+          checkout.dirty || checkout.counts.ahead + checkout.counts.behind > 0
+        {
           CheckoutStatus(checkout: checkout, commit: model.loadChanges)
         }
       } else {
