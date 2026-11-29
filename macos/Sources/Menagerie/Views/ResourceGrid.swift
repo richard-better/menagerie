@@ -27,7 +27,14 @@ struct ResourceGrid: View {
   }
   private var meters: [Meter] {
     let probes = report.probes
-    return [
+    let battery = probes.battery.value.map { battery in
+      let percent = (battery.percent / 100).formatted(.percent.precision(.fractionLength(0)))
+      return Meter(
+        name: "Battery", value: battery.charging ? "\(percent), charging" : percent,
+        fraction: battery.percent / 100, color: battery.charging ? Palette.green : Palette.ink)
+    }
+    // A machine with no battery has no battery meter.
+    let meters: [Meter?] = [
       Meter(
         name: "Memory",
         value: probes.memory.value.map { usageText($0, memory: true) } ?? "Unavailable",
@@ -38,14 +45,7 @@ struct ResourceGrid: View {
         value: probes.disk.value.map { usageText($0, memory: false) } ?? "Unavailable",
         fraction: probes.disk.value?.fraction,
         color: usageColor(probes.disk.value?.fraction ?? 0)),
-      Meter(
-        name: "Battery",
-        value: probes.battery.value.map {
-          let percent = ($0.percent / 100).formatted(.percent.precision(.fractionLength(0)))
-          return $0.charging ? "\(percent), charging" : percent
-        } ?? "None",
-        fraction: probes.battery.value.map { $0.percent / 100 },
-        color: probes.battery.value?.charging == true ? Palette.green : Palette.ink),
+      battery,
       Meter(
         name: "Temperature",
         value: probes.temperature.value.map { temperatureText(celsius: $0.celsius) }
@@ -54,5 +54,6 @@ struct ResourceGrid: View {
         fraction: probes.temperature.value.map { $0.celsius / 100 },
         color: (probes.temperature.value?.celsius ?? 0) >= 80 ? Palette.amber : Palette.ink),
     ]
+    return meters.compactMap { $0 }
   }
 }

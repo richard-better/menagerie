@@ -39,10 +39,12 @@ struct PopoverMachineRow: View {
           // As in the window: the amber drift label, then the Sync it calls for.
           Text(model.status(name).label).monospacedDigit().foregroundStyle(Palette.amber)
             .help(drift).accessibilityLabel(drift)
-          Button("Sync", systemImage: "arrow.trianglehead.2.clockwise", action: sync)
-            .buttonStyle(.glassProminent).tint(Palette.tint)
-            .help("Build \(name) from your checkout")
-            .accessibilityLabel("Sync \(name)")
+          if machine.sync != nil {
+            Button("Sync", systemImage: "arrow.trianglehead.2.clockwise", action: sync)
+              .buttonStyle(.glassProminent).tint(Palette.tint)
+              .help("Push your checkout’s commits, then build and switch \(name) to them")
+              .accessibilityLabel("Sync \(name)")
+          }
         }
       }
       if !machine.services.isEmpty {

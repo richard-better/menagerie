@@ -55,8 +55,11 @@ struct MachineToolbar: ToolbarContent {
         }
         .help("Show the checkout's history, where each machine is, and roll back")
       }
-      ToolbarSpacer(.fixed, placement: .primaryAction)
-      ToolbarItem(placement: .primaryAction) { sync }
+      // A machine with no sync configured has nothing to sync.
+      if model.fleet?.machines[model.selected]?.sync != nil {
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        ToolbarItem(placement: .primaryAction) { sync }
+      }
     }
   }
   @ViewBuilder private var sync: some View {
@@ -79,7 +82,7 @@ struct MachineToolbar: ToolbarContent {
         .labelStyle(.titleAndIcon)
         .buttonStyle(.glassProminent).tint(Palette.tint)
         .disabled(!model.canDeploySelected)
-        .help("Build and switch to your checkout")
+        .help("Push your checkout’s commits, then build and switch \(model.selected) to them")
     }
   }
 }
