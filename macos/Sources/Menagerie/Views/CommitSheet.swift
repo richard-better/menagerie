@@ -56,11 +56,14 @@ struct CommitSheet: View {
           model.drafting || model.committing || model.loadingChanges
             || model.commitContext?.draftCommand == nil)
         Spacer()
+        // A commit under way runs to its end; closing would only hide how it went.
         Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+          .disabled(model.committing)
         Button(model.committing ? "Committing…" : "Commit and Push") { model.commit() }
           .buttonStyle(.glassProminent).tint(Palette.tint).keyboardShortcut(.defaultAction)
           .disabled(
-            model.committing || model.drafting || model.included.isEmpty || model.message.isEmpty)
+            model.committing || model.drafting || model.included.isEmpty
+              || model.message.allSatisfy(\.isWhitespace))
       }
       .buttonStyle(.glass).controlSize(.large)
     }
