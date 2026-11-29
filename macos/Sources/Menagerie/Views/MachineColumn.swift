@@ -6,14 +6,16 @@ import SwiftUI
 struct MachineColumn: View {
   @Bindable var model: Model
   /// How far the machines have scrolled, so the notch can follow them.
-  @Binding var scrolled: CGFloat
+  @State private var scrolled: CGFloat = 0
   static let width: CGFloat = 146
   static let itemHeight: CGFloat = 88
   static let spacing: CGFloat = 4
   static let inset: CGFloat = 8
   /// Where the panel's notch points: the middle of the selected machine's item.
-  static func notch(at index: Int) -> CGFloat {
-    inset + CGFloat(index) * (itemHeight + spacing) + itemHeight / 2
+  private var notch: CGFloat? {
+    guard let index = model.fleet?.order.firstIndex(of: model.selected) else { return nil }
+    return Self.inset + CGFloat(index) * (Self.itemHeight + Self.spacing) + Self.itemHeight / 2
+      - scrolled
   }
   var body: some View {
     ScrollViewReader { proxy in
@@ -25,10 +27,14 @@ struct MachineColumn: View {
             }
           }
         }
-        .padding(.vertical, Self.inset)
-        // The panel's notch takes its depth beside the column, so the trailing
-        // side is narrower by it and a highlight has equal space either side.
-        .padding(.leading, 12).padding(.trailing, 12 - NotchedPanel.depth)
+        .padding(.vertical, Self.inset).padding(.horizontal, 12)
+      }
+      .overlay {
+        if let notch {
+          Notch(y: notch).fill(Palette.panel)
+            .animation(.snappy, value: model.selected)
+            .allowsHitTesting(false)
+        }
       }
       // Machines scrolled up stay out from under the window's controls.
       .clipped()

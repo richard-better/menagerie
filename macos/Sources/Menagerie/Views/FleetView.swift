@@ -7,13 +7,13 @@ import SwiftUI
 struct FleetView: View {
   @Bindable var model: Model
   @Environment(\.openWindow) private var openWindow
-  @State private var columnScrolled: CGFloat = 0
-  @State private var topInset: CGFloat = 0
   /// The app's appearance, which the window returns to after a dark focused view.
   @State private var appScheme: ColorScheme = .light
+  /// How far the toolbar's title sits into the detail; content lines up with it.
+  static let titleInset: CGFloat = 20
   var body: some View {
     NavigationSplitView(columnVisibility: columnVisibility) {
-      MachineColumn(model: model, scrolled: $columnScrolled)
+      MachineColumn(model: model)
         .navigationSplitViewColumnWidth(
           min: MachineColumn.width, ideal: MachineColumn.width, max: MachineColumn.width
         )
@@ -22,22 +22,8 @@ struct FleetView: View {
     } detail: {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onGeometryChange(for: CGFloat.self) {
-          $0.safeAreaInsets.top
-        } action: {
-          topInset = $0
-        }
-        // Scrolled content stays inside the panel instead of drawing under the column.
-        .mask { panelShape.ignoresSafeArea(edges: .top) }
-        .background {
-          // The column's colour shows around the notch, so the panel points into it.
-          ZStack {
-            Palette.background
-            panelShape.fill(Palette.panel).animation(.snappy, value: model.selected)
-          }
-          // Up under the toolbar, but not under the column, which would hide the notch.
-          .ignoresSafeArea(edges: .top)
-        }
+        // Up under the toolbar, but not under the column.
+        .background(Palette.panel.ignoresSafeArea(edges: .top))
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .foregroundStyle(Palette.ink)
         .navigationTitle(title)
@@ -80,7 +66,7 @@ struct FleetView: View {
   @ViewBuilder private var content: some View {
     switch model.focus {
     case .history:
-      HistoryPanel(model: model).padding(.horizontal, Metrics.panelPadding)
+      HistoryPanel(model: model).padding(.horizontal, Self.titleInset)
         .transition(.opacity)
     case .terminal:
       PanelTerminal(model: model, name: model.selected).transition(.opacity)
@@ -90,7 +76,7 @@ struct FleetView: View {
       ScrollView {
         MachineDetails(model: model)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(Metrics.panelPadding).padding(.leading, NotchedPanel.depth)
+          .padding(.horizontal, Self.titleInset).padding(.vertical, Metrics.panelPadding)
       }
       .defaultScrollAnchor(.top).id(model.selected)
       .transition(.opacity)
@@ -128,12 +114,5 @@ struct FleetView: View {
     // Out of the panel first: the shell's view lives in one window at a time.
     if model.focus == .terminal { model.focus = nil }
     Task { @MainActor in openWindow(id: TerminalWindow.id, value: name) }
-  }
-  private var panelShape: NotchedPanel {
-    NotchedPanel(notch: notch, pointing: model.focus == nil && !model.selected.isEmpty)
-  }
-  private var notch: CGFloat {
-    topInset + MachineColumn.notch(at: model.fleet?.order.firstIndex(of: model.selected) ?? 0)
-      - columnScrolled
   }
 }
