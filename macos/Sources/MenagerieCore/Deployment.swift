@@ -185,9 +185,12 @@ public enum Deployment {
     }
     var rev = "$(git rev-parse HEAD)"
     if case .build(let commit) = action { rev = commit }
+    // A rollback switches generations and needs no checkout to stand in.
     let script =
-      "cd \(shellPath(repo)) || exit 1\n"
-      + (builds ? pull + "\n" + remoteFlakeAssignment(rev: rev) + "\n" : "") + rebuild
+      builds
+      ? "cd \(shellPath(repo)) || exit 1\n" + pull + "\n" + remoteFlakeAssignment(rev: rev)
+        + "\n" + rebuild
+      : rebuild
     let command =
       local
       ? Command("/bin/sh", ["-lc", script], timeout: 3600)

@@ -80,7 +80,7 @@ func cancellationKillsTheWholePlanAndNeverRunsTheNextStep(script: String) async 
     let steps = try Deployment.plan(.rollback(to: 7), fleet: fleet, name: name)
     let script = steps.last?.command.arguments.last ?? ""
     #expect(steps.count == 1 && script.contains(shellQuote(command).dropFirst().dropLast()))
-    #expect(!script.contains("git fetch"))
+    #expect(!script.contains("git fetch") && !script.contains("cd "))
   }
 }
 @Test func checkoutDiagnosticsAndExactBranchChecks() throws {
