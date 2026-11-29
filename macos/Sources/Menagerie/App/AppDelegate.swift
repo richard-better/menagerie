@@ -167,6 +167,18 @@ import SwiftUI
   }
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard !terminating else { return .terminateLater }
+    // Quitting stops a rebuild part-way through switching a machine.
+    let running = model.jobs.filter(\.value.running).keys.sorted()
+    if !running.isEmpty {
+      let alert = NSAlert()
+      alert.messageText = "Stop the work on \(running.formatted(.list(type: .and))) and quit?"
+      alert.informativeText =
+        "A build that is stopped part-way leaves the machine on its current configuration."
+      alert.addButton(withTitle: "Stop and Quit")
+      alert.addButton(withTitle: "Cancel")
+      NSApp.activate()
+      guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+    }
     terminating = true
     for job in model.jobs.values { job.cancel.cancel() }
     PTYSession.killAll()
