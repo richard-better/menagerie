@@ -24,6 +24,16 @@ struct FleetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Up under the toolbar, but not under the column.
         .background(Palette.panel.ignoresSafeArea(edges: .top))
+        // The toolbar has no background of its own, so what scrolls up under
+        // it would show through its title; this covers that strip.
+        .overlay(alignment: .top) {
+          Color.clear.frame(maxWidth: .infinity).frame(height: 0)
+            .background(
+              (isDark ? Color(nsColor: TerminalGridView.background) : Palette.panel)
+                .ignoresSafeArea(edges: .top)
+            )
+            .allowsHitTesting(false)
+        }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .foregroundStyle(Palette.ink)
         .navigationTitle(title)
