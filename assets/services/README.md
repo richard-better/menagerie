@@ -10,3 +10,8 @@ the first letter of its name, on the same tile.
 
 To add one, copy `icons/<slug>.svg` from the `simple-icons` package, save it under the name the
 fleet file uses, and check it has no scripts or external references.
+
+`cliproxyapi.svg` is not from Simple Icons, which has no CLIProxyAPI glyph. It redraws
+[CLIProxyAPI's logo](https://github.com/router-for-me/Cli-Proxy-API-Management-Center/blob/main/logo.jpg)
+(a knot in a four-point star) on the same grid: the star outline traced by hand, around the
+OpenAI knot from CLIProxyAPI's own `assets/logo/openai.svg`, as one even-odd path.
