@@ -469,10 +469,12 @@ import Observation
       } catch { if token == commitGeneration { commitNote = String(describing: error) } }
     }
   }
-  func commit() {
+  /// Commits and pushes the chosen files, then closes the sheet; a failure
+  /// stays in the sheet to read.
+  @discardableResult func commit() -> Task<Void, Never>? {
     guard let captured = commitContext, captured == context(for: fleet), !committing,
       !loadingChanges, !resolvingCheckout
-    else { return }
+    else { return nil }
     let repo = captured.repo
     let branch = captured.branch
     resolvingCheckout = true
@@ -480,7 +482,7 @@ import Observation
     let paths = files.filter { included.contains($0.path) }.map(\.path)
     let message = message
     let token = commitGeneration
-    Task {
+    return Task {
       var checkoutPaths: Set<String> = []
       do {
         guard let claimed = await claim([repo]) else {
@@ -489,14 +491,12 @@ import Observation
         }
         checkoutPaths = claimed
         resolvingCheckout = false
-        let hash = try await Task.detached {
+        _ = try await Task.detached {
           try Commit.commitAndPush(repo: repo, branch: branch, paths: paths, message: message)
         }.value
-        if token == commitGeneration {
-          commitNote = "Pushed " + hash
-          files = []
-          included = []
-        }
+        // The next open loads the page afresh; clearing it now would flash an
+        // empty page as the sheet slides away.
+        if token == commitGeneration { isCommitSheetPresented = false }
       } catch { if token == commitGeneration { commitNote = String(describing: error) } }
       committing = false
       mutatingCheckouts.subtract(checkoutPaths)

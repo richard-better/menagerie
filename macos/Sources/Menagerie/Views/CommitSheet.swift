@@ -28,7 +28,8 @@ struct CommitSheet: View {
           .listStyle(.bordered(alternatesRowBackgrounds: true))
         }
       }
-      .frame(minHeight: 180)
+      // Takes the sheet's spare height, so the title stays at the top.
+      .frame(minHeight: 180, maxHeight: .infinity)
       .disabled(model.committing)
       TextField("Commit message", text: $model.message, axis: .vertical)
         .lineLimit(1...3).textFieldStyle(.roundedBorder).disabled(model.committing)
@@ -56,15 +57,14 @@ struct CommitSheet: View {
             || model.commitContext?.draftCommand == nil)
         Spacer()
         Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(model.committing ? "Committing…" : "Commit and Push", action: model.commit)
-          .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
+        Button(model.committing ? "Committing…" : "Commit and Push") { model.commit() }
+          .buttonStyle(.glassProminent).tint(Palette.tint).keyboardShortcut(.defaultAction)
           .disabled(
             model.committing || model.drafting || model.included.isEmpty || model.message.isEmpty)
       }
       .buttonStyle(.glass).controlSize(.large)
     }
     .padding(20)
-    .tint(Palette.tint)
     .frame(minWidth: 560, idealWidth: 620, minHeight: 440, idealHeight: 520)
   }
 }

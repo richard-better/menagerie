@@ -225,3 +225,26 @@ private func modelReviewRepository() throws -> URL {
   model.dismissJob("box")
   #expect(model.jobs["box"] == nil)
 }
+@MainActor @Test func aPushedCommitClosesTheSheet() async throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let origin = root.appendingPathComponent("origin.git").path
+  let repo = root.appendingPathComponent("checkout").path
+  try FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
+  _ = try Runner.git(root.path, ["init", "-q", "--bare", "-b", "main", origin])
+  for args in [
+    ["init", "-q", "-b", "main"], ["config", "user.name", "Test"],
+    ["config", "user.email", "test@example.com"], ["config", "commit.gpgsign", "false"],
+    ["commit", "-q", "--allow-empty", "-m", "initial"], ["remote", "add", "origin", origin],
+    ["push", "-q", "origin", "main"],
+  ] { _ = try Runner.git(repo, args) }
+  try Data("changed".utf8).write(to: URL(fileURLWithPath: repo + "/file.txt"))
+  let model = Model()
+  model.fleet = try reviewFleet(repo)
+  await model.loadChanges(using: { try Commit.changes(repo: $0) })?.value
+  #expect(model.isCommitSheetPresented && model.included == ["file.txt"])
+  model.message = "feat: add file"
+  await model.commit()?.value
+  #expect(!model.isCommitSheetPresented)
+  #expect(try Runner.git(origin, ["log", "-1", "--format=%s", "main"]).contains("feat: add file"))
+}
