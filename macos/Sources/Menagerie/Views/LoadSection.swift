@@ -16,7 +16,7 @@ struct LoadSection: View {
           Text("24 Hours").tag(24)
         }
         // A scope, not an action, so its selection stays neutral.
-        .pickerStyle(.segmented).labelsHidden().fixedSize().tint(Palette.muted)
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
       }
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         if let load = report.probes.load.value {
