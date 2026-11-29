@@ -105,11 +105,12 @@ public struct Fleet: Sendable, Equatable {
   private static func check(_ node: Node, keys: Set<String>) throws {
     guard let mapping = node.mapping else { throw FleetError("Expected mapping") }
     var seen: Set<String> = []
-    for (key, _) in mapping {
-      guard let key = key.string, keys.contains(key) else {
-        throw FleetError("Unknown field \(key)")
+    for (node, _) in mapping {
+      let line = node.mark.map { " on line \($0.line)" } ?? ""
+      guard let key = node.string, keys.contains(key) else {
+        throw FleetError("Unknown field \(node.string ?? "that is not text")" + line)
       }
-      guard seen.insert(key).inserted else { throw FleetError("Duplicate field \(key)") }
+      guard seen.insert(key).inserted else { throw FleetError("Duplicate field \(key)" + line) }
     }
   }
   /// The fleet file is not there to read.

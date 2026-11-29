@@ -17,5 +17,6 @@ struct FleetSetup: View {
       Button(missing ? "Create Fleet File…" : "Edit Fleet File…", action: model.editFleet)
         .buttonStyle(.glassProminent).tint(Palette.tint)
     }
+    .frame(maxWidth: .infinity).padding(.vertical, 48)
   }
 }

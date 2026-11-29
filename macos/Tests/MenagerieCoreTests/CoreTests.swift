@@ -10,8 +10,10 @@ import Testing
     fleet.order == ["my-mac", "home-server", "homeassistant", "phone"])
   #expect(fleet.machines["phone"]?.device == .phone)
   #expect(throws: (any Error).self) { try Fleet.parse("version: 2") }
-  #expect(throws: (any Error).self) {
-    try Fleet.parse("version: 1\nmachines: { a: { rol: typo } }")
+  #expect {
+    try Fleet.parse("version: 1\nmachines:\n  a:\n    rol: typo")
+  } throws: {
+    String(describing: $0) == "Unknown field rol on line 4"
   }
   #expect(throws: (any Error).self) {
     try Fleet.parse("version: 1\nmachines: { a: { sync: { preset: custom } } }")
