@@ -399,3 +399,17 @@ func localDetectionRequiresAnActualLoopbackAddress(url: String, expected: Bool) 
     repo: repo.path, branch: "main", upstream: "origin/absent", revisions: [])
   #expect(missing.upstream == nil && missing.head == head && missing.commits.count == 3)
 }
+@Test func logsShowWhatATerminalWouldLeaveOnScreen() {
+  var log = LogText()
+  log.append("\u{1b}[34;1mbuilding\u{1b}[0m foo\r\n")
+  // Progress rewrites its line, and a sequence may arrive in two chunks.
+  log.append("[1/3] copied\r[2/3] copied\u{1b}[K\r\u{1b}[3")
+  log.append("2m[3/3]\u{1b}[0m copied\n")
+  log.append("\u{1b}]0;title\u{07}done\u{1b}(B\u{08}\n\ttabbed é\r")
+  #expect(log.text == "building foo\n[3/3] copied\ndone\n\ttabbed é")
+  log.append("\n")
+  #expect(log.text.hasSuffix("tabbed é\n"))
+  let buffer = OutputBuffer()
+  for index in 0..<2500 { buffer.append("line \(index)\n") }
+  #expect(buffer.text.split(separator: "\n").count <= 2000 && buffer.text.contains("line 2499"))
+}

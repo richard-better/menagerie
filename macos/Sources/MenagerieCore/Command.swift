@@ -211,16 +211,10 @@ public func shellPath(_ path: String) -> String {
   path.hasPrefix("~/") ? "~/" + shellQuote(String(path.dropFirst(2))) : shellQuote(path)
 }
 
+/// A job's log, bounded, as the text to show.
 public final class OutputBuffer: Sendable {
-  private let storage = Mutex("")
+  private let storage = Mutex(LogText())
   public init() {}
-  public func append(_ chunk: String) {
-    storage.withLock { text in
-      text += chunk
-      if text.utf8.count > 256 * 1024 { text = String(text.suffix(128 * 1024)) }
-      let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-      if lines.count > 2000 { text = lines.suffix(2000).joined(separator: "\n") }
-    }
-  }
-  public var text: String { storage.withLock { $0 } }
+  public func append(_ chunk: String) { storage.withLock { $0.append(chunk) } }
+  public var text: String { storage.withLock { $0.text } }
 }
