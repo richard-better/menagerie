@@ -18,7 +18,7 @@ Menagerie reads `~/.config/menagerie/fleet.yaml` (or `$MENAGERIE_FLEET`). With n
 | `machines.<name>.ssh` | The SSH destination for syncing and the terminal, such as `me@server`. |
 | `machines.<name>.sync` | How to rebuild it: `preset` is `nix-darwin`, `nixos`, `home-manager` or `custom` (with a `command`); `repo` is the checkout on that machine; `flake` overrides the flake output, which defaults to the machine's name. |
 | `machines.<name>.services` | Links shown with the machine: `name`, `url`, and optionally `icon` and a `health` URL that answers 2xx. |
-| `role`, `device` | A tooltip and an icon: `laptop`, `desktop`, `server`, `box` or `phone`. |
+| `role`, `device` | A tooltip and an icon: `laptop`, `linux-laptop`, `desktop`, `server`, `box`, `raspberry-pi`, `phone` or `other`. |
 
 A machine is the Mac the app runs on when it carries that Mac's host name, or when its agent is on `localhost` and it has no `ssh`. That Mac is rebuilt directly; every other machine over SSH.
 

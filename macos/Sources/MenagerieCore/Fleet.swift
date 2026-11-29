@@ -27,6 +27,8 @@ public struct SyncConfiguration: Decodable, Equatable, Sendable {
 public struct Machine: Decodable, Equatable, Sendable {
   public enum Device: String, Decodable, Sendable {
     case laptop, desktop, server, box, phone, other
+    case linuxLaptop = "linux-laptop"
+    case raspberryPi = "raspberry-pi"
   }
   public var role: String?
   public var device: Device = .other
@@ -160,7 +162,7 @@ public struct Fleet: Sendable, Equatable {
       machines:
         \(name):
           role: Workstation
-          device: laptop # or desktop, server, box, phone
+          device: laptop # or linux-laptop, desktop, server, box, raspberry-pi, phone
           # The Mac the app runs on reaches its own agent locally.
           agent: http://localhost:9184
           # sync: { preset: nix-darwin, repo: ~/path/to/your/config }

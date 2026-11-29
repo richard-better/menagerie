@@ -21,7 +21,12 @@ struct RefBadge: View {
       case .upstream(let name):
         Label(name, systemImage: "icloud").help("Origin")
       case .machine(let name, let machine, _):
-        Label(name, systemImage: symbol(machine)).help("\(name) runs this commit")
+        Label {
+          Text(name)
+        } icon: {
+          deviceGlyph(machine)
+        }
+        .help("\(name) runs this commit")
       case .generation(let number, let machine, let running):
         Text("#\(number)").monospacedDigit()
           .help(

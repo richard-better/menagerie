@@ -61,6 +61,8 @@ pub struct Machine {
 #[serde(rename_all = "kebab-case")]
 pub enum Device {
     Laptop,
+    LinuxLaptop,
+    RaspberryPi,
     Desktop,
     Server,
     /// A small appliance such as a Raspberry Pi.
