@@ -16,6 +16,23 @@ struct MachineToolbar: ToolbarContent {
           // Escape belongs to the shell while the terminal is in focus.
           .keyboardShortcut(focus == .terminal ? nil : .cancelAction)
       }
+      if focus == .sync, let job = model.jobs[model.selected] {
+        if let signIn = job.signIn {
+          ToolbarItem(placement: .primaryAction) {
+            Link(destination: signIn) {
+              Label("Sign In to Tailscale", systemImage: "person.badge.key")
+            }
+            .labelStyle(.titleAndIcon).buttonStyle(.glassProminent).tint(Palette.tint)
+            .help("Tailscale holds this sync until you sign in; then sync again")
+          }
+        }
+        if job.running {
+          ToolbarItem(placement: .primaryAction) {
+            Button("Cancel", systemImage: "stop.fill", action: job.cancel.cancel)
+              .help("Stop this \(job.action == .rollback ? "rollback" : "sync")")
+          }
+        }
+      }
     } else if model.fleet?.machines[model.selected] != nil {
       if let drift = driftDescription(model.status(model.selected)) {
         ToolbarItem(placement: .primaryAction) {

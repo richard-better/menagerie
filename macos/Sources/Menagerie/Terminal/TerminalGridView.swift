@@ -29,6 +29,17 @@ import SwiftUI
     "JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "Symbols Nerd Font Mono", "Menlo",
   ]
   static let background = NSColor(hex: 0x0e1311)
+  static let foreground = NSColor(hex: 0xf0eee8)
+  /// The terminal's font at the size the owner set, with Nerd Font symbols
+  /// cascading in; the sync log uses it too.
+  static func font(size: CGFloat) -> NSFont {
+    let fonts = fontNames.compactMap { NSFont(name: $0, size: size) }
+    let first = fonts.first ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+    let descriptor = first.fontDescriptor.addingAttributes([
+      .cascadeList: fonts.dropFirst().map(\.fontDescriptor)
+    ])
+    return NSFont(descriptor: descriptor, size: size) ?? first
+  }
   override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
   override init(frame: NSRect) {
@@ -46,12 +57,7 @@ import SwiftUI
   }
   /// Sets the grid's font and derives the cell size from its metrics.
   private func setFont(size: CGFloat) {
-    let fonts = Self.fontNames.compactMap { NSFont(name: $0, size: size) }
-    let first = fonts.first ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
-    let descriptor = first.fontDescriptor.addingAttributes([
-      .cascadeList: fonts.dropFirst().map(\.fontDescriptor)
-    ])
-    font = NSFont(descriptor: descriptor, size: size) ?? first
+    font = Self.font(size: size)
     cellWidth = ceil(("M" as NSString).size(withAttributes: [.font: font]).width * 100) / 100
     cellHeight = ceil(font.ascender - font.descender + font.leading)
     resizeTerminal()

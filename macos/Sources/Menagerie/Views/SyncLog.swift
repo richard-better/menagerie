@@ -1,43 +1,39 @@
+import AppKit
 import SwiftUI
 
-/// A sync or rollback in focus: its state and actions on top, its output
-/// filling the rest and following new lines as they arrive.
+/// A sync or rollback in focus, drawn as the terminal is: its output edge to
+/// edge in the terminal's font and colours, following new lines as they arrive,
+/// with a failure's reason at the end. Its state and actions are in the toolbar.
 struct SyncLog: View {
   var job: Job?
+  @AppStorage(TerminalGridView.fontSizeKey) private var fontSize = Double(
+    TerminalGridView.defaultFontSize)
   var body: some View {
-    if let job {
-      VStack(alignment: .leading, spacing: 14) {
-        HStack(spacing: 8) {
-          JobState(job: job).font(.headline)
-          Spacer()
-          if job.running {
-            Button("Cancel", action: job.cancel.cancel).buttonStyle(.glass)
-          }
-        }
-        if !job.running && job.result != "Succeeded", let result = job.result {
-          Text(result).font(.callout).foregroundStyle(Palette.amber).textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        if let signIn = job.signIn {
-          HStack(spacing: 8) {
-            Link(destination: signIn) { Text("Sign In to Tailscale…") }
-              .buttonStyle(.glassProminent).tint(Palette.tint)
-            Text("Then sync again.").font(.callout).foregroundStyle(Palette.muted)
-          }
-        }
-        ScrollView {
-          Text(job.text.isEmpty ? "No output yet." : job.text)
-            .font(.system(.callout, design: .monospaced)).foregroundStyle(Palette.ink)
-            .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Metrics.rowPadding)
-        }
-        .defaultScrollAnchor(.bottom)
-        .background(Palette.raised.opacity(0.5), in: .rect(cornerRadius: Metrics.cornerRadius))
-      }
-    } else {
-      ContentUnavailableView(
-        "No Sync", systemImage: "arrow.trianglehead.2.clockwise",
-        description: Text("Sync this machine to see its log here."))
+    ScrollView {
+      log
+        .font(Font(TerminalGridView.font(size: CGFloat(fontSize))))
+        .foregroundStyle(Color(nsColor: TerminalGridView.foreground))
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // The terminal's own margins: the grid's inset, plus the panel's on the
+        // sides and bottom.
+        .padding(.horizontal, PanelTerminal.inset).padding(.top, TerminalGridView.inset)
+        .padding(.bottom, PanelTerminal.inset)
     }
+    .defaultScrollAnchor(.bottom)
+    .background(Color(nsColor: TerminalGridView.background))
+    .environment(\.colorScheme, .dark)
+  }
+  private var log: Text {
+    guard let job else {
+      return Text("No sync has run on this machine.").foregroundStyle(.secondary)
+    }
+    var text = Text(job.text.isEmpty && job.running ? "Starting…" : job.text)
+    if !job.running, let result = job.result, result != "Succeeded" {
+      text = Text(
+        "\(text)\(job.text.hasSuffix("\n") || job.text.isEmpty ? "" : "\n")\(Text(result).foregroundStyle(Palette.amber))"
+      )
+    }
+    return text
   }
 }

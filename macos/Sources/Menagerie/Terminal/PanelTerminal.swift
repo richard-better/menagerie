@@ -3,6 +3,8 @@ import SwiftUI
 /// A machine's shell in the window's panel, while the terminal is in focus. The
 /// session outlives the view, so going back and returning resumes it.
 struct PanelTerminal: View {
+  /// The gap between the panel's edges and the text, the grid's own inset included.
+  static let inset = 8 + TerminalGridView.inset
   var model: Model
   var name: String
   var body: some View {

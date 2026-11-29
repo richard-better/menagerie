@@ -7,15 +7,20 @@ struct JobState: View {
     HStack(spacing: 8) {
       if job.running {
         ProgressView().controlSize(.small)
-        Text(job.action == .rollback ? "Rolling back…" : "Syncing…")
       } else {
-        Image(systemName: failed ? "xmark.octagon.fill" : "checkmark.circle.fill")
-          .foregroundStyle(failed ? Palette.amber : Palette.green).accessibilityHidden(true)
-        Text(
-          job.action == .rollback
-            ? (failed ? "Rollback failed" : "Rolled back") : (failed ? "Sync failed" : "Synced"))
+        Image(systemName: Self.failed(job) ? "xmark.octagon.fill" : "checkmark.circle.fill")
+          .foregroundStyle(Self.failed(job) ? Palette.amber : Palette.green)
+          .accessibilityHidden(true)
       }
+      Text(Self.words(job))
     }
   }
-  private var failed: Bool { !job.running && job.result != "Succeeded" }
+  /// The state in words, for the banner and the log's toolbar.
+  static func words(_ job: Job) -> String {
+    let rollback = job.action == .rollback
+    if job.running { return rollback ? "Rolling back…" : "Syncing…" }
+    if failed(job) { return rollback ? "Rollback failed" : "Sync failed" }
+    return rollback ? "Rolled back" : "Synced"
+  }
+  static func failed(_ job: Job) -> Bool { !job.running && job.result != "Succeeded" }
 }

@@ -9,6 +9,8 @@ struct FleetView: View {
   @Environment(\.openWindow) private var openWindow
   @State private var columnScrolled: CGFloat = 0
   @State private var topInset: CGFloat = 0
+  /// The app's appearance, which the window returns to after a dark focused view.
+  @State private var appScheme: ColorScheme = .light
   var body: some View {
     NavigationSplitView(columnVisibility: columnVisibility) {
       MachineColumn(model: model, scrolled: $columnScrolled)
@@ -25,7 +27,7 @@ struct FleetView: View {
           topInset = $0
         }
         // Scrolled content stays inside the panel instead of drawing under the column.
-        .clipShape(panelShape.offset(y: -topInset))
+        .mask { panelShape.ignoresSafeArea(edges: .top) }
         .background {
           // The column's colour shows around the notch, so the panel points into it.
           ZStack {
@@ -45,6 +47,13 @@ struct FleetView: View {
         }
     }
     .navigationSplitViewStyle(.balanced)
+    // The terminal and the log run dark up to the top of the window, so the
+    // window, toolbar included, turns dark with them.
+    // Back to the app's own scheme by name: nil would leave the window dark.
+    .preferredColorScheme(isDark ? .dark : appScheme)
+    .onReceive(NSApp.publisher(for: \.effectiveAppearance)) {
+      appScheme = $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+    }
     .animation(.snappy, value: model.focus)
     .background(Palette.background)
     .frame(minWidth: 680, minHeight: 520)
@@ -75,9 +84,7 @@ struct FleetView: View {
     case .terminal:
       PanelTerminal(model: model, name: model.selected).transition(.opacity)
     case .sync:
-      SyncLog(job: model.jobs[model.selected])
-        .padding(.horizontal, Metrics.panelPadding).padding(.bottom, Metrics.panelPadding)
-        .transition(.opacity)
+      SyncLog(job: model.jobs[model.selected]).transition(.opacity)
     case nil:
       ScrollView {
         MachineDetails(model: model)
@@ -89,6 +96,7 @@ struct FleetView: View {
       .animation(.easeOut(duration: 0.15), value: model.selected)
     }
   }
+  private var isDark: Bool { model.focus == .terminal || model.focus == .sync }
   private var title: String {
     switch model.focus {
     case .history: "History"
@@ -98,6 +106,9 @@ struct FleetView: View {
     }
   }
   private var subtitle: String {
+    if model.focus == .sync, let job = model.jobs[model.selected] {
+      return "\(model.selected) · \(JobState.words(job))"
+    }
     if model.focus != nil { return model.selected }
     guard let machine = model.fleet?.machines[model.selected] else { return "" }
     return machineToolbarSubtitle(machine, report: model.detailsReport(model.selected))
