@@ -17,6 +17,8 @@ struct LoadSection: View {
         }
         // A scope, not an action, so its selection stays neutral.
         .pickerStyle(.segmented).labelsHidden().fixedSize()
+        // Large takes the capsule shape that matches the toolbar's glass.
+        .controlSize(.large)
       }
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         if let load = report.probes.load.value {
