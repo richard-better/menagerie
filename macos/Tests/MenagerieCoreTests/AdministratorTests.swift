@@ -96,10 +96,9 @@ import Testing
     }
   }
   for await _ in ready.prefix(1) {}
-  let start = Date()
   cancel.cancel()
+  // It was not killed: it ran on to print its last line and exit by itself.
   let result = try await task.value
-  #expect(Date().timeIntervalSince(start) > 3)
   #expect(result.status == 0 && result.output.contains("done"))
   #expect(buffer.text.contains("cannot be stopped from here"))
 }

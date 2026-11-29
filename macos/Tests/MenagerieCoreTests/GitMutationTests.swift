@@ -113,7 +113,7 @@ func remotePullRefusesRevertState(marker: String) throws {
     "version: 1\nmachines: {remote: {ssh: test@remote, sync: {preset: custom, repo: '\(repo.path)', command: echo}}}"
   )
   let command = try #require(
-    Deployment.plan(.sync, fleet: fleet, name: "remote").last?.command.arguments.last)
+    Deployment.plan(.sync, fleet: fleet, name: "remote").last?.remote?.script)
   let result = try Runner.run(Command("/bin/sh", ["-c", command]))
   #expect(result.status != 0 && result.output.contains("Git operation in progress: \(marker)"))
 }

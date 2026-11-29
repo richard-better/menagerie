@@ -23,6 +23,7 @@ func rollbackDoesNotPreflightUnusedCheckouts(remote: Bool) throws {
   #expect(steps.flatMap(\.checkouts).isEmpty)
   for index in steps.indices {
     steps[index].command = Command("/usr/bin/true")
+    steps[index].remote = nil
     steps[index].administrator = false
   }
   try Deployment.run(steps, cancel: Cancellation(), output: { _ in })

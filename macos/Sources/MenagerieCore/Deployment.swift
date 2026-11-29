@@ -8,9 +8,15 @@ public struct DeploymentStep: Sendable, Equatable {
   public var checkouts: [String] = []
   public var pushRepo: String?
   public var pushBranch: String?
+  /// A script to run on another machine, on its own there, in place of `command`.
+  public var remote: RemoteScript?
+}
+public struct RemoteScript: Sendable, Equatable {
+  public var ssh: String
+  public var script: String
 }
 public enum Deployment {
-  public enum Action: Sendable, Equatable {
+  public enum Action: Sendable, Equatable, Codable {
     /// Push the checkout, then build and switch to its branch.
     case sync
     /// Switch back to a generation the machine already has, building nothing.
@@ -35,15 +41,19 @@ public enum Deployment {
       } ?? false
     return host == "localhost" || host == "[::1]" || host == "::1" || ipv4Loopback
   }
+  /// How long a rebuild may take, in time awake.
+  public static let rebuildTimeout: TimeInterval = 3600
   public static func run(
-    _ steps: [DeploymentStep], cancel: Cancellation, output: @Sendable (String) -> Void
+    _ steps: [DeploymentStep], cancel: Cancellation, remote: Remote.Observer = Remote.Observer(),
+    shell: (String) -> Remote.Shell = Remote.ssh, output: @escaping @Sendable (String) -> Void
   ) throws {
     try CheckoutMutation.run(repos: steps.flatMap(\.checkouts), cancel: cancel) {
-      try runUnlocked(steps, cancel: cancel, output: output)
+      try runUnlocked(steps, cancel: cancel, remote: remote, shell: shell, output: output)
     }
   }
   private static func runUnlocked(
-    _ steps: [DeploymentStep], cancel: Cancellation, output: @Sendable (String) -> Void
+    _ steps: [DeploymentStep], cancel: Cancellation, remote: Remote.Observer,
+    shell: (String) -> Remote.Shell, output: @escaping @Sendable (String) -> Void
   ) throws {
     for step in steps {
       guard !cancel.isCancelled else { throw FleetError("Cancelled") }
@@ -52,20 +62,24 @@ public enum Deployment {
         try Commit.pushCheckout(repo: repo, branch: branch, cancel: cancel, output: output)
         continue
       }
+      if let script = step.remote {
+        try Remote.run(
+          script: script.script, job: RemoteJob(ssh: script.ssh), shell: shell(script.ssh),
+          timeout: rebuildTimeout, cancel: cancel, observer: remote, output: output)
+        continue
+      }
       let watch = SignInWatch()
       let stepCancel = Cancellation(parent: cancel)
       do {
-        try withoutActuallyEscaping(output) { output in
-          let watched: @Sendable (String) -> Void = { chunk in
-            output(chunk)
-            if watch.scan(chunk) != nil { stepCancel.cancel() }
-          }
-          let result =
-            try step.administrator
-            ? Administrator.run(step.command, cancel: stepCancel, output: watched)
-            : Runner.run(step.command, cancel: stepCancel, output: watched)
-          _ = try result.checked()
+        let watched: @Sendable (String) -> Void = { chunk in
+          output(chunk)
+          if watch.scan(chunk) != nil { stepCancel.cancel() }
         }
+        let result =
+          try step.administrator
+          ? Administrator.run(step.command, cancel: stepCancel, output: watched)
+          : Runner.run(step.command, cancel: stepCancel, output: watched)
+        _ = try result.checked()
       } catch {
         if let url = watch.url { throw SignInRequired(url: url) }
         throw error
@@ -144,9 +158,10 @@ public enum Deployment {
         var commit: String?
         if case .build(let hash) = action { commit = hash }
         let url = flakeURL(path: dir, branch: fleet.branch, attribute: attr, rev: commit)
-        command = Command(program, ["switch", "--flake", url], timeout: 3600)
+        command = Command(program, ["switch", "--flake", url], timeout: rebuildTimeout)
       case .rollback(let generation) where sync.preset == .nixDarwin:
-        command = Command(program, ["--switch-generation", String(generation)], timeout: 3600)
+        command = Command(
+          program, ["--switch-generation", String(generation)], timeout: rebuildTimeout)
       case .rollback(let generation):
         command = Command(
           "/bin/sh",
@@ -154,7 +169,7 @@ public enum Deployment {
             "-c",
             nixosGeneration(
               generation, sudo: "", nixEnv: "/run/current-system/sw/bin/nix-env"),
-          ], timeout: 3600)
+          ], timeout: rebuildTimeout)
       }
       steps.append(
         DeploymentStep(
@@ -191,17 +206,11 @@ public enum Deployment {
       ? "cd \(shellPath(repo)) || exit 1\n" + pull + "\n" + remoteFlakeAssignment(rev: rev)
         + "\n" + rebuild
       : rebuild
-    let command =
-      local
-      ? Command("/bin/sh", ["-lc", script], timeout: 3600)
-      : Command(
-        "/usr/bin/ssh",
-        [
-          "-tt", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", machine.ssh!,
-          // A fish or zsh login shell exports nix's guard, so the profile
-          // that resets PATH would otherwise skip putting nix back on it.
-          "env -u __ETC_PROFILE_NIX_SOURCED sh -lc " + shellQuote(script),
-        ], timeout: 3600)
+    // On another machine the script runs on its own there, so it outlives
+    // the connection and the app; on this Mac it runs under the app.
+    let command = Command(
+      local ? "/bin/sh" : "/usr/bin/true", local ? ["-lc", script] : [], timeout: rebuildTimeout)
+    let remote = local ? nil : RemoteScript(ssh: machine.ssh!, script: script)
     let label =
       switch action {
       case .sync: "Pull and switch \(name)"
@@ -210,7 +219,8 @@ public enum Deployment {
       }
     steps.append(
       DeploymentStep(
-        label: label, command: command, checkouts: builds && local ? [expandHome(repo)] : []))
+        label: label, command: command, checkouts: builds && local ? [expandHome(repo)] : [],
+        remote: remote))
     return steps
   }
   /// Makes generation `number` of the NixOS system profile current again.

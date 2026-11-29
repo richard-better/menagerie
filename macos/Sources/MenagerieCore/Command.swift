@@ -21,12 +21,16 @@ public struct Command: Sendable, Equatable {
   }
 }
 public final class Cancellation: Sendable {
-  private let state = Mutex(false)
+  private let state = Mutex((cancelled: false, leaving: false))
   private let parent: Cancellation?
   /// A cancellation that also follows `parent`, so one step can stop on its own.
   public init(parent: Cancellation? = nil) { self.parent = parent }
-  public func cancel() { state.withLock { $0 = true } }
-  public var isCancelled: Bool { state.withLock { $0 } || parent?.isCancelled == true }
+  public func cancel() { state.withLock { $0.cancelled = true } }
+  /// Cancels because the app is going away: work that can carry on without
+  /// it, a rebuild on another machine, is left running.
+  public func leave() { state.withLock { $0 = (true, true) } }
+  public var isCancelled: Bool { state.withLock { $0.cancelled } || parent?.isCancelled == true }
+  public var isLeaving: Bool { state.withLock { $0.leaving } || parent?.isLeaving == true }
 }
 public struct CommandResult: Sendable {
   public let status: Int32

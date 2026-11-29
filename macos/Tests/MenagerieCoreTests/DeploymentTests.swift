@@ -78,8 +78,8 @@ func cancellationKillsTheWholePlanAndNeverRunsTheNextStep(script: String) async 
     ("home", "\"$HOME\"/.local/state/nix/profiles/home-manager-7-link/activate"),
   ] {
     let steps = try Deployment.plan(.rollback(to: 7), fleet: fleet, name: name)
-    let script = steps.last?.command.arguments.last ?? ""
-    #expect(steps.count == 1 && script.contains(shellQuote(command).dropFirst().dropLast()))
+    let script = steps.last?.remote?.script ?? ""
+    #expect(steps.count == 1 && script.contains(command))
     #expect(!script.contains("git fetch") && !script.contains("cd "))
   }
 }

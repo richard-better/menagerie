@@ -124,18 +124,21 @@ struct Repository {
       == true)
   let remoteBuild = try Deployment.plan(.build(commit: commit), fleet: fleet, name: "remote")
   #expect(remoteBuild.count == 1)
-  #expect(remoteBuild[0].command.arguments.last?.contains("merge --ff-only") == true)
-  #expect(remoteBuild[0].command.arguments.last?.contains("?rev=\(commit)") == true)
+  #expect(remoteBuild[0].remote?.script.contains("merge --ff-only") == true)
+  #expect(remoteBuild[0].remote?.script.contains("?rev=\(commit)") == true)
   #expect(throws: (any Error).self) {
     try Deployment.plan(.build(commit: "main; rm -rf ~"), fleet: fleet, name: "remote")
   }
   let remote = try Deployment.plan(.sync, fleet: fleet, name: "remote")
-  #expect(remote.last?.command.program == "/usr/bin/ssh")
-  #expect(remote.last?.command.arguments.last?.contains("?rev=") == true)
+  #expect(remote.last?.remote?.ssh == "user@host")
+  #expect(remote.last?.remote?.script.contains("?rev=") == true)
   // A fish login shell exports nix's guard, which would keep nix off PATH.
-  #expect(
-    remote.last?.command.arguments.last?.hasPrefix("env -u __ETC_PROFILE_NIX_SOURCED sh -lc ")
-      == true)
+  let start = Remote.startScript(RemoteJob(ssh: "user@host").id)
+  #expect(start.contains("env -u __ETC_PROFILE_NIX_SOURCED sh -l ") && !start.contains("\\"))
+  // Nothing on the machine hangs on the connection: no terminal is asked for.
+  let ssh = Remote.ssh("user@host")("true", Data(), 30)
+  #expect(ssh.program == "/usr/bin/ssh" && !ssh.arguments.contains("-tt"))
+  #expect(ssh.arguments.suffix(3) == ["--", "user@host", "sh -c 'true'"])
   #expect(!remote.last!.command.arguments.joined().contains("git pull"))
 }
 
@@ -306,7 +309,7 @@ func localDetectionRequiresAnActualLoopbackAddress(url: String, expected: Bool) 
   #expect(!Deployment.isLocal("forwarded", forwarded, hostname: "this-mac"))
   #expect(Deployment.isLocal("this-mac", fleet.machines["this-mac"]!, hostname: "This-Mac"))
   let steps = try Deployment.plan(.sync, fleet: fleet, name: "forwarded")
-  #expect(steps.last?.command.program == "/usr/bin/ssh")
+  #expect(steps.last?.remote?.ssh == "user@remote")
   #expect(steps.last?.administrator == false)
 }
 @Test func pastedCommitMessagesStayOnOneLine() {
