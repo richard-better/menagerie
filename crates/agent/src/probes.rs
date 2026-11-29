@@ -64,7 +64,8 @@ pub fn battery() -> Result<Option<Battery>, String> {
     };
     let battery = battery.map_err(|e| e.to_string())?;
     Ok(Some(Battery {
-        percent: f64::from(battery.state_of_charge().value) * 100.0,
+        // A worn or miscalibrated battery can report more charge than it holds.
+        percent: (f64::from(battery.state_of_charge().value) * 100.0).clamp(0.0, 100.0),
         charging: battery.state() == State::Charging,
         health_percent: Some(f64::from(battery.state_of_health().value) * 100.0),
         cycles: battery.cycle_count(),
