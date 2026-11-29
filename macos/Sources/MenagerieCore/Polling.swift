@@ -49,6 +49,8 @@ public struct PollResult: Sendable {
   public var changes: [String: String] = [:]
   public var checkout: Checkout?
   public var history: GitHistory?
+  /// Why the history could not be read, such as a `repo:` that is no checkout.
+  public var historyError: String?
 }
 public enum Poller {
   private enum Response: Sendable {
@@ -167,6 +169,7 @@ public enum Poller {
     result.changes = git.changes
     result.checkout = git.checkout
     result.history = git.history
+    result.historyError = git.historyError
     return result
   }
   public static func compare(
@@ -202,9 +205,14 @@ public enum Poller {
           result.checkout = Checkout(counts: counts, dirty: !dirty.isEmpty)
         }
         // Only revisions that compared cleanly are known commits git log can start from.
-        result.history = try? GitHistory.load(
-          repo: repo, branch: fleet.branch, upstream: upstream,
-          revisions: Array(result.drift.keys))
+        do {
+          result.history = try GitHistory.load(
+            repo: repo, branch: fleet.branch, upstream: upstream,
+            revisions: Array(result.drift.keys))
+        } catch {
+          result.historyError = String(describing: error).trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        }
         return result
       }.value
     }

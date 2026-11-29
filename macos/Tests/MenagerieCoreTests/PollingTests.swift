@@ -104,3 +104,15 @@ private func session() -> URLSession {
     result.observations["unknown"]?.status(machine: fleet.machines["unknown"]!, drift: result.drift)
       == .online)
 }
+@Test func anUnreadableCheckoutReportsWhyItHasNoHistory() async throws {
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let fleet = try Fleet.parse("version: 1\nrepo: '\(directory.path)'\nmachines: {}")
+  let missing = await Poller.compare(fleet, [:], [:])
+  #expect(missing.history == nil)
+  #expect(missing.historyError?.contains("not a git repository") == true)
+  _ = try Runner.git(directory.path, ["init", "--quiet"])
+  let empty = await Poller.compare(fleet, [:], [:])
+  #expect(empty.history?.commits.isEmpty == true && empty.historyError == nil)
+}

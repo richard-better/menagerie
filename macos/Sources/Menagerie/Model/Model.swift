@@ -17,6 +17,7 @@ import Observation
   var checkout: Checkout?
   /// Recent commits of the checkout, with where origin, HEAD and each machine sit.
   var history: GitHistory?
+  var historyError: String?
   var updated: Date?
   var isCommitSheetPresented = false
   /// What fills the window for the selected machine instead of its details:
@@ -261,6 +262,7 @@ import Observation
         driftErrors = [:]
         checkout = nil
         history = nil
+        historyError = nil
         changes = [:]
       }
       fleet = new
@@ -276,6 +278,7 @@ import Observation
         driftErrors = [:]
         checkout = nil
         history = nil
+        historyError = nil
         changes = [:]
       }
       fleet = nil
@@ -337,6 +340,7 @@ import Observation
     changes = result.changes
     checkout = result.checkout
     history = result.history
+    historyError = result.historyError
   }
   private func publishHealth(_ result: [String: String], generation: Int) {
     guard generation == self.generation else { return }

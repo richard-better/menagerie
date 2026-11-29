@@ -63,6 +63,8 @@ public struct GitHistory: Sendable, Equatable {
     let head = resolve("HEAD")
     let tips = [upstreamHash, head].compactMap { $0 } + revisions
     guard !tips.isEmpty else {
+      // Nothing resolves in an empty repository, or in no repository at all.
+      _ = try Runner.git(repo, ["rev-parse", "--git-dir"], cancel: cancel)
       return GitHistory(commits: [], branch: branch, upstream: nil, head: nil)
     }
     let output = try Runner.git(
