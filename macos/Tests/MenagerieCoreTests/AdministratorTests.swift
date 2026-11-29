@@ -77,3 +77,29 @@ import Testing
   await #expect(throws: (any Error).self) { try await task.value }
   #expect(Date().timeIntervalSince(start) < 3)
 }
+@Test func aCommandBeyondItsSignalsStaysRunningUntilItEnds() async throws {
+  let cancel = Cancellation()
+  let buffer = OutputBuffer()
+  let (ready, signal) = AsyncStream<Void>.makeStream()
+  // Leaving its process group puts the command out of reach, as root is.
+  let task = Task.detached {
+    try Runner.run(
+      Command(
+        "/usr/bin/perl",
+        [
+          "-MPOSIX", "-e",
+          "POSIX::setpgid(0, getpgrp(getppid())); $|=1; print qq(ready\n); sleep 4; print qq(done\n)",
+        ]), cancel: cancel, abandonAfterCancellation: true
+    ) {
+      buffer.append($0)
+      if $0.contains("ready") { signal.yield() }
+    }
+  }
+  for await _ in ready.prefix(1) {}
+  let start = Date()
+  cancel.cancel()
+  let result = try await task.value
+  #expect(Date().timeIntervalSince(start) > 3)
+  #expect(result.status == 0 && result.output.contains("done"))
+  #expect(buffer.text.contains("cannot be stopped from here"))
+}

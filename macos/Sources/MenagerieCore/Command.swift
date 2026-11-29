@@ -126,6 +126,7 @@ public enum Runner {
     var status: Int32 = 0
     var exited = false
     var eof = [false, false]
+    var outlived = false
     while !exited || !eof.allSatisfy({ $0 }) {
       if stopped == nil && (cancel.isCancelled || Date().timeIntervalSince(start) > command.timeout)
       {
@@ -133,10 +134,14 @@ public enum Runner {
         kill(-pid, SIGTERM)
       }
       if let stopped, Date().timeIntervalSince(stopped) >= 1 { kill(-pid, SIGKILL) }
-      // Unprivileged sudo cancellation cannot kill root descendants; they may still be finishing.
+      // A sudo child runs as root, beyond these signals. Its pipes are given up
+      // once it has gone, but while it runs the job is still running.
       if let stopped, abandonAfterCancellation, Date().timeIntervalSince(stopped) >= 2 {
-        if !exited { _ = waitpid(pid, &status, WNOHANG) }
-        throw FleetError("Cancelled or timed out; root processes may still be finishing")
+        if exited { break }
+        if !outlived {
+          outlived = true
+          output("\nThis rebuild runs as root and cannot be stopped from here. Waiting for it…\n")
+        }
       }
       if offset == command.input.count && input[1] >= 0 {
         close(input[1])
@@ -178,7 +183,8 @@ public enum Runner {
       // Descendants retaining a pipe also remain subject to the deadline.
       if exited && stopped != nil { kill(-pid, SIGKILL) }
     }
-    if stopped != nil {
+    // A command that outlived its signals ended on its own; report how.
+    if stopped != nil && !outlived {
       kill(-pid, SIGKILL)
       throw FleetError(cancel.isCancelled ? "Cancelled" : "Command timed out")
     }
