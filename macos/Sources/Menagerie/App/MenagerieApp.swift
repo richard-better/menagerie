@@ -17,6 +17,9 @@ import SwiftUI
             live: model.observations[model.selected]?.report != nil,
             sequence: WindowTiming.shared.sequence))
     }
+    // The column and the panel draw their own top, with the controls in the
+    // panel's header; a toolbar would take the clicks meant for them.
+    .windowStyle(.hiddenTitleBar)
     .defaultSize(width: 1000, height: 720)
     .defaultLaunchBehavior(
       ProcessInfo.processInfo.arguments.contains("--show-window") ? .presented : .suppressed

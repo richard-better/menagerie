@@ -16,11 +16,7 @@ import Observation
   var history: GitHistory?
   var updated: Date?
   var isCommitSheetPresented = false
-  var isHistoryPresented = false {
-    didSet {
-      if isHistoryPresented != oldValue { FleetWindow.makeRoom(forHistory: isHistoryPresented) }
-    }
-  }
+  var isHistoryPresented = false
   /// The commit a machine reports it was built from, while its report is fresh.
   func revision(_ name: String, now: Date = Date()) -> String? {
     guard let report = detailsReport(name, now: now),
