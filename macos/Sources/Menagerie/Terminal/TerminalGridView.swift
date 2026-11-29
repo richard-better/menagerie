@@ -228,14 +228,34 @@ import SwiftUI
     let row = max(0, min(frameState.rows - 1, Int((point.y - Self.inset) / cellHeight)))
     return row * frameState.columns + column
   }
+  /// Where a press began; it becomes a selection only once the mouse drags.
+  private var pressed: Int?
   override func mouseDown(with event: NSEvent) {
     window?.makeFirstResponder(self)
-    let index = cell(at: convert(event.locationInWindow, from: nil))
-    selection = (index, index)
+    pressed = cell(at: convert(event.locationInWindow, from: nil))
+    selection = nil
     needsDisplay = true
   }
+  /// Sends the shell what was typed or pasted, back at the live screen.
+  func send(_ bytes: Data) {
+    transport?.scrollToBottom()
+    transport?.input.enqueue(bytes)
+  }
+  private var scrolled: CGFloat = 0
+  override func scrollWheel(with event: NSEvent) {
+    // A trackpad reports points, a wheel lines.
+    scrolled += event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / cellHeight : event.deltaY
+    let rows = Int(scrolled)
+    guard rows != 0 else { return }
+    scrolled -= CGFloat(rows)
+    // The selection marks cells of the view, not of the text that moves under it.
+    selection = nil
+    transport?.scroll(rows: -rows)
+  }
   override func mouseDragged(with event: NSEvent) {
-    selection?.end = cell(at: convert(event.locationInWindow, from: nil))
+    let index = cell(at: convert(event.locationInWindow, from: nil))
+    if selection == nil, let pressed { selection = (pressed, index) }
+    selection?.end = index
     needsDisplay = true
     if let selection {
       setAccessibilitySelectedText(
@@ -262,7 +282,7 @@ import SwiftUI
       NSAccessibility.post(element: self, notification: .valueChanged)
       return
     }
-    transport?.input.enqueue(TerminalInput.paste(text, bracketed: frameState.bracketedPaste))
+    send(TerminalInput.paste(text, bracketed: frameState.bracketedPaste))
   }
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     guard event.modifierFlags.contains(.command) else {
@@ -311,7 +331,7 @@ import SwiftUI
       control: flags.contains(.control), alt: alt, command: flags.contains(.command),
       applicationCursor: frameState.applicationCursor)
     {
-      transport?.input.enqueue(bytes)
+      send(bytes)
     }
   }
   override func accessibilityValue() -> Any? { frameState.text }

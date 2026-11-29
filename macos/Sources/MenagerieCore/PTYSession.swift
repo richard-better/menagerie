@@ -60,6 +60,9 @@ public final class PTYSession: Sendable {
     var descriptor: Int32 = -1
     var pid: pid_t = 0
     var columns = 100, rows = 22
+    /// Rows the view asked to move through the scrollback, not yet applied.
+    var scroll = 0
+    var live = false
     var exitStatus: Int32?
   }
   private struct WeakSession: @unchecked Sendable { weak var value: PTYSession? }
@@ -102,6 +105,17 @@ public final class PTYSession: Sendable {
     state.withLock {
       $0.columns = max(20, min(512, columns))
       $0.rows = max(4, min(256, rows))
+    }
+  }
+  /// Moves the view through the scrollback, negative towards older output.
+  public func scroll(rows: Int) {
+    state.withLock { $0.scroll = max(-4096, min(4096, $0.scroll + rows)) }
+  }
+  /// Returns the view to the live screen, as typing does.
+  public func scrollToBottom() {
+    state.withLock {
+      $0.scroll = 0
+      $0.live = true
     }
   }
   public func duplicateDescriptor() -> Int32? {
@@ -181,6 +195,15 @@ public final class PTYSession: Sendable {
       var filter = TerminalFilter()
       while true {
         let flags = state.withLock { ($0.closed, $0.force, $0.columns, $0.rows) }
+        let view = state.withLock { s in
+          defer {
+            s.scroll = 0
+            s.live = false
+          }
+          return (s.scroll, s.live)
+        }
+        if view.1 { screen.scrollToBottom() }
+        if view.0 != 0 { screen.scroll(rows: view.0) }
         if flags.0 && closing == nil {
           closing = clock.now
           kill(-pid, SIGHUP)
@@ -197,6 +220,7 @@ public final class PTYSession: Sendable {
           _ = ioctl(fd, TIOCSWINSZ, &size)
           dirty = true
         }
+        if view.1 || view.0 != 0 { dirty = true }
         var descriptor = pollfd(
           fd: fd, events: Int16(POLLIN) | (input.first() == nil ? 0 : Int16(POLLOUT)), revents: 0)
         _ = poll(&descriptor, 1, 16)

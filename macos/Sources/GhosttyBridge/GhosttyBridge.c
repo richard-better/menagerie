@@ -64,6 +64,14 @@ bool mg_screen_mode(MGScreen *s, uint16_t mode) {
   GhosttyTerminalModeConfig c = {.mode = ghostty_mode_new(mode, false)};
   return ghostty_terminal_get(s->terminal, GHOSTTY_TERMINAL_DATA_MODE, &c) == GHOSTTY_SUCCESS && c.value;
 }
+void mg_screen_scroll(MGScreen *s, int32_t rows) {
+  GhosttyTerminalScrollViewport behavior = {.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA, .value = {.delta = rows}};
+  ghostty_terminal_scroll_viewport(s->terminal, behavior);
+}
+void mg_screen_scroll_to_bottom(MGScreen *s) {
+  GhosttyTerminalScrollViewport behavior = {.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM};
+  ghostty_terminal_scroll_viewport(s->terminal, behavior);
+}
 bool mg_screen_snapshot(MGScreen *s) {
   s->x = 0; s->y = 0; s->in_row = false;
   return ghostty_render_state_update(s->render, s->terminal) == GHOSTTY_SUCCESS &&

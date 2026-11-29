@@ -192,3 +192,18 @@ import Testing
 @Test func tallerCellsFitFewerRows() {
   #expect(TerminalInput.fit(width: 820, height: 340, cellWidth: 8, cellHeight: 20).rows == 16)
 }
+@Test func scrollingShowsEarlierOutputAndReturnsToTheLiveScreen() throws {
+  let terminal = try GhosttyScreen(columns: 20, rows: 4)
+  terminal.write((1...30).map { "line \($0)" }.joined(separator: "\r\n"))
+  let live = terminal.snapshot()
+  #expect(live.text.hasSuffix("line 30") && live.cursor != nil)
+  terminal.scroll(rows: -10)
+  let earlier = terminal.snapshot()
+  #expect(earlier.text == "line 17\nline 18\nline 19\nline 20")
+  // The cursor sits on the live screen, out of view.
+  #expect(earlier.cursor == nil)
+  terminal.scroll(rows: -1000)
+  #expect(terminal.snapshot().text.hasPrefix("line 1\n"))
+  terminal.scrollToBottom()
+  #expect(terminal.snapshot().text == live.text)
+}

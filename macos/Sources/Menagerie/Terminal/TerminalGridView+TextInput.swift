@@ -6,7 +6,7 @@ extension TerminalGridView: @MainActor NSTextInputClient {
     markedText = ""
     needsDisplay = true
     guard !text.isEmpty else { return }
-    transport?.input.enqueue(Data(text.utf8))
+    send(Data(text.utf8))
   }
   override func doCommand(by selector: Selector) {
     // Keys the input system maps to editing commands still belong to the shell.

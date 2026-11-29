@@ -57,6 +57,10 @@ public final class GhosttyScreen {
     self.rows = rows
   }
   deinit { mg_screen_free(handle) }
+  /// Moves the view through the scrollback, negative towards older output.
+  public func scroll(rows: Int) { mg_screen_scroll(handle, Int32(clamping: rows)) }
+  /// Returns the view to the live screen.
+  public func scrollToBottom() { mg_screen_scroll_to_bottom(handle) }
   public func write(_ bytes: Data) {
     bytes.withUnsafeBytes {
       mg_screen_write(handle, $0.bindMemory(to: UInt8.self).baseAddress, bytes.count)
