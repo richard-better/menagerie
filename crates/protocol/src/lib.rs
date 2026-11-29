@@ -127,6 +127,19 @@ pub struct Revision {
     /// The generation number of the profile it came from, when known.
     pub generation: Option<u64>,
     pub source: RevisionSource,
+    /// The profile's generations that record their commit, oldest first,
+    /// the running one included: what a rollback can return to.
+    #[serde(default)]
+    pub generations: Vec<Generation>,
+}
+
+/// One generation of the profile and the commit that built it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Generation {
+    pub number: u64,
+    /// The full commit hash, without any `-dirty` suffix.
+    pub rev: String,
+    pub dirty: bool,
 }
 
 impl Revision {
@@ -142,6 +155,7 @@ impl Revision {
             dirty,
             generation,
             source,
+            generations: Vec::new(),
         })
     }
 
@@ -198,6 +212,7 @@ mod tests {
             dirty: false,
             generation: None,
             source: RevisionSource::Nixos,
+            generations: Vec::new(),
         };
         assert!(!odd.is_valid());
         assert_eq!(odd.short(), "ééééé");

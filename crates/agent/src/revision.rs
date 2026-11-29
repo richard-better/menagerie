@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use menagerie_protocol::{Revision, RevisionSource};
+use menagerie_protocol::{Generation, Revision, RevisionSource};
 
 /// Where to look. Real paths in production, a temporary tree in tests.
 #[derive(Debug, Clone)]
@@ -30,36 +30,72 @@ impl Roots {
 }
 
 pub fn read(roots: &Roots) -> Result<Option<Revision>, String> {
-    if let Some(rev) = nix_darwin(roots)? {
+    let system =
+        |source, stamp| stamped(&roots.system_profile, &roots.current_system, source, stamp);
+    if let Some(rev) = system(RevisionSource::NixDarwin, nix_darwin)? {
         return Ok(Some(rev));
     }
-    if let Some(rev) = nixos(roots)? {
+    if let Some(rev) = system(RevisionSource::Nixos, nixos)? {
         return Ok(Some(rev));
     }
-    home_manager(roots)
+    let Some(home) = &roots.home else {
+        return Ok(None);
+    };
+    stamped(
+        &home.join(".local/state/nix/profiles/home-manager"),
+        &home.join(".local/state/home-manager/gcroots/current-home"),
+        RevisionSource::HomeManager,
+        home_manager,
+    )
 }
 
-fn nix_darwin(roots: &Roots) -> Result<Option<Revision>, String> {
-    let path = roots.current_system.join("darwin-version.json");
+/// The most generations reported; profiles are rarely kept longer.
+const MAX_GENERATIONS: usize = 100;
+
+/// The running revision from `current`, with every generation of `profile`
+/// that records its commit. Old generations that predate stamping, or whose
+/// stamp can't be read, are left out rather than failing the probe.
+fn stamped(
+    profile: &Path,
+    current: &Path,
+    source: RevisionSource,
+    stamp: fn(&Path) -> Result<Option<String>, String>,
+) -> Result<Option<Revision>, String> {
+    let Some(running) = stamp(current)? else {
+        return Ok(None);
+    };
+    let Some(mut revision) = Revision::parse(&running, generation(profile, current), source) else {
+        return Ok(None);
+    };
+    let mut generations: Vec<Generation> = numbered(profile)
+        .into_iter()
+        .filter_map(|(number, link)| {
+            let parsed = Revision::parse(&stamp(&link).ok()??, None, source)?;
+            Some(Generation {
+                number,
+                rev: parsed.rev,
+                dirty: parsed.dirty,
+            })
+        })
+        .collect();
+    generations.sort_by_key(|g| g.number);
+    let skip = generations.len().saturating_sub(MAX_GENERATIONS);
+    revision.generations = generations.split_off(skip);
+    Ok(Some(revision))
+}
+
+fn nix_darwin(system: &Path) -> Result<Option<String>, String> {
+    let path = system.join("darwin-version.json");
     let Ok(text) = std::fs::read_to_string(&path) else {
         return Ok(None);
     };
     let json: serde_json::Value =
         serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(json
-        .get("configurationRevision")
-        .and_then(|v| v.as_str())
-        .and_then(|stamp| {
-            Revision::parse(
-                stamp,
-                generation(&roots.system_profile, &roots.current_system),
-                RevisionSource::NixDarwin,
-            )
-        }))
+    Ok(configuration_revision(&json))
 }
 
-fn nixos(roots: &Roots) -> Result<Option<Revision>, String> {
-    let tool = roots.current_system.join("sw/bin/nixos-version");
+fn nixos(system: &Path) -> Result<Option<String>, String> {
+    let tool = system.join("sw/bin/nixos-version");
     if !tool.exists() {
         return Ok(None);
     }
@@ -69,32 +105,41 @@ fn nixos(roots: &Roots) -> Result<Option<Revision>, String> {
         .map_err(|e| format!("{}: {e}", tool.display()))?;
     let json: serde_json::Value =
         serde_json::from_slice(&output.stdout).map_err(|e| format!("nixos-version --json: {e}"))?;
-    Ok(json
-        .get("configurationRevision")
-        .and_then(|v| v.as_str())
-        .and_then(|stamp| {
-            Revision::parse(
-                stamp,
-                generation(&roots.system_profile, &roots.current_system),
-                RevisionSource::Nixos,
-            )
-        }))
+    Ok(configuration_revision(&json))
 }
 
-fn home_manager(roots: &Roots) -> Result<Option<Revision>, String> {
-    let Some(home) = &roots.home else {
-        return Ok(None);
+fn home_manager(generation: &Path) -> Result<Option<String>, String> {
+    Ok(std::fs::read_to_string(generation.join("configuration-revision")).ok())
+}
+
+fn configuration_revision(json: &serde_json::Value) -> Option<String> {
+    Some(json.get("configurationRevision")?.as_str()?.to_owned())
+}
+
+/// The `<profile>-N-link` generations beside `profile`, by number.
+fn numbered(profile: &Path) -> Vec<(u64, PathBuf)> {
+    let (Some(dir), Some(name)) = (
+        profile.parent(),
+        profile.file_name().and_then(|n| n.to_str()),
+    ) else {
+        return Vec::new();
     };
-    let current = home.join(".local/state/home-manager/gcroots/current-home");
-    let Ok(stamp) = std::fs::read_to_string(current.join("configuration-revision")) else {
-        return Ok(None);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
     };
-    let profile = home.join(".local/state/nix/profiles/home-manager");
-    Ok(Revision::parse(
-        &stamp,
-        generation(&profile, &current),
-        RevisionSource::HomeManager,
-    ))
+    entries
+        .flatten()
+        .filter_map(|entry| Some((link_number(name, &entry.file_name())?, entry.path())))
+        .collect()
+}
+
+fn link_number(name: &str, link: &std::ffi::OsStr) -> Option<u64> {
+    link.to_str()?
+        .strip_prefix(name)?
+        .strip_prefix('-')?
+        .strip_suffix("-link")?
+        .parse()
+        .ok()
 }
 
 /// The number of the generation that is running: the `<profile>-N-link`
@@ -105,14 +150,7 @@ fn home_manager(roots: &Roots) -> Result<Option<Revision>, String> {
 fn generation(profile: &Path, current: &Path) -> Option<u64> {
     let running = std::fs::canonicalize(current).ok()?;
     let name = profile.file_name()?.to_str()?;
-    let number = |link: &std::ffi::OsStr| -> Option<u64> {
-        link.to_str()?
-            .strip_prefix(name)?
-            .strip_prefix('-')?
-            .strip_suffix("-link")?
-            .parse()
-            .ok()
-    };
+    let number = |link: &std::ffi::OsStr| link_number(name, link);
     let head = std::fs::canonicalize(profile).ok();
     if head.as_ref() == Some(&running)
         && let Some(n) = std::fs::read_link(profile)
@@ -220,6 +258,38 @@ mod tests {
         assert_eq!(rev.rev, "f460dc1f0aaf");
         assert_eq!(rev.generation, Some(37));
         assert_eq!(rev.source, RevisionSource::HomeManager);
+    }
+
+    #[test]
+    fn lists_the_generations_that_record_their_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = roots(dir.path());
+        generations(&r.system_profile, &r.current_system, &[3, 4, 5, 6], 5);
+        let store = r.system_profile.parent().unwrap().join("store");
+        // 3 predates stamping; 6 is newer than the running one.
+        for (n, stamp) in [(4, "aaaaaaa1"), (5, "bbbbbbb2-dirty"), (6, "ccccccc3")] {
+            std::fs::write(
+                store.join(n.to_string()).join("darwin-version.json"),
+                format!(r#"{{"configurationRevision":"{stamp}"}}"#),
+            )
+            .unwrap();
+        }
+
+        let rev = read(&r).unwrap().unwrap();
+        assert_eq!((rev.rev.as_str(), rev.generation), ("bbbbbbb2", Some(5)));
+        let listed: Vec<_> = rev
+            .generations
+            .iter()
+            .map(|g| (g.number, g.rev.as_str(), g.dirty))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (4, "aaaaaaa1", false),
+                (5, "bbbbbbb2", true),
+                (6, "ccccccc3", false)
+            ]
+        );
     }
 
     #[test]
