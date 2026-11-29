@@ -114,6 +114,19 @@ struct Repository {
   #expect(local.last?.administrator == true)
   #expect(local.last?.command.arguments.last?.contains("?ref=refs/heads/main#local") == true)
   #expect(local[1].command.arguments.last?.contains("merge --ff-only") == true)
+  let commit = "0123456789abcdef0123456789abcdef01234567"
+  let build = try Deployment.plan(.build(commit: commit), fleet: fleet, name: "local")
+  #expect(build.count == 2 && build.last?.administrator == true)
+  #expect(
+    build.last?.command.arguments.last?.contains("?ref=refs/heads/main&rev=\(commit)#local")
+      == true)
+  let remoteBuild = try Deployment.plan(.build(commit: commit), fleet: fleet, name: "remote")
+  #expect(remoteBuild.count == 1)
+  #expect(remoteBuild[0].command.arguments.last?.contains("merge --ff-only") == true)
+  #expect(remoteBuild[0].command.arguments.last?.contains("?rev=\(commit)") == true)
+  #expect(throws: (any Error).self) {
+    try Deployment.plan(.build(commit: "main; rm -rf ~"), fleet: fleet, name: "remote")
+  }
   let remote = try Deployment.plan(.sync, fleet: fleet, name: "remote")
   #expect(remote.last?.command.program == "/usr/bin/ssh")
   #expect(remote.last?.command.arguments.last?.contains("?rev=") == true)
@@ -187,7 +200,7 @@ struct Repository {
 }
 private func report(
   version: Int = 1, revision: String = "abcdef1234", probeError: String? = nil,
-  temperature: Double? = nil
+  temperature: Double? = nil, generations: [(UInt64, String)]? = nil
 )
   throws -> AgentStatus
 {
@@ -196,9 +209,12 @@ private func report(
     uniqueKeysWithValues: [
       "load", "memory", "disk", "battery", "temperature", "system", "revision",
     ].map { ($0, empty) })
+  var value: [String: Any] = ["rev": revision, "dirty": false, "source": "nix-darwin"]
+  if let generations {
+    value["generations"] = generations.map { ["number": $0.0, "rev": $0.1, "dirty": false] }
+  }
   probes["revision"] = [
-    "value": ["rev": revision, "dirty": false, "source": "nix-darwin"], "at": 1000, "every_s": 10,
-    "error": probeError as Any? ?? NSNull(),
+    "value": value, "at": 1000, "every_s": 10, "error": probeError as Any? ?? NSNull(),
   ]
   if let temperature {
     probes["temperature"] = [
@@ -215,6 +231,10 @@ private func report(
   #expect(try report().loadHistory.isEmpty)
   #expect(throws: (any Error).self) { try report(version: 99) }
   #expect(throws: (any Error).self) { try report(revision: "--upload-pack=bad") }
+  #expect(try report().probes.revision.value?.generations.isEmpty == true)
+  let listed = try report(generations: [(4, "abcdef1"), (5, "abcdef1234")])
+  #expect(listed.probes.revision.value?.generations.map(\.number) == [4, 5])
+  #expect(throws: (any Error).self) { try report(generations: [(4, "--upload-pack=bad")]) }
   let machine = try Fleet.parse(
     "version: 1\nmachines: { local: { agent: 'http://localhost:9184' } }"
   ).machines["local"]!

@@ -195,12 +195,13 @@ private func modelReviewRepository() throws -> URL {
   let model = Model()
   model.fleet = try Fleet.parse(
     "version: 1\nmachines: {box: {sync: {preset: nixos, repo: /tmp}}, bare: {}}")
-  model.requestRollback("bare")
-  #expect(model.rollbackRequest == nil)
-  model.requestRollback("box")
-  #expect(model.isConfirmingRollback && model.jobs["box"] == nil)
-  model.isConfirmingRollback = false
-  #expect(model.rollbackRequest == nil && model.jobs["box"] == nil)
+  model.request(.rollback(to: 3), on: "bare")
+  #expect(model.deployRequest == nil)
+  model.request(.rollback(to: 3), on: "box")
+  #expect(model.isConfirmingDeploy && model.jobs["box"] == nil)
+  #expect(model.deployRequest?.action == .rollback(to: 3))
+  model.isConfirmingDeploy = false
+  #expect(model.deployRequest == nil && model.jobs["box"] == nil)
 }
 
 @MainActor @Test func machineNavigationWrapsThroughTheFleetOrder() throws {

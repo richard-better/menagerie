@@ -2,8 +2,8 @@ import MenagerieCore
 import SwiftUI
 
 /// The detail's toolbar. Over the machine it holds the drift beside the Sync it
-/// calls for, the views a machine opens into, and the rarer actions; over a
-/// focused view it holds only the way back.
+/// calls for and the views a machine opens into; over a focused view it holds
+/// only the way back.
 struct MachineToolbar: ToolbarContent {
   @Bindable var model: Model
   var openTerminal: () -> Void
@@ -29,7 +29,7 @@ struct MachineToolbar: ToolbarContent {
         if job.running {
           ToolbarItem(placement: .primaryAction) {
             Button("Cancel", systemImage: "stop.fill", action: job.cancel.cancel)
-              .help("Stop this \(job.action == .rollback ? "rollback" : "sync")")
+              .help("Stop this \(job.action.noun)")
           }
         }
       }
@@ -53,14 +53,7 @@ struct MachineToolbar: ToolbarContent {
         Button("History", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90") {
           model.focus = .history
         }
-        .help("Show the checkout's history and where each machine is")
-        Menu("More", systemImage: "ellipsis") {
-          Button("Roll Back…", systemImage: "arrow.uturn.backward") {
-            model.requestRollback(model.selected)
-          }
-          .disabled(!model.canDeploySelected)
-        }
-        .disabled(model.fleet?.machines[model.selected]?.sync == nil)
+        .help("Show the checkout's history, where each machine is, and roll back")
       }
       ToolbarSpacer(.fixed, placement: .primaryAction)
       ToolbarItem(placement: .primaryAction) { sync }
@@ -73,7 +66,7 @@ struct MachineToolbar: ToolbarContent {
         model.focus = .sync
       } label: {
         Label {
-          Text(job?.action == .rollback ? "Rolling Back" : "Syncing")
+          Text(job?.action.running ?? "Syncing")
         } icon: {
           ProgressView().controlSize(.small)
         }

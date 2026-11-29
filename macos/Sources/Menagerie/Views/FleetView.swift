@@ -46,13 +46,34 @@ struct FleetView: View {
     .frame(minWidth: 680, minHeight: 520)
     .sheet(isPresented: $model.isCommitSheetPresented) { CommitSheet(model: model) }
     .confirmationDialog(
-      "Roll back \(model.rollbackRequest ?? "")?", isPresented: $model.isConfirmingRollback,
-      titleVisibility: .visible
+      confirmation.title, isPresented: $model.isConfirmingDeploy, titleVisibility: .visible
     ) {
-      Button("Roll Back", role: .destructive, action: model.confirmRollback)
+      Button(model.deployRequest?.action.title ?? "", action: model.confirmDeploy)
     } message: {
-      Text(
-        "This switches the machine to its previous generation. Sync again to return to your checkout."
+      Text(confirmation.message)
+    }
+  }
+  /// What a rollback or switch from the history will do, before it does it.
+  private var confirmation: (title: String, message: String) {
+    guard let request = model.deployRequest else { return ("", "") }
+    let name = request.machine
+    func describe(_ hash: String) -> String {
+      let subject = model.history?.commits.first { $0.hash == hash }?.subject
+      return hash.prefix(7) + (subject.map { " “\($0)”" } ?? "")
+    }
+    switch request.action {
+    case .sync:
+      return ("Sync \(name)?", "")
+    case .rollback(let number):
+      let rev = model.generations(name).last { $0.number == number }?.rev
+      return (
+        "Roll back \(name) to generation \(number)?",
+        "It switches back to what \(rev.map(describe) ?? "an earlier commit") built, without building anything. Sync to return to the latest."
+      )
+    case .build(let commit):
+      return (
+        "Switch \(name) to \(commit.prefix(7))?",
+        "It builds \(describe(commit)) and switches to it. Sync to return to the latest."
       )
     }
   }
@@ -88,7 +109,7 @@ struct FleetView: View {
     switch model.focus {
     case .history: "History"
     case .terminal: "Terminal"
-    case .sync: model.jobs[model.selected]?.action == .rollback ? "Roll Back" : "Sync"
+    case .sync: model.jobs[model.selected]?.action.title ?? "Sync"
     case nil: model.selected.isEmpty ? "Menagerie" : model.selected
     }
   }

@@ -19,7 +19,7 @@ func rollbackDoesNotPreflightUnusedCheckouts(remote: Bool) throws {
     : "agent: 'http://localhost:9184', sync: {preset: nix-darwin}"
   let fleet = try Fleet.parse(
     "version: 1\nrepo: '\(directory.path)'\nmachines: {test: {\(machine)}}")
-  var steps = try Deployment.plan(.rollback, fleet: fleet, name: "test")
+  var steps = try Deployment.plan(.rollback(to: 2), fleet: fleet, name: "test")
   #expect(steps.flatMap(\.checkouts).isEmpty)
   for index in steps.indices {
     steps[index].command = Command("/usr/bin/true")

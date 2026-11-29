@@ -28,9 +28,9 @@ import Testing
   model.selected = "test"
   model.focus = .sync
   // Deploying selects the machine it runs on; that must not drop the log.
-  let task = model.deploy("test", action: .rollback, run: { _, _, _ in })
+  let task = model.deploy("test", action: .rollback(to: 2), run: { _, _, _ in })
   #expect(task != nil)
   #expect(model.focus == .sync)
-  #expect(model.jobs["test"]?.action == .rollback)
+  #expect(model.jobs["test"]?.action == .rollback(to: 2))
   await task?.value
 }

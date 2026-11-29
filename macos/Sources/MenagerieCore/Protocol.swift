@@ -41,10 +41,28 @@ public struct Battery: Decodable, Sendable {
 }
 public struct Temperature: Decodable, Sendable { public var celsius: Double }
 public struct Revision: Decodable, Sendable {
+  /// One generation of the machine's profile and the commit that built it.
+  public struct Generation: Decodable, Sendable, Equatable {
+    public var number: UInt64
+    public var rev: String
+    public var dirty: Bool
+  }
   public var rev: String
   public var dirty: Bool
   public var generation: UInt64?
   public var source: String
+  /// The generations that record their commit, oldest first, the running one
+  /// included. Older agents report none.
+  public var generations: [Generation]
+  enum CodingKeys: String, CodingKey { case rev, dirty, generation, source, generations }
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    rev = try c.decode(String.self, forKey: .rev)
+    dirty = try c.decode(Bool.self, forKey: .dirty)
+    generation = try c.decodeIfPresent(UInt64.self, forKey: .generation)
+    source = try c.decode(String.self, forKey: .source)
+    generations = try c.decodeIfPresent([Generation].self, forKey: .generations) ?? []
+  }
   public static func isValid(_ rev: String) -> Bool {
     (7...64).contains(rev.utf8.count)
       && rev.utf8.allSatisfy {
@@ -106,7 +124,10 @@ public struct AgentStatus: Decodable, Sendable {
       probes.temperature.value.map({ (-273.15...1000).contains($0.celsius) }) ?? true
     else { throw FleetError("Agent reported measurements outside their valid range") }
 
-    if let revision = probes.revision.value, !Revision.isValid(revision.rev) {
+    if let revision = probes.revision.value,
+      !Revision.isValid(revision.rev) || revision.generations.count > 100
+        || !revision.generations.allSatisfy({ Revision.isValid($0.rev) })
+    {
       throw FleetError("Agent revision is not a commit hash")
     }
   }

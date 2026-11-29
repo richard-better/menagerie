@@ -22,7 +22,7 @@ func deploymentCompletionNotifiesForSyncAndRollback(fails: Bool) async throws {
     "version: 1\nmachines: {test: {agent: 'http://localhost:9184', sync: {preset: nix-darwin, repo: '\(repo.path)'}}}"
   )
   #expect(requests == 0 && delivered.isEmpty)
-  for action in [Deployment.Action.sync, .rollback] {
+  for action in [Deployment.Action.sync, .rollback(to: 2)] {
     let pending = model.deploy(
       "test", action: action,
       run: { _, _, _ in
@@ -52,7 +52,7 @@ func deploymentCompletionNotifiesForSyncAndRollback(fails: Bool) async throws {
     }, post: { _ in Issue.record("Denied notifications must not be posted") })
   #expect(requests == 0)
   await notifications.completed(machine: "test", action: .sync, failure: nil)
-  await notifications.completed(machine: "test", action: .rollback, failure: "failed")
+  await notifications.completed(machine: "test", action: .rollback(to: 2), failure: "failed")
   #expect(requests == 1)
 }
 

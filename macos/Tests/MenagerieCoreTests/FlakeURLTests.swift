@@ -22,7 +22,11 @@ import Testing
   try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
   let result = try Runner.run(
     Command(
-      "/bin/sh", ["-c", Deployment.remoteFlakeAssignment + "\nprintf '%s' \"$flake\""],
+      "/bin/sh",
+      [
+        "-c",
+        Deployment.remoteFlakeAssignment(rev: "$(git rev-parse HEAD)") + "\nprintf '%s' \"$flake\"",
+      ],
       directory: path)
   ).checked()
   let url = try #require(URLComponents(string: result))

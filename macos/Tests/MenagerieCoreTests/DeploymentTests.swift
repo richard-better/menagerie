@@ -54,14 +54,34 @@ func cancellationKillsTheWholePlanAndNeverRunsTheNextStep(script: String) async 
       unreachable: { sync: {preset: nixos} }
       custom: { agent: 'http://localhost:9184', sync: {preset: custom, command: echo} }
       local: { agent: 'http://localhost:9184', sync: {preset: nix-darwin} }
+      darwin: { ssh: me@darwin, sync: {preset: nix-darwin} }
+      nixos: { ssh: me@nixos, sync: {preset: nixos} }
+      home: { ssh: me@home, sync: {preset: home-manager} }
     """)
   for name in ["missing", "unreachable"] {
     #expect(throws: (any Error).self) { try Deployment.plan(.sync, fleet: fleet, name: name) }
   }
-  #expect(throws: (any Error).self) { try Deployment.plan(.rollback, fleet: fleet, name: "custom") }
-  let rollback = try Deployment.plan(.rollback, fleet: fleet, name: "local")
+  #expect(throws: (any Error).self) {
+    try Deployment.plan(.rollback(to: 3), fleet: fleet, name: "custom")
+  }
+  let rollback = try Deployment.plan(.rollback(to: 127), fleet: fleet, name: "local")
   #expect(rollback.count == 1 && rollback[0].administrator)
-  #expect(rollback[0].command.arguments == ["--rollback"])
+  #expect(rollback[0].command.arguments == ["--switch-generation", "127"])
+  // Remote rollbacks build nothing, so they neither pull nor read the flake.
+  for (name, command) in [
+    ("darwin", "sudo -n darwin-rebuild --switch-generation 7"),
+    (
+      "nixos",
+      "sudo -n nix-env -p /nix/var/nix/profiles/system --switch-generation 7 || exit 1\n"
+        + "sudo -n /nix/var/nix/profiles/system/bin/switch-to-configuration switch"
+    ),
+    ("home", "\"$HOME\"/.local/state/nix/profiles/home-manager-7-link/activate"),
+  ] {
+    let steps = try Deployment.plan(.rollback(to: 7), fleet: fleet, name: name)
+    let script = steps.last?.command.arguments.last ?? ""
+    #expect(steps.count == 1 && script.contains(shellQuote(command).dropFirst().dropLast()))
+    #expect(!script.contains("git fetch"))
+  }
 }
 @Test func checkoutDiagnosticsAndExactBranchChecks() throws {
   let repo = try Repository()

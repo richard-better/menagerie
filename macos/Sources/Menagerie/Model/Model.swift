@@ -44,20 +44,39 @@ import Observation
   var committing = false
   var drafting = false
   var terminals: [String: TerminalSession] = [:]
-  /// The machine whose rollback is waiting for confirmation.
-  var rollbackRequest: String?
-  var isConfirmingRollback: Bool {
-    get { rollbackRequest != nil }
-    set { if !newValue { rollbackRequest = nil } }
+  /// A rollback or switch from the history, waiting for confirmation.
+  struct DeployRequest: Equatable {
+    var machine: String
+    var action: Deployment.Action
   }
-  func requestRollback(_ name: String) {
+  var deployRequest: DeployRequest?
+  var isConfirmingDeploy: Bool {
+    get { deployRequest != nil }
+    set { if !newValue { deployRequest = nil } }
+  }
+  func request(_ action: Deployment.Action, on name: String) {
     guard fleet?.machines[name]?.sync != nil else { return }
-    rollbackRequest = name
+    deployRequest = DeployRequest(machine: name, action: action)
   }
-  func confirmRollback() {
-    guard let name = rollbackRequest else { return }
-    rollbackRequest = nil
-    if deploy(name, action: .rollback) != nil { focus = .sync }
+  /// Runs the confirmed request and shows its log as it runs.
+  func confirmDeploy() {
+    guard let request = deployRequest else { return }
+    deployRequest = nil
+    if deploy(request.machine, action: request.action) != nil { focus = .sync }
+  }
+  /// The generations a machine reports, oldest first, while its report is fresh.
+  func generations(_ name: String, now: Date = Date()) -> [Revision.Generation] {
+    guard let report = detailsReport(name, now: now),
+      report.probes.revision.isFresh(now: report.agent.now)
+    else { return [] }
+    return report.probes.revision.value?.generations ?? []
+  }
+  /// The generation a machine runs, when it reports one.
+  func runningGeneration(_ name: String, now: Date = Date()) -> UInt64? {
+    guard let report = detailsReport(name, now: now),
+      report.probes.revision.isFresh(now: report.agent.now)
+    else { return nil }
+    return report.probes.revision.value?.generation
   }
   struct CommitContext: Equatable {
     var repo: String

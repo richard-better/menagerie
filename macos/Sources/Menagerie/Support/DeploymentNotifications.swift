@@ -34,7 +34,7 @@ import UserNotifications
       authorization = Task { (try? await requestAuthorization()) ?? false }
     }
     guard await authorization!.value else { return }
-    let verb = action == .sync ? "Sync" : "Rollback"
+    let verb = action.noun.capitalized
     try? await post(
       Completion(
         title: "\(machine): \(verb) \(failure == nil ? "succeeded" : "failed")",

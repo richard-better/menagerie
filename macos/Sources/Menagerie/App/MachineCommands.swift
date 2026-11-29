@@ -16,8 +16,6 @@ struct MachineCommands: Commands {
       Button("Sync", action: model.syncSelected)
         .keyboardShortcut("s", modifiers: [.command, .shift])
         .disabled(!model.canDeploySelected)
-      Button("Roll Back…") { model.requestRollback(model.selected) }
-        .disabled(!model.canDeploySelected)
       Divider()
       Button("Open Terminal", action: openTerminal).keyboardShortcut("t")
         .disabled(!model.canOpenTerminal)

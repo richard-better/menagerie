@@ -17,10 +17,10 @@ struct JobState: View {
   }
   /// The state in words, for the banner and the log's toolbar.
   static func words(_ job: Job) -> String {
-    let rollback = job.action == .rollback
-    if job.running { return rollback ? "Rolling back…" : "Syncing…" }
-    if failed(job) { return rollback ? "Rollback failed" : "Sync failed" }
-    return rollback ? "Rolled back" : "Synced"
+    let running = job.action.running
+    if job.running { return running.prefix(1) + running.dropFirst().lowercased() + "…" }
+    if failed(job) { return job.action.noun.capitalized + " failed" }
+    return job.action.done
   }
   static func failed(_ job: Job) -> Bool { !job.running && job.result != "Succeeded" }
 }

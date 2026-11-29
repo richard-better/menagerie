@@ -10,7 +10,14 @@ public struct DeploymentStep: Sendable, Equatable {
   public var pushBranch: String?
 }
 public enum Deployment {
-  public enum Action: Sendable { case sync, rollback }
+  public enum Action: Sendable, Equatable {
+    /// Push the checkout, then build and switch to its branch.
+    case sync
+    /// Switch back to a generation the machine already has, building nothing.
+    case rollback(to: UInt64)
+    /// Build and switch to an older commit of the branch.
+    case build(commit: String)
+  }
   public static func isLocal(
     _ name: String, _ machine: Machine,
     hostname: String = ProcessInfo.processInfo.hostName.components(separatedBy: ".")[0]
@@ -61,20 +68,28 @@ public enum Deployment {
       }
     }
   }
-  public static func flakeURL(path: String, branch: String, attribute: String) -> String {
+  public static func flakeURL(
+    path: String, branch: String, attribute: String, rev: String? = nil
+  ) -> String {
     var url = URLComponents()
     url.scheme = "git+file"
     url.host = ""
     url.path = URL(fileURLWithPath: expandHome(path)).standardizedFileURL.path
-    url.queryItems = [URLQueryItem(name: "ref", value: "refs/heads/" + branch)]
+    url.queryItems =
+      [URLQueryItem(name: "ref", value: "refs/heads/" + branch)]
+      + (rev.map { [URLQueryItem(name: "rev", value: $0)] } ?? [])
     url.fragment = attribute
     return url.string!
   }
-  static let remoteFlakeAssignment = #"""
+  /// Sets `$flake` to the checkout in the current directory at `rev`, a
+  /// commit hash or a shell expression that prints one.
+  static func remoteFlakeAssignment(rev: String) -> String {
+    #"""
     cd -P . || exit 1
     encoded=$(printf '%s' "$PWD" | od -An -v -tx1 | awk '{for(i=1;i<=NF;i++) if($i=="2f") printf "/"; else printf "%%%s",toupper($i)}') || exit 1
-    flake="git+file://$encoded?rev=$(git rev-parse HEAD)" || exit 1
+    flake="git+file://$encoded?rev=\#(rev)" || exit 1
     """#
+  }
   public static func plan(_ action: Action, fleet: Fleet, name: String) throws -> [DeploymentStep] {
     guard let machine = fleet.machines[name], let sync = machine.sync else {
       throw FleetError("No sync settings for \(name)")
@@ -100,29 +115,47 @@ public enum Deployment {
       git fetch origin \(ref) || exit 1
       git merge --ff-only FETCH_HEAD || exit 1
       """
+    if case .build(let commit) = action, !Revision.isValid(commit) {
+      throw FleetError("\(commit) is not a commit hash")
+    }
+    if case .build = action, sync.preset == .custom {
+      throw FleetError("Custom commands build only the branch")
+    }
+    var builds = true
+    if case .rollback = action { builds = false }
     if local && (sync.preset == .nixDarwin || sync.preset == .nixos) {
       let dir = expandHome(repo)
       let program =
         "/run/current-system/sw/bin/"
         + (sync.preset == .nixDarwin ? "darwin-rebuild" : "nixos-rebuild")
-      let arguments: [String]
-      if action == .sync {
+      var command: Command
+      switch action {
+      case .sync, .build:
         steps.append(
           DeploymentStep(
             label: "Pull this Mac's checkout",
             command: Command(
               "/bin/sh", ["-c", "cd \(shellQuote(dir)) || exit 1\n" + pull], timeout: 300),
             checkouts: [dir]))
-        arguments = [
-          "switch", "--flake", flakeURL(path: dir, branch: fleet.branch, attribute: attr),
-        ]
-      } else {
-        arguments = sync.preset == .nixDarwin ? ["--rollback"] : ["switch", "--rollback"]
+        var commit: String?
+        if case .build(let hash) = action { commit = hash }
+        let url = flakeURL(path: dir, branch: fleet.branch, attribute: attr, rev: commit)
+        command = Command(program, ["switch", "--flake", url], timeout: 3600)
+      case .rollback(let generation) where sync.preset == .nixDarwin:
+        command = Command(program, ["--switch-generation", String(generation)], timeout: 3600)
+      case .rollback(let generation):
+        command = Command(
+          "/bin/sh",
+          [
+            "-c",
+            nixosGeneration(
+              generation, sudo: "", nixEnv: "/run/current-system/sw/bin/nix-env"),
+          ], timeout: 3600)
       }
       steps.append(
         DeploymentStep(
-          label: "Switch this Mac", command: Command(program, arguments, timeout: 3600),
-          administrator: true, checkouts: action == .sync ? [dir] : []))
+          label: "Switch this Mac", command: command, administrator: true,
+          checkouts: builds ? [dir] : []))
       return steps
     }
     var fragment = URLComponents()
@@ -130,19 +163,27 @@ public enum Deployment {
     let target = "\"$flake\"" + shellQuote("#" + (fragment.percentEncodedFragment ?? ""))
     let rebuild: String
     switch (action, sync.preset) {
-    case (.sync, .nixDarwin): rebuild = "sudo -n darwin-rebuild switch --flake " + target
-    case (.sync, .nixos): rebuild = "sudo -n nixos-rebuild switch --flake " + target
-    case (.sync, .homeManager): rebuild = "home-manager switch --flake " + target
-    case (.sync, .custom): rebuild = "(\n" + (sync.command ?? "") + "\n)"
-    case (.rollback, .nixDarwin): rebuild = "sudo -n darwin-rebuild --rollback"
-    case (.rollback, .nixos): rebuild = "sudo -n nixos-rebuild switch --rollback"
-    case (.rollback, .homeManager): rebuild = "home-manager switch --rollback"
+    case (.sync, .nixDarwin), (.build, .nixDarwin):
+      rebuild = "sudo -n darwin-rebuild switch --flake " + target
+    case (.sync, .nixos), (.build, .nixos):
+      rebuild = "sudo -n nixos-rebuild switch --flake " + target
+    case (.sync, .homeManager), (.build, .homeManager):
+      rebuild = "home-manager switch --flake " + target
+    case (.sync, .custom), (.build, .custom): rebuild = "(\n" + (sync.command ?? "") + "\n)"
+    case (.rollback(let generation), .nixDarwin):
+      rebuild = "sudo -n darwin-rebuild --switch-generation \(generation)"
+    case (.rollback(let generation), .nixos):
+      rebuild = nixosGeneration(generation, sudo: "sudo -n ", nixEnv: "nix-env")
+    case (.rollback(let generation), .homeManager):
+      // A generation's own activation makes it current again.
+      rebuild = "\"$HOME\"/.local/state/nix/profiles/home-manager-\(generation)-link/activate"
     case (.rollback, .custom): throw FleetError("Custom commands have no rollback")
     }
-    let flake = remoteFlakeAssignment
+    var rev = "$(git rev-parse HEAD)"
+    if case .build(let commit) = action { rev = commit }
     let script =
-      "cd \(shellPath(repo)) || exit 1\n" + (action == .sync ? pull + "\n" + flake + "\n" : "")
-      + rebuild
+      "cd \(shellPath(repo)) || exit 1\n"
+      + (builds ? pull + "\n" + remoteFlakeAssignment(rev: rev) + "\n" : "") + rebuild
     let command =
       local
       ? Command("/bin/sh", ["-lc", script], timeout: 3600)
@@ -154,10 +195,21 @@ public enum Deployment {
           // that resets PATH would otherwise skip putting nix back on it.
           "env -u __ETC_PROFILE_NIX_SOURCED sh -lc " + shellQuote(script),
         ], timeout: 3600)
+    let label =
+      switch action {
+      case .sync: "Pull and switch \(name)"
+      case .rollback(let generation): "Switch \(name) back to generation \(generation)"
+      case .build(let commit): "Build and switch \(name) to \(commit.prefix(7))"
+      }
     steps.append(
       DeploymentStep(
-        label: action == .sync ? "Pull and switch \(name)" : "Roll back \(name)", command: command,
-        checkouts: action == .sync && local ? [expandHome(repo)] : []))
+        label: label, command: command, checkouts: builds && local ? [expandHome(repo)] : []))
     return steps
+  }
+  /// Makes generation `number` of the NixOS system profile current again.
+  private static func nixosGeneration(_ number: UInt64, sudo: String, nixEnv: String) -> String {
+    let profile = "/nix/var/nix/profiles/system"
+    return "\(sudo)\(nixEnv) -p \(profile) --switch-generation \(number) || exit 1\n"
+      + "\(sudo)\(profile)/bin/switch-to-configuration switch"
   }
 }
