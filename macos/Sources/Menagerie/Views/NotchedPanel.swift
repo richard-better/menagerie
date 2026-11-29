@@ -1,19 +1,28 @@
 import SwiftUI
 
-/// The details panel, with a notch on its top edge pointing at the selected
-/// machine in the strip above. The notch slides when the selection changes.
+/// The details panel, with a notch on its leading edge pointing at the
+/// selected machine in the column beside it. The notch slides when the
+/// selection changes.
 @Animatable struct NotchedPanel: Shape {
-  var fraction: CGFloat
+  /// The notch's distance from the panel's top.
+  var notch: CGFloat
+  /// How far the notch reaches out of the panel's body.
+  static let depth: CGFloat = 10
+  /// False while there is no machine to point at.
+  @AnimatableIgnored var pointing = true
   func path(in rect: CGRect) -> Path {
-    let x = min(rect.maxX - 18, max(18, rect.width * fraction))
+    guard pointing else {
+      return Path(CGRect(x: Self.depth, y: 0, width: rect.width - Self.depth, height: rect.height))
+    }
+    let y = min(rect.maxY - 18, max(18, notch))
     var p = Path()
-    p.move(to: CGPoint(x: 0, y: 10))
-    p.addLine(to: CGPoint(x: x - 10, y: 10))
-    p.addLine(to: CGPoint(x: x, y: 0))
-    p.addLine(to: CGPoint(x: x + 10, y: 10))
-    p.addLine(to: CGPoint(x: rect.maxX, y: 10))
+    p.move(to: CGPoint(x: Self.depth, y: 0))
+    p.addLine(to: CGPoint(x: rect.maxX, y: 0))
     p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-    p.addLine(to: CGPoint(x: 0, y: rect.maxY))
+    p.addLine(to: CGPoint(x: Self.depth, y: rect.maxY))
+    p.addLine(to: CGPoint(x: Self.depth, y: y + 10))
+    p.addLine(to: CGPoint(x: 0, y: y))
+    p.addLine(to: CGPoint(x: Self.depth, y: y - 10))
     p.closeSubpath()
     return p
   }

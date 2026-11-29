@@ -1,47 +1,54 @@
 import MenagerieCore
 import SwiftUI
 
-/// The fleet window: the machines in a strip across the top, the selected
-/// machine in the panel below, pointed at by its notch.
+/// The fleet window: the machines in a column down the left, the selected
+/// machine in the panel beside it, pointed at by its notch.
 struct FleetView: View {
   @Bindable var model: Model
+  @State private var columnScrolled: CGFloat = 0
+  @State private var titleBarHeight: CGFloat = 52
   var body: some View {
-    VStack(spacing: 0) {
-      MachineStrip(model: model).padding(.bottom, 4)
-      ScrollView {
-        MachineDetails(model: model)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(Metrics.panelPadding).padding(.top, 10)
+    // The notch reaches into the column, so a machine's highlight has the same
+    // space on both sides.
+    HStack(spacing: -NotchedPanel.depth) {
+      MachineColumn(model: model, scrolled: $columnScrolled)
+        .padding(.top, titleBarHeight)
+      VStack(alignment: .leading, spacing: 0) {
+        header
+        ScrollView {
+          MachineDetails(model: model)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Metrics.panelPadding).padding(.leading, 10)
+        }
+        .defaultScrollAnchor(.top).id(model.selected)
+        .transition(.opacity)
+        .animation(.easeOut(duration: 0.15), value: model.selected)
       }
-      .defaultScrollAnchor(.top).id(model.selected)
-      .transition(.opacity)
-      .animation(.easeOut(duration: 0.15), value: model.selected)
-      // Scrolled content stays inside the panel instead of drawing under the strip.
-      .clipShape(NotchedPanel(fraction: selectedFraction))
-      .background(
-        NotchedPanel(fraction: selectedFraction).fill(Palette.panel)
-          .animation(.snappy, value: selectedFraction))
+      // Scrolled content stays inside the panel instead of drawing under the column.
+      .clipShape(panelShape)
+      .background(panelShape.fill(Palette.panel).animation(.snappy, value: model.selected))
     }
     .foregroundStyle(Palette.ink)
     .background(Palette.background)
+    // The column and the panel run from the top of the window, so the title
+    // bar belongs to each rather than spanning both.
+    .ignoresSafeArea(.container, edges: .top)
+    .onGeometryChange(for: CGFloat.self) {
+      $0.safeAreaInsets.top
+    } action: {
+      if $0 > 0 { titleBarHeight = $0 }
+    }
     .inspector(isPresented: $model.isHistoryPresented) {
       HistoryPanel(model: model)
     }
     .navigationTitle(model.selected.isEmpty ? "Menagerie" : model.selected)
-    .navigationSubtitle(subtitle)
-    // One surface from the traffic lights down to the panel.
+    // The panel's header names the machine instead.
+    .toolbar(removing: .title)
     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     .toolbar {
-      // The fleet's actions sit by the traffic lights, apart from the machine's.
-      ToolbarItemGroup(placement: .navigation) {
-        Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
-          .help(
-            model.updated.map {
-              "Checked \($0.formatted(.relative(presentation: .named))). Check again now."
-            } ?? "Check every machine now")
-        Button("Edit Fleet File", systemImage: "list.bullet.rectangle", action: model.editFleet)
-          .help("Edit the fleet file")
-      }
+      // Pinned right: without a title the default placement drifts left, next
+      // to the traffic lights.
+      ToolbarSpacer(.flexible)
       ToolbarItem(placement: .primaryAction) {
         Toggle(isOn: $model.isHistoryPresented) {
           Label("History", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90")
@@ -62,12 +69,28 @@ struct FleetView: View {
       )
     }
   }
+  /// The selected machine's name and state, level with the window's controls.
+  private var header: some View {
+    VStack(alignment: .leading, spacing: 1) {
+      Text(model.selected.isEmpty ? "Menagerie" : model.selected).font(.headline)
+      if !subtitle.isEmpty {
+        Text(subtitle).font(.subheadline).foregroundStyle(Palette.muted)
+      }
+    }
+    .lineLimit(1)
+    .padding(.leading, Metrics.panelPadding + 10).padding(.trailing, 64)
+    .frame(maxWidth: .infinity, minHeight: titleBarHeight, alignment: .leading)
+  }
+  private var panelShape: NotchedPanel {
+    NotchedPanel(notch: notch, pointing: !model.selected.isEmpty)
+  }
   private var subtitle: String {
     guard let machine = model.fleet?.machines[model.selected] else { return "" }
     return machineToolbarSubtitle(machine, report: model.detailsReport(model.selected))
   }
-  private var selectedFraction: CGFloat {
-    let order = model.fleet?.order ?? []
-    return (CGFloat(order.firstIndex(of: model.selected) ?? 0) + 0.5) / CGFloat(max(1, order.count))
+  private var notch: CGFloat {
+    titleBarHeight
+      + MachineColumn.notch(at: model.fleet?.order.firstIndex(of: model.selected) ?? 0)
+      - columnScrolled
   }
 }
