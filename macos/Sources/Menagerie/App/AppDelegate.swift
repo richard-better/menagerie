@@ -12,6 +12,9 @@ import SwiftUI
   /// items show the popover once to get them.
   private var actions: SceneActions?
   private var pending: ((SceneActions) -> Void)?
+  /// Closes the popover on a click in another app, which a transient popover
+  /// misses while macOS has yet to activate this one.
+  private var outsideClicks: Any?
   #if MENAGERIE_BENCHMARK
     private var benchmarkSource: DispatchSourceSignal?
     private var benchmarkAnchor: NSWindow?
@@ -111,9 +114,7 @@ import SwiftUI
       Task { @MainActor [weak self] in
         try? await Task.sleep(for: .milliseconds(500))
         guard let self, let button = self.item.button else { return }
-        NSApp.activate()
-        self.preparePopover()
-        self.popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        self.showPopover(from: button)
       }
     }
   }
@@ -133,12 +134,31 @@ import SwiftUI
     hosting.sizingOptions = .preferredContentSize
     popover.contentViewController = hosting
   }
-  /// Takes key status, so the popover's controls look and respond as active,
-  /// including its prominent Sync buttons and keyboard focus.
-  func popoverDidShow(_ notification: Notification) {
-    popover.contentViewController?.view.window?.makeKey()
+  /// Shows the popover already key, so its controls look and respond as active
+  /// from the first frame, prominent Sync buttons and keyboard focus included.
+  /// macOS grants a status item's activation late, after the frontmost app
+  /// yields, so the popover is a non-activating panel that is key without it.
+  private func showPopover(from button: NSStatusBarButton) {
+    NSApp.activate()
+    preparePopover()
+    popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    let window = popover.contentViewController?.view.window
+    (window as? NSPanel)?.styleMask.insert(.nonactivatingPanel)
+    window?.makeKey()
+    guard outsideClicks == nil else { return }
+    outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
+      [weak self] _ in
+      MainActor.assumeIsolated {
+        // A click on the status item toggles the popover itself.
+        guard let self, self.item.button?.window?.frame.contains(NSEvent.mouseLocation) != true
+        else { return }
+        self.popover.performClose(nil)
+      }
+    }
   }
   func popoverDidClose(_ notification: Notification) {
+    if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
+    outsideClicks = nil
     popover.contentViewController = nil
     if !FleetWindow.isVisible {
       ServiceIcon.releaseImages()
@@ -180,9 +200,7 @@ import SwiftUI
       action(actions)
     } else if let button = item.button {
       pending = action
-      NSApp.activate()
-      preparePopover()
-      popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+      showPopover(from: button)
     }
   }
   private func updateActivationPolicy(closing: NSWindow? = nil) {
@@ -217,9 +235,7 @@ import SwiftUI
     } else if popover.isShown {
       popover.performClose(nil)
     } else if let button = item.button {
-      NSApp.activate()
-      preparePopover()
-      popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+      showPopover(from: button)
     }
   }
 }
