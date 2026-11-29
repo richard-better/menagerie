@@ -1,10 +1,9 @@
 import MenagerieCore
 import SwiftUI
 
-/// The selected machine: identity, actions, load, resources and services.
+/// The selected machine: its latest sync, load, resources, services and checkout.
 struct MachineDetails: View {
   @Bindable var model: Model
-  @Environment(\.openWindow) private var openWindow
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
@@ -14,12 +13,15 @@ struct MachineDetails: View {
       }
       if let machine = model.fleet?.machines[model.selected] {
         let report = model.detailsReport(model.selected)
-        MachineActions(model: model, machine: machine, openTerminal: openTerminal)
         if let job = model.jobs[model.selected] {
-          SyncLogCard(job: job) { model.dismissJob(model.selected) }.id(ObjectIdentifier(job))
-            .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+          JobBanner(job: job) {
+            model.focus = .sync
+          } dismiss: {
+            model.dismissJob(model.selected)
+          }
+          .id(ObjectIdentifier(job))
+          .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
         }
-        Divider()
         if let note = model.comparisonNote(model.selected) {
           Label(note, systemImage: "info.circle").font(.callout).foregroundStyle(Palette.amber)
             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -51,10 +53,5 @@ struct MachineDetails: View {
       }
     }
     .animation(.snappy, value: model.jobs[model.selected].map(ObjectIdentifier.init))
-  }
-  private func openTerminal() {
-    if model.startTerminal(model.selected) != nil {
-      openWindow(id: TerminalWindow.id, value: model.selected)
-    }
   }
 }

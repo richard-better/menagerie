@@ -2,56 +2,48 @@ import MenagerieCore
 import SwiftUI
 
 /// The fleet window: the machines in a column down the left, the selected
-/// machine in the panel beside it, pointed at by its notch.
+/// machine in the panel beside it, pointed at by its notch. A focused view
+/// (history, terminal or a sync's log) takes the whole window until Back.
 struct FleetView: View {
   @Bindable var model: Model
+  @Environment(\.openWindow) private var openWindow
   @State private var columnScrolled: CGFloat = 0
   /// The header's height, level with the traffic lights.
   static let headerHeight: CGFloat = 52
-  @State private var width: CGFloat = 0
-  /// Wide enough for the column, the details and the history side by side;
-  /// narrower, the history takes the details' place.
-  static let sideBySideWidth: CGFloat = 1100
+  /// Room for the traffic lights when the column is not there to hold them.
+  static let trafficLightsWidth: CGFloat = 78
   var body: some View {
     // The notch reaches into the column, so a machine's highlight has the same
     // space on both sides.
-    HStack(spacing: -NotchedPanel.depth) {
-      MachineColumn(model: model, scrolled: $columnScrolled)
-        .padding(.top, Self.headerHeight)
-      VStack(alignment: .leading, spacing: 0) {
-        header
-        if historyInPlace {
-          HistoryPanel(model: model).padding(.leading, NotchedPanel.depth)
-            .transition(.opacity)
-        } else {
-          ScrollView {
-            MachineDetails(model: model)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(Metrics.panelPadding).padding(.leading, NotchedPanel.depth)
-          }
-          .defaultScrollAnchor(.top).id(model.selected)
-          .transition(.opacity)
-          .animation(.easeOut(duration: 0.15), value: model.selected)
-        }
+    HStack(spacing: model.focus == nil ? -NotchedPanel.depth : 0) {
+      if model.focus == nil {
+        MachineColumn(model: model, scrolled: $columnScrolled)
+          .padding(.top, Self.headerHeight)
+          .transition(.move(edge: .leading).combined(with: .opacity))
       }
-      .animation(.easeOut(duration: 0.15), value: historyInPlace)
+      VStack(alignment: .leading, spacing: 0) {
+        MachineHeader(
+          model: model, openTerminal: openTerminal, openTerminalWindow: openTerminalWindow
+        )
+        .padding(
+          .leading,
+          model.focus == nil
+            ? Metrics.panelPadding + NotchedPanel.depth : Self.trafficLightsWidth + 8
+        )
+        .padding(.trailing, Metrics.panelPadding)
+        .frame(maxWidth: .infinity, minHeight: Self.headerHeight, alignment: .leading)
+        content
+      }
       // Scrolled content stays inside the panel instead of drawing under the column.
       .clipShape(panelShape)
       .background(panelShape.fill(Palette.panel).animation(.snappy, value: model.selected))
     }
+    .animation(.snappy, value: model.focus)
     .foregroundStyle(Palette.ink)
     .background(Palette.background)
     // The column and the panel run from the top of the window, so the title
     // bar belongs to each rather than spanning both.
     .ignoresSafeArea(.container, edges: .top)
-    .inspector(isPresented: historyBeside) {
-      HistoryPanel(model: model)
-    }
-    .onGeometryChange(for: CGFloat.self) {
-      $0.size.width
-    } action: {
-      width = $0
-    }
     .navigationTitle(model.selected.isEmpty ? "Menagerie" : model.selected)
     .frame(minWidth: 680, minHeight: 520)
     .sheet(isPresented: $model.isCommitSheetPresented) { CommitSheet(model: model) }
@@ -66,67 +58,45 @@ struct FleetView: View {
       )
     }
   }
-  private var isWide: Bool { width >= Self.sideBySideWidth }
-  /// The history beside the details, in the inspector.
-  private var historyBeside: Binding<Bool> {
-    Binding {
-      model.isHistoryPresented && isWide
-    } set: {
-      if isWide { model.isHistoryPresented = $0 }
+  @ViewBuilder private var content: some View {
+    switch model.focus {
+    case .history:
+      HistoryPanel(model: model).padding(.horizontal, Metrics.panelPadding)
+        .transition(.opacity)
+    case .terminal:
+      PanelTerminal(model: model, name: model.selected).transition(.opacity)
+    case .sync:
+      SyncLog(job: model.jobs[model.selected])
+        .padding(.horizontal, Metrics.panelPadding).padding(.bottom, Metrics.panelPadding)
+        .transition(.opacity)
+    case nil:
+      ScrollView {
+        MachineDetails(model: model)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(Metrics.panelPadding).padding(.leading, NotchedPanel.depth)
+      }
+      .defaultScrollAnchor(.top).id(model.selected)
+      .transition(.opacity)
+      .animation(.easeOut(duration: 0.15), value: model.selected)
     }
   }
-  /// The history in the details' place, in a window too narrow for both.
-  private var historyInPlace: Bool { model.isHistoryPresented && !isWide }
-  /// The selected machine's name and state, level with the window's controls,
-  /// or the way back to them while the history takes their place.
-  private var header: some View {
-    HStack(spacing: 12) {
-      if historyInPlace {
-        Button("Back", systemImage: "chevron.left") { model.isHistoryPresented = false }
-          .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
-          .controlSize(.large)
-          .help("Back to \(model.selected)")
-      }
-      VStack(alignment: .leading, spacing: 1) {
-        Text(historyInPlace ? "History" : model.selected.isEmpty ? "Menagerie" : model.selected)
-          .font(.headline)
-        let detail = historyInPlace ? model.selected : subtitle
-        if !detail.isEmpty {
-          Text(detail).font(.subheadline).foregroundStyle(Palette.muted)
-        }
-      }
-      .lineLimit(1)
-      Spacer(minLength: 0)
-      historyButton
+  /// The terminal in focus, or its own window when it already has one.
+  private func openTerminal() {
+    if model.detachedTerminals.contains(model.selected) {
+      openWindow(id: TerminalWindow.id, value: model.selected)
+    } else if model.canOpenTerminal {
+      model.focus = .terminal
     }
-    .padding(.leading, Metrics.panelPadding + NotchedPanel.depth)
-    .padding(.trailing, Metrics.panelPadding)
-    .frame(maxWidth: .infinity, minHeight: Self.headerHeight, alignment: .leading)
   }
-  /// Filled sage while the history shows, as a toggle in a toolbar would be.
-  @ViewBuilder private var historyButton: some View {
-    let button = Button(
-      "History", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90"
-    ) {
-      model.isHistoryPresented.toggle()
-    }
-    Group {
-      if model.isHistoryPresented {
-        button.buttonStyle(.glassProminent).tint(Palette.tint)
-      } else {
-        button.buttonStyle(.glass)
-      }
-    }
-    .labelStyle(.iconOnly).buttonBorderShape(.circle).controlSize(.large)
-    .help("Show the checkout's history and where each machine is")
-    .accessibilityAddTraits(model.isHistoryPresented ? .isSelected : [])
+  private func openTerminalWindow() {
+    let name = model.selected
+    guard model.canOpenTerminal else { return }
+    // Out of the panel first: the shell's view lives in one window at a time.
+    if model.focus == .terminal { model.focus = nil }
+    Task { @MainActor in openWindow(id: TerminalWindow.id, value: name) }
   }
   private var panelShape: NotchedPanel {
-    NotchedPanel(notch: notch, pointing: !model.selected.isEmpty)
-  }
-  private var subtitle: String {
-    guard let machine = model.fleet?.machines[model.selected] else { return "" }
-    return machineToolbarSubtitle(machine, report: model.detailsReport(model.selected))
+    NotchedPanel(notch: notch, pointing: model.focus == nil && !model.selected.isEmpty)
   }
   private var notch: CGFloat {
     Self.headerHeight

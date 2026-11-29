@@ -8,12 +8,11 @@ import SwiftUI
   var notch: CGFloat
   /// How far the notch reaches out of the panel's body.
   static let depth: CGFloat = 10
-  /// False while there is no machine to point at.
+  /// False while there is no machine to point at, or no column beside it.
   @AnimatableIgnored var pointing = true
   func path(in rect: CGRect) -> Path {
-    guard pointing else {
-      return Path(CGRect(x: Self.depth, y: 0, width: rect.width - Self.depth, height: rect.height))
-    }
+    // Without a machine to point at, the panel is plain and fills its frame.
+    guard pointing else { return Path(rect) }
     let y = min(rect.maxY - 18, max(18, notch))
     var p = Path()
     p.move(to: CGPoint(x: Self.depth, y: 0))

@@ -18,6 +18,5 @@ struct HistoryPanel: View {
         ProgressView("Loading History…").frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
-    .inspectorColumnWidth(min: 320, ideal: 440, max: 720)
   }
 }

@@ -34,7 +34,13 @@ struct TerminalWindow: View {
     .preferredColorScheme(.dark)
     .navigationTitle(name)
     .navigationSubtitle("Terminal")
-    .onAppear { model.startTerminal(name) }
-    .onDisappear { model.closeTerminal(name) }
+    .onAppear {
+      model.detachedTerminals.insert(name)
+      model.startTerminal(name)
+    }
+    .onDisappear {
+      model.detachedTerminals.remove(name)
+      model.closeTerminal(name)
+    }
   }
 }

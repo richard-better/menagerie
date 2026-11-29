@@ -5,7 +5,10 @@ import Observation
 @MainActor @Observable final class Model {
   var fleet: Fleet?
   var error: String?
-  var selected = ""
+  /// The selected machine; choosing another leaves any focused view.
+  var selected = "" {
+    didSet { if selected != oldValue { focus = nil } }
+  }
   var observations: [String: LiveReport] = [:]
   var health: [String: String] = [:]
   var drift: [String: Counts] = [:]
@@ -16,7 +19,12 @@ import Observation
   var history: GitHistory?
   var updated: Date?
   var isCommitSheetPresented = false
-  var isHistoryPresented = false
+  /// What fills the window for the selected machine instead of its details:
+  /// its history, its terminal, or its sync's log. Nil shows the fleet.
+  var focus: Focus?
+  enum Focus: Equatable { case history, terminal, sync }
+  /// Machines whose terminal is in a window of its own rather than the panel.
+  var detachedTerminals: Set<String> = []
   /// The commit a machine reports it was built from, while its report is fresh.
   func revision(_ name: String, now: Date = Date()) -> String? {
     guard let report = detailsReport(name, now: now),
@@ -49,7 +57,7 @@ import Observation
   func confirmRollback() {
     guard let name = rollbackRequest else { return }
     rollbackRequest = nil
-    deploy(name, action: .rollback)
+    if deploy(name, action: .rollback) != nil { focus = .sync }
   }
   struct CommitContext: Equatable {
     var repo: String
@@ -93,8 +101,13 @@ import Observation
     mutatingCheckouts.formUnion(keys)
     return keys
   }
-  /// Terminals live in their own windows, so closing the fleet window keeps them.
+  /// Terminals in their own windows outlive the fleet window; one shown in its
+  /// panel ends with it.
   func closeWindow() {
+    for name in Array(terminals.keys) where !detachedTerminals.contains(name) {
+      closeTerminal(name)
+    }
+    if focus == .terminal { focus = nil }
     if isCommitSheetPresented { isCommitSheetPresented = false }
     if commitContext != nil && !committing { invalidateCommitPage() }
     if !committing && !drafting {
@@ -107,7 +120,10 @@ import Observation
   var canDeploySelected: Bool {
     fleet?.machines[selected]?.sync != nil && jobs[selected]?.running != true
   }
-  func syncSelected() { deploy(selected, action: .sync) }
+  /// Syncs the selected machine and shows its log as it runs.
+  func syncSelected() {
+    if deploy(selected, action: .sync) != nil { focus = .sync }
+  }
   func refresh() {
     Task {
       await reload()
@@ -339,7 +355,7 @@ import Observation
     }
     resolvingCheckout = true
     selected = name
-    let job = Job()
+    let job = Job(action: action)
     jobs[name] = job
     return Task {
       var paths: Set<String> = []

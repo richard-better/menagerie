@@ -21,10 +21,15 @@ struct MachineCommands: Commands {
       Divider()
       Button("Open Terminal", action: openTerminal).keyboardShortcut("t")
         .disabled(!model.canOpenTerminal)
-      Button(model.isHistoryPresented ? "Hide History" : "Show History") {
-        model.isHistoryPresented.toggle()
-      }
-      .keyboardShortcut("y")
+      Button("Open Terminal in New Window", action: openTerminalWindow)
+        .keyboardShortcut("t", modifiers: [.command, .option])
+        .disabled(!model.canOpenTerminal)
+      Button("Show History") { model.focus = .history }
+        .keyboardShortcut("y")
+        .disabled(model.focus == .history)
+      Button("Back") { model.focus = nil }
+        .keyboardShortcut("[")
+        .disabled(model.focus == nil)
       Button("Commit Checkout Changes…", action: model.loadChanges)
         .disabled(model.fleet?.repoPath == nil)
       Divider()
@@ -44,9 +49,18 @@ struct MachineCommands: Commands {
       }.pickerStyle(.inline).labelsHidden()
     }
   }
+  /// The terminal in focus, or its own window when it already has one.
   private func openTerminal() {
-    if model.startTerminal(model.selected) != nil {
+    if model.detachedTerminals.contains(model.selected) {
       openWindow(id: TerminalWindow.id, value: model.selected)
+    } else if model.canOpenTerminal {
+      model.focus = .terminal
     }
+  }
+  private func openTerminalWindow() {
+    let name = model.selected
+    // Out of the panel first: the shell's view lives in one window at a time.
+    if model.focus == .terminal { model.focus = nil }
+    Task { @MainActor in openWindow(id: TerminalWindow.id, value: name) }
   }
 }
