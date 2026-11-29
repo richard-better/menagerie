@@ -18,6 +18,7 @@ struct FleetView: View {
           min: MachineColumn.width, ideal: MachineColumn.width, max: MachineColumn.width
         )
         .toolbar(removing: .sidebarToggle)
+        .background(SeamlessSplit())
     } detail: {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
