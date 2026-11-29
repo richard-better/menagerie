@@ -1,0 +1,75 @@
+import MenagerieCore
+import SwiftUI
+
+/// The detail's toolbar. Over the machine it holds the drift beside the Sync it
+/// calls for, the views a machine opens into, and the rarer actions; over a
+/// focused view it holds only the way back.
+struct MachineToolbar: ToolbarContent {
+  @Bindable var model: Model
+  var openTerminal: () -> Void
+  var openTerminalWindow: () -> Void
+  var body: some ToolbarContent {
+    if let focus = model.focus {
+      ToolbarItem(placement: .navigation) {
+        Button("Back", systemImage: "chevron.left") { model.focus = nil }
+          .help("Back to \(model.selected)")
+          // Escape belongs to the shell while the terminal is in focus.
+          .keyboardShortcut(focus == .terminal ? nil : .cancelAction)
+      }
+    } else if model.fleet?.machines[model.selected] != nil {
+      if let drift = driftDescription(model.status(model.selected)) {
+        ToolbarItem(placement: .primaryAction) {
+          Text(model.status(model.selected).label).font(.title3).monospacedDigit()
+            .foregroundStyle(Palette.amber).help(drift).accessibilityLabel(drift)
+            .padding(.horizontal, 6)
+        }
+        .sharedBackgroundVisibility(.hidden)
+      }
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button("Terminal", systemImage: "terminal", action: openTerminal)
+          .disabled(!model.canOpenTerminal)
+          .help("Open a shell on \(model.selected)")
+          .contextMenu {
+            Button("Open in New Window", action: openTerminalWindow)
+              .disabled(!model.canOpenTerminal)
+          }
+        Button("History", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90") {
+          model.focus = .history
+        }
+        .help("Show the checkout's history and where each machine is")
+        Menu("More", systemImage: "ellipsis") {
+          Button("Roll Back…", systemImage: "arrow.uturn.backward") {
+            model.requestRollback(model.selected)
+          }
+          .disabled(!model.canDeploySelected)
+        }
+        .disabled(model.fleet?.machines[model.selected]?.sync == nil)
+      }
+      ToolbarSpacer(.fixed, placement: .primaryAction)
+      ToolbarItem(placement: .primaryAction) { sync }
+    }
+  }
+  @ViewBuilder private var sync: some View {
+    let job = model.jobs[model.selected]
+    if job?.running == true {
+      Button {
+        model.focus = .sync
+      } label: {
+        Label {
+          Text(job?.action == .rollback ? "Rolling Back" : "Syncing")
+        } icon: {
+          ProgressView().controlSize(.small)
+        }
+      }
+      .labelStyle(.titleAndIcon)
+      .buttonStyle(.glassProminent).tint(Palette.tint)
+      .help("Show the log")
+    } else {
+      Button("Sync", systemImage: "arrow.trianglehead.2.clockwise", action: model.syncSelected)
+        .labelStyle(.titleAndIcon)
+        .buttonStyle(.glassProminent).tint(Palette.tint)
+        .disabled(!model.canDeploySelected)
+        .help("Build and switch to your checkout")
+    }
+  }
+}

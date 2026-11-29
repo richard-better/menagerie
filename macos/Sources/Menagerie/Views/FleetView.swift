@@ -3,48 +3,50 @@ import SwiftUI
 
 /// The fleet window: the machines in a column down the left, the selected
 /// machine in the panel beside it, pointed at by its notch. A focused view
-/// (history, terminal or a sync's log) takes the whole window until Back.
+/// (history, terminal or a sync's log) hides the column until Back.
 struct FleetView: View {
   @Bindable var model: Model
   @Environment(\.openWindow) private var openWindow
   @State private var columnScrolled: CGFloat = 0
-  /// The header's height, level with the traffic lights.
-  static let headerHeight: CGFloat = 52
-  /// Room for the traffic lights when the column is not there to hold them.
-  static let trafficLightsWidth: CGFloat = 78
+  @State private var topInset: CGFloat = 0
   var body: some View {
-    // The notch reaches into the column, so a machine's highlight has the same
-    // space on both sides.
-    HStack(spacing: model.focus == nil ? -NotchedPanel.depth : 0) {
-      if model.focus == nil {
-        MachineColumn(model: model, scrolled: $columnScrolled)
-          .padding(.top, Self.headerHeight)
-          .transition(.move(edge: .leading).combined(with: .opacity))
-      }
-      VStack(alignment: .leading, spacing: 0) {
-        MachineHeader(
-          model: model, openTerminal: openTerminal, openTerminalWindow: openTerminalWindow
+    NavigationSplitView(columnVisibility: columnVisibility) {
+      MachineColumn(model: model, scrolled: $columnScrolled)
+        .navigationSplitViewColumnWidth(
+          min: MachineColumn.width, ideal: MachineColumn.width, max: MachineColumn.width
         )
-        .padding(
-          .leading,
-          model.focus == nil
-            ? Metrics.panelPadding + NotchedPanel.depth : Self.trafficLightsWidth + 8
-        )
-        .padding(.trailing, Metrics.panelPadding)
-        .frame(maxWidth: .infinity, minHeight: Self.headerHeight, alignment: .leading)
-        content
-      }
-      // Scrolled content stays inside the panel instead of drawing under the column.
-      .clipShape(panelShape)
-      .background(panelShape.fill(Palette.panel).animation(.snappy, value: model.selected))
+        .toolbar(removing: .sidebarToggle)
+    } detail: {
+      content
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: CGFloat.self) {
+          $0.safeAreaInsets.top
+        } action: {
+          topInset = $0
+        }
+        // Scrolled content stays inside the panel instead of drawing under the column.
+        .clipShape(panelShape.offset(y: -topInset))
+        .background {
+          // The column's colour shows around the notch, so the panel points into it.
+          ZStack {
+            Palette.background
+            panelShape.fill(Palette.panel).animation(.snappy, value: model.selected)
+          }
+          // Up under the toolbar, but not under the column, which would hide the notch.
+          .ignoresSafeArea(edges: .top)
+        }
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .foregroundStyle(Palette.ink)
+        .navigationTitle(title)
+        .navigationSubtitle(subtitle)
+        .toolbar {
+          MachineToolbar(
+            model: model, openTerminal: openTerminal, openTerminalWindow: openTerminalWindow)
+        }
     }
+    .navigationSplitViewStyle(.balanced)
     .animation(.snappy, value: model.focus)
-    .foregroundStyle(Palette.ink)
     .background(Palette.background)
-    // The column and the panel run from the top of the window, so the title
-    // bar belongs to each rather than spanning both.
-    .ignoresSafeArea(.container, edges: .top)
-    .navigationTitle(model.selected.isEmpty ? "Menagerie" : model.selected)
     .frame(minWidth: 680, minHeight: 520)
     .sheet(isPresented: $model.isCommitSheetPresented) { CommitSheet(model: model) }
     .confirmationDialog(
@@ -56,6 +58,13 @@ struct FleetView: View {
       Text(
         "This switches the machine to its previous generation. Sync again to return to your checkout."
       )
+    }
+  }
+  /// The column shows with the fleet and hides behind a focused view.
+  private var columnVisibility: Binding<NavigationSplitViewVisibility> {
+    Binding {
+      model.focus == nil ? .all : .detailOnly
+    } set: { _ in
     }
   }
   @ViewBuilder private var content: some View {
@@ -80,6 +89,19 @@ struct FleetView: View {
       .animation(.easeOut(duration: 0.15), value: model.selected)
     }
   }
+  private var title: String {
+    switch model.focus {
+    case .history: "History"
+    case .terminal: "Terminal"
+    case .sync: model.jobs[model.selected]?.action == .rollback ? "Roll Back" : "Sync"
+    case nil: model.selected.isEmpty ? "Menagerie" : model.selected
+    }
+  }
+  private var subtitle: String {
+    if model.focus != nil { return model.selected }
+    guard let machine = model.fleet?.machines[model.selected] else { return "" }
+    return machineToolbarSubtitle(machine, report: model.detailsReport(model.selected))
+  }
   /// The terminal in focus, or its own window when it already has one.
   private func openTerminal() {
     if model.detachedTerminals.contains(model.selected) {
@@ -99,8 +121,7 @@ struct FleetView: View {
     NotchedPanel(notch: notch, pointing: model.focus == nil && !model.selected.isEmpty)
   }
   private var notch: CGFloat {
-    Self.headerHeight
-      + MachineColumn.notch(at: model.fleet?.order.firstIndex(of: model.selected) ?? 0)
+    topInset + MachineColumn.notch(at: model.fleet?.order.firstIndex(of: model.selected) ?? 0)
       - columnScrolled
   }
 }

@@ -25,7 +25,10 @@ struct MachineColumn: View {
             }
           }
         }
-        .padding(.vertical, Self.inset).padding(.horizontal, 12)
+        .padding(.vertical, Self.inset)
+        // The panel's notch takes its depth beside the column, so the trailing
+        // side is narrower by it and a highlight has equal space either side.
+        .padding(.leading, 12).padding(.trailing, 12 - NotchedPanel.depth)
       }
       // Machines scrolled up stay out from under the window's controls.
       .clipped()
@@ -58,6 +61,8 @@ struct MachineColumn: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .frame(width: Self.width)
+    // The column's own colour, not the sidebar material, so the notch reads.
+    .background(Palette.background.ignoresSafeArea())
   }
   private func item(_ name: String, _ machine: Machine) -> some View {
     let selected = model.selected == name
