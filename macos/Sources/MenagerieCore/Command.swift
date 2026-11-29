@@ -46,6 +46,11 @@ public struct CommandResult: Sendable {
   }
 }
 
+/// Seconds this Mac has been awake. Deadlines count these, so a sleep in the
+/// middle of a rebuild does not use up its time.
+func awakeSeconds() -> TimeInterval {
+  TimeInterval(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1_000_000_000
+}
 public enum Runner {
   /// All blocking process and pipe work is confined to the calling worker task.
   public static func run(
@@ -121,22 +126,21 @@ public enum Runner {
     var offset = 0
     var data = [Data(), Data()]
     var buffer = [UInt8](repeating: 0, count: 16384)
-    let start = Date()
-    var stopped: Date?
+    let start = awakeSeconds()
+    var stopped: TimeInterval?
     var status: Int32 = 0
     var exited = false
     var eof = [false, false]
     var outlived = false
     while !exited || !eof.allSatisfy({ $0 }) {
-      if stopped == nil && (cancel.isCancelled || Date().timeIntervalSince(start) > command.timeout)
-      {
-        stopped = Date()
+      if stopped == nil && (cancel.isCancelled || awakeSeconds() - start > command.timeout) {
+        stopped = awakeSeconds()
         kill(-pid, SIGTERM)
       }
-      if let stopped, Date().timeIntervalSince(stopped) >= 1 { kill(-pid, SIGKILL) }
+      if let stopped, awakeSeconds() - stopped >= 1 { kill(-pid, SIGKILL) }
       // A sudo child runs as root, beyond these signals. Its pipes are given up
       // once it has gone, but while it runs the job is still running.
-      if let stopped, abandonAfterCancellation, Date().timeIntervalSince(stopped) >= 2 {
+      if let stopped, abandonAfterCancellation, awakeSeconds() - stopped >= 2 {
         if exited { break }
         if !outlived {
           outlived = true

@@ -112,20 +112,20 @@ public enum Administrator {
     var tail = ""
     var exit: Int32?
     var pid: pid_t?
-    let start = Date()
-    var stop: (reason: String, at: Date)?
+    let start = awakeSeconds()
+    var stop: (reason: String, at: TimeInterval)?
     func requestStopIfNeeded() {
       guard stop == nil else { return }
       if cancel.isCancelled {
-        stop = ("Cancelled", Date())
-      } else if Date().timeIntervalSince(start) >= timeout {
-        stop = ("Administrator command timed out", Date())
+        stop = ("Cancelled", awakeSeconds())
+      } else if awakeSeconds() - start >= timeout {
+        stop = ("Administrator command timed out", awakeSeconds())
       }
       if stop != nil { shutdown(fd, SHUT_WR) }
     }
     while exit == nil {
       requestStopIfNeeded()
-      if let stop, Date().timeIntervalSince(stop.at) >= completionGrace { break }
+      if let stop, awakeSeconds() - stop.at >= completionGrace { break }
       var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
       _ = poll(&descriptor, 1, 100)
       let count = read(fd, &bytes, bytes.count)
