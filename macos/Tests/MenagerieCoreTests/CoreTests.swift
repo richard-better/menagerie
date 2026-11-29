@@ -292,6 +292,21 @@ func localDetectionRequiresAnActualLoopbackAddress(url: String, expected: Bool) 
   let fleet = try Fleet.parse("version: 1\nmachines: { remote: { agent: '\(url)' } }")
   #expect(Deployment.isLocal("remote", fleet.machines["remote"]!, hostname: "this-mac") == expected)
 }
+@Test func aForwardedAgentWithAnSSHDestinationStaysRemote() throws {
+  let fleet = try Fleet.parse(
+    """
+    version: 1
+    machines:
+      forwarded: { agent: 'http://localhost:9185', ssh: user@remote, sync: { preset: nixos } }
+      this-mac: { agent: 'http://localhost:9184', ssh: user@this-mac }
+    """)
+  let forwarded = fleet.machines["forwarded"]!
+  #expect(!Deployment.isLocal("forwarded", forwarded, hostname: "this-mac"))
+  #expect(Deployment.isLocal("this-mac", fleet.machines["this-mac"]!, hostname: "This-Mac"))
+  let steps = try Deployment.plan(.sync, fleet: fleet, name: "forwarded")
+  #expect(steps.last?.command.program == "/usr/bin/ssh")
+  #expect(steps.last?.administrator == false)
+}
 @Test func pastedCommitMessagesStayOnOneLine() {
   #expect(Commit.oneLine("a\nb\tc") == "a b c")
   #expect(Commit.oneLine("fix: 界\r\nbody") == "fix: 界  body")

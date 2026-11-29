@@ -18,18 +18,22 @@ public enum Deployment {
     /// Build and switch to an older commit of the branch.
     case build(commit: String)
   }
+  /// Whether `machine` is the Mac the app runs on: it carries this Mac's name,
+  /// or its agent is on loopback. A loopback agent with an SSH destination is
+  /// a forwarded port, so that machine stays remote.
   public static func isLocal(
     _ name: String, _ machine: Machine,
     hostname: String = ProcessInfo.processInfo.hostName.components(separatedBy: ".")[0]
   ) -> Bool {
+    if name.lowercased() == hostname.lowercased() { return true }
+    guard machine.ssh == nil else { return false }
     let host = machine.agent.flatMap(URL.init(string:))?.host?.lowercased()
     var address = in_addr()
     let ipv4Loopback =
       host.map {
         inet_pton(AF_INET, $0, &address) == 1 && UInt32(bigEndian: address.s_addr) >> 24 == 127
       } ?? false
-    return name.lowercased() == hostname.lowercased() || host == "localhost" || host == "[::1]"
-      || host == "::1" || ipv4Loopback
+    return host == "localhost" || host == "[::1]" || host == "::1" || ipv4Loopback
   }
   public static func run(
     _ steps: [DeploymentStep], cancel: Cancellation, output: @Sendable (String) -> Void
