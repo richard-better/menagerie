@@ -2,7 +2,8 @@ import MenagerieCore
 import SwiftUI
 
 /// The status item's popover: every machine with its services and a Sync action
-/// where one is needed. Open, Settings and the fleet file are in the right-click
+/// where one is needed. It marks only what is wrong: an offline machine, a
+/// service that is down. Open, Settings and the fleet file are in the right-click
 /// menu, so the popover has no status bar.
 struct FleetPopover: View {
   @Bindable var model: Model

@@ -19,10 +19,14 @@ struct DeviceIcon: View {
   var size: CGFloat
   var badge: CGFloat
   var tint: AnyShapeStyle = AnyShapeStyle(Palette.ink)
+  /// Leaves a reachable machine unbadged, so only an offline one is marked.
+  var problemsOnly = false
   var body: some View {
     Image(systemName: symbol(machine)).font(.system(size: size)).foregroundStyle(tint)
       .cornerBadge(size: badge) {
-        if status != .noAgent { StatusDot(status: status, size: badge) }
+        if status != .noAgent && !(problemsOnly && status.online) {
+          StatusDot(status: status, size: badge)
+        }
       }
       .accessibilityElement(children: .combine)
   }

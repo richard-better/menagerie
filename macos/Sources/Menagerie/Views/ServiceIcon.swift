@@ -11,6 +11,8 @@ struct ServiceIcon: View {
   /// On glass the tile takes a translucent system fill, so it adapts to what
   /// shows through instead of sitting as an opaque block.
   var onGlass = false
+  /// Leaves a service that is up unbadged, so only one that is down is marked.
+  var problemsOnly = false
   private static let resources = Dictionary(
     uniqueKeysWithValues: (Bundle.main.urls(
       forResourcesWithExtension: "svg", subdirectory: "services") ?? []).map {
@@ -41,7 +43,7 @@ struct ServiceIcon: View {
       in: .rect(cornerRadius: 6)
     )
     .cornerBadge(size: 7) {
-      if let health {
+      if let health, !(problemsOnly && !serviceIsDown(health)) {
         Circle().fill(serviceIsDown(health) ? Palette.amber : Palette.green)
       }
     }

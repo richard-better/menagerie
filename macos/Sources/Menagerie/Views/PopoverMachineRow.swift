@@ -15,7 +15,7 @@ struct PopoverMachineRow: View {
           HStack(spacing: 10) {
             DeviceIcon(
               machine: machine, status: model.status(name), size: 20, badge: 8,
-              tint: AnyShapeStyle(.primary)
+              tint: AnyShapeStyle(.primary), problemsOnly: true
             )
             .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
@@ -53,7 +53,8 @@ struct PopoverMachineRow: View {
             if let url = URL(string: service.url) {
               Link(destination: url) {
                 ServiceIcon(
-                  service: service, health: model.health["\(name)/\(index)"], onGlass: true)
+                  service: service, health: model.health["\(name)/\(index)"], onGlass: true,
+                  problemsOnly: true)
               }
               .help(service.name)
             }
