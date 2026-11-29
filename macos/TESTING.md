@@ -35,6 +35,12 @@ The fleet generation race is covered in `GenerationTests.swift`: suspend a poll,
 
 Deployment tests cover cancellation of hanging steps, SIGTERM-resistant children, descendants that close output, cancellation before spawn, stopping before subsequent steps, exact branch names including tag collisions, dirty-tree diagnostics, shell quoting, fast-forward updates with `pull.rebase`, and rebasing without merge commits. HTTP fixtures validate protocol versions, revision hashes, service health, and Git drift. Existing commit tests cover literal pathspecs, unrelated staged files, secret filtering, symlinks, drafting stdout, and line counts.
 
+## Remote rebuilds
+
+`RemoteJobTests.swift` runs the start, follow and cancel scripts for real, in `/bin/sh` and `/bin/dash` on this Mac with a temporary state directory: a job runs to its end, is left and followed again from the start of its log, is cancelled with its children, a second start follows the one already running, and a dropped connection resumes at the byte it reached. `RemoteJobResumeTests.swift` covers the app's side: the record on disk, following again at launch, and quitting without a notification.
+
+Those run locally, without SSH or a login shell in front. After changing the scripts, also run them on a real machine: `MENAGERIE_TEST_SSH=me@server swift test --package-path macos --filter overRealSSH`. It runs `echo` and `sleep` there, leaves and follows a job, cancels another, and checks nothing of it is left running.
+
 ## Tests intentionally not retained
 
 Only `platform::flips_against_the_primary_height` and `platform::hangs_centred_and_clamped` were omitted. They tested coordinate conversion and manual placement required by gpui. `NSPopover` now owns placement and clamping; retaining those helpers would test unused code. Verify the actual anchored popover in the bundle instead. The old mark-decode and pasted-one-line tests have native equivalents in `BrandTests.swift` and `CoreTests.swift`.

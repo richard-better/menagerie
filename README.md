@@ -60,6 +60,8 @@ home.extraBuilderCommands = ''
 - The Mac the app runs on: nothing more. The rebuild asks for an administrator password, or for none if sudoers allows that exact `darwin-rebuild` command.
 - Other machines: key-based SSH that needs no prompt (the app uses `BatchMode`), and for `nixos` and `nix-darwin` a `sudo` that needs no password for the rebuild. `home-manager` needs no `sudo`.
 
+A rebuild on another machine runs there on its own, so it carries on if the connection drops or the app quits, and the app follows it again when it is back. It needs `setsid` or `perl` on that machine, and keeps its log for a week under `~/.local/state/menagerie/jobs`. Cancel stops it there; for a rebuild running as root that takes a `sudo` that may also run `kill`, and without it the app says so and waits. A rebuild on the Mac the app runs on is tied to the app: quitting asks first, then stops it.
+
 ## Building
 
 The app requires macOS 27 and Xcode 27.2 (Swift 6.4). It is a Swift package in `macos/`, with native SwiftUI controls and system Liquid Glass chrome. Rust is needed only for the agent and shared crates. Zig 0.17.1 builds the terminal library; `mise install` provides the pinned version.
