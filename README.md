@@ -7,8 +7,10 @@ Menagerie tracks each machine's health, services, and how far its Nix configurat
 | Fleet window | Menu bar shortcuts |
 | --- | --- |
 | [![Fleet window](docs/screenshots/fleet.png)](docs/screenshots/fleet.png)<br>Inspect the selected machine and its services. | [![Menu bar shortcuts](docs/screenshots/popover.png)](docs/screenshots/popover.png)<br>Open a service directly from its machine’s row. |
-| **Load history** | **Resource usage** |
-| [![Load history](docs/screenshots/load.png)](docs/screenshots/load.png)<br>Switch between one hour and 24 hours of CPU load. | [![Resource usage](docs/screenshots/resources.png)](docs/screenshots/resources.png)<br>Check memory, disk space, and temperature together. |
+| **Embedded terminal** | **Sync log** |
+| [![Embedded terminal](docs/screenshots/terminal.png)](docs/screenshots/terminal.png)<br>Run Git commands in the machine’s configuration checkout. | [![Sync log](docs/screenshots/sync-log.png)](docs/screenshots/sync-log.png)<br>Follow the push, pull, and rebuild output. |
+| **Commit tree** | **Load history** |
+| [![Commit tree](docs/screenshots/history.png)](docs/screenshots/history.png)<br>Trace branches and merges in the configuration history. | [![Load history](docs/screenshots/load.png)](docs/screenshots/load.png)<br>Switch between one hour and 24 hours of CPU load. |
 
 ## Highlights
 
