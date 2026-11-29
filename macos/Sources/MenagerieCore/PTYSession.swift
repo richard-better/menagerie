@@ -121,11 +121,16 @@ public final class PTYSession: Sendable {
       let screen = try GhosttyScreen()
       let bundledHost = Bundle.main.executableURL?.deletingLastPathComponent()
         .appendingPathComponent("MenageriePTYHost").path
-      let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-      let host =
-        bundledHost.flatMap { FileManager.default.isExecutableFile(atPath: $0) ? $0 : nil }
-        ?? root.appendingPathComponent("target/ghostty/bin/MenageriePTYHost").path
+      var host = bundledHost.flatMap {
+        FileManager.default.isExecutableFile(atPath: $0) ? $0 : nil
+      }
+      #if DEBUG
+        // Tests and `swift run` have no bundle; they use the build tree's host.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+          .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        host = host ?? root.appendingPathComponent("target/ghostty/bin/MenageriePTYHost").path
+      #endif
+      guard let host else { throw FleetError("The terminal's launcher is missing from the app") }
       let argv = ([host, command.program] + command.arguments).map { strdup($0) } + [nil]
       var environment = ProcessInfo.processInfo.environment
       environment["TERM"] = "xterm-256color"
