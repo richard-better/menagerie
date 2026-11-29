@@ -80,8 +80,8 @@ pub struct Sync {
     /// The command to run when `preset` is `custom`.
     #[serde(default)]
     pub command: Option<String>,
-    /// The flake output to build, such as `richard-m4-max` or
-    /// `richard@richard-hp-server`. Defaults to the machine's name for
+    /// The flake output to build, such as `my-mac` or
+    /// `me@home-server`. Defaults to the machine's name for
     /// nix-darwin and NixOS, and to the `ssh` target (or the machine's name)
     /// for Home Manager.
     #[serde(default)]
@@ -228,17 +228,9 @@ mod tests {
     fn parses_the_example_in_order() {
         let fleet = Fleet::from_yaml(EXAMPLE).unwrap();
         let names: Vec<_> = fleet.machines.keys().map(String::as_str).collect();
-        assert_eq!(
-            names,
-            [
-                "richard-m4-max",
-                "richard-hp-server",
-                "homeassistant",
-                "iphone-15-pro-max"
-            ]
-        );
-        let server = &fleet.machines["richard-hp-server"];
-        assert_eq!(server.device, Device::Laptop);
+        assert_eq!(names, ["my-mac", "home-server", "homeassistant", "phone"]);
+        let server = &fleet.machines["home-server"];
+        assert_eq!(server.device, Device::Server);
         assert_eq!(
             server.sync.as_ref().unwrap().preset,
             SyncPreset::HomeManager
@@ -281,11 +273,7 @@ mod tests {
         let fleet = Fleet::from_yaml(EXAMPLE).unwrap();
         assert_eq!(fleet.branch(), "main");
         let repo = fleet.repo_path().unwrap();
-        assert!(
-            repo.ends_with("dev/gh/richard-better/mac"),
-            "{}",
-            repo.display()
-        );
+        assert!(repo.ends_with("src/config"), "{}", repo.display());
         assert!(!repo.starts_with("~"));
         assert_eq!(expand_home("/abs"), PathBuf::from("/abs"));
         assert_eq!(expand_home("~user/x"), PathBuf::from("~user/x"));

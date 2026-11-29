@@ -7,8 +7,8 @@ import Testing
   let example = try String(contentsOfFile: "../examples/fleet.yaml", encoding: .utf8)
   let fleet = try Fleet.parse(example)
   #expect(
-    fleet.order == ["richard-m4-max", "richard-hp-server", "homeassistant", "iphone-15-pro-max"])
-  #expect(fleet.machines["iphone-15-pro-max"]?.device == .phone)
+    fleet.order == ["my-mac", "home-server", "homeassistant", "phone"])
+  #expect(fleet.machines["phone"]?.device == .phone)
   #expect(throws: (any Error).self) { try Fleet.parse("version: 2") }
   #expect(throws: (any Error).self) {
     try Fleet.parse("version: 1\nmachines: { a: { rol: typo } }")

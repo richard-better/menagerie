@@ -48,7 +48,6 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/Menagerie" "$app/Contents/MacOS/Menagerie"
 cp target/ghostty/bin/MenageriePTYHost "$app/Contents/MacOS/MenageriePTYHost"
 cp assets/brand/menubar.png "$app/Contents/Resources/menubar.png"
-cp examples/fleet.yaml "$app/Contents/Resources/fleet-example.yaml"
 cp assets/brand/Menagerie.icns "$app/Contents/Resources/Menagerie.icns"
 cp -R assets/services "$app/Contents/Resources/services"
 # The asset catalog holds the accent colour, sage, which macOS uses for
