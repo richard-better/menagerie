@@ -8,7 +8,7 @@ The worker alone owns Ghostty, PTY reads and writes, resize, process-group signa
 
 Ghostty refuses APC and unknown payload accumulation; the stream filter also refuses APC before parsing. Scrollback is bounded to 4 MiB and 2,000 lines. Each copied grapheme is bounded to 255 UTF-8 bytes; an oversized cluster displays a replacement character. Grid dimensions cap at 512 columns and 256 rows. All PTY descriptors are close-on-exec and non-blocking on the app side; child descriptors remain blocking. The unreaped session leader reserves the process-group ID until the whole group has received SIGKILL, then reaps the leader. Close allows one second after SIGHUP, then kills the group; `killAll` skips the grace period.
 
-The AppKit grid draws styled runs with CoreText, using JetBrainsMono Nerd Font Mono, JetBrainsMono Nerd Font, Symbols Nerd Font Mono, then Menlo. Mouse selection uses terminal columns, so a wide character is copied once. The visible text and selection are exposed through accessibility.
+The AppKit grid draws styled runs with CoreText, using JetBrainsMono Nerd Font Mono, JetBrainsMono Nerd Font, Symbols Nerd Font Mono, then Menlo. Mouse selection uses terminal columns, so a wide character is copied once. The wheel moves the view through the scrollback, and typing returns it to the live screen. The visible text and selection are exposed through accessibility.
 
 ## Legacy terminal tests
 
