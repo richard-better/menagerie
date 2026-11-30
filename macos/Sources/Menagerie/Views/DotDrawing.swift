@@ -1,4 +1,5 @@
 import AppKit
+import MenagerieCore
 import SwiftUI
 
 struct DotDrawing: NSViewRepresentable {

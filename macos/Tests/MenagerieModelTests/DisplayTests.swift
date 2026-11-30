@@ -36,6 +36,10 @@ import Testing
     driftDescription(.drift(ahead: 2, behind: 3, dirty: false))
       == "3 commits behind your checkout, 2 commits ahead of your checkout")
   #expect(driftDescription(.inSync(dirty: false)) == nil)
+  // The phone has no checkout, so it counts from the branch.
+  #expect(
+    driftDescription(.drift(ahead: 0, behind: 4, dirty: false), reference: "main")
+      == "4 commits behind main")
   #expect(
     machineAccessibilityLabel("box", status: .drift(ahead: 0, behind: 1, dirty: false))
       == "box, online, 1 commit behind your checkout")
