@@ -312,6 +312,9 @@ func localDetectionRequiresAnActualLoopbackAddress(url: String, expected: Bool) 
   #expect(steps.last?.remote?.ssh == "user@remote")
   #expect(steps.last?.administrator == false)
 }
+@Test func thisMacsNameIsItsShortHostName() {
+  #expect(!Deployment.hostname.isEmpty && !Deployment.hostname.contains("."))
+}
 @Test func pastedCommitMessagesStayOnOneLine() {
   #expect(Commit.oneLine("a\nb\tc") == "a b c")
   #expect(Commit.oneLine("fix: 界\r\nbody") == "fix: 界  body")

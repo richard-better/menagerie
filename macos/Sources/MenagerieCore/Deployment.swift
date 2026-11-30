@@ -24,12 +24,18 @@ public enum Deployment {
     /// Build and switch to an older commit of the branch.
     case build(commit: String)
   }
+  /// This Mac's name up to the first dot, as the kernel has it. Unlike
+  /// `ProcessInfo.hostName`, it asks no DNS server, which can take seconds.
+  public static let hostname: String = {
+    var name = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
+    guard gethostname(&name, name.count - 1) == 0 else { return "" }
+    return String(cString: name).components(separatedBy: ".")[0]
+  }()
   /// Whether `machine` is the Mac the app runs on: it carries this Mac's name,
   /// or its agent is on loopback. A loopback agent with an SSH destination is
   /// a forwarded port, so that machine stays remote.
   public static func isLocal(
-    _ name: String, _ machine: Machine,
-    hostname: String = ProcessInfo.processInfo.hostName.components(separatedBy: ".")[0]
+    _ name: String, _ machine: Machine, hostname: String = Deployment.hostname
   ) -> Bool {
     if name.lowercased() == hostname.lowercased() { return true }
     guard machine.ssh == nil else { return false }

@@ -364,7 +364,7 @@ import Observation
   /// Opens the fleet file in a text editor, first creating one that lists
   /// this Mac if there is none.
   func editFleet() {
-    editFleet(hostname: ProcessInfo.processInfo.hostName.components(separatedBy: ".")[0]) { url in
+    editFleet(hostname: Deployment.hostname) { url in
       // A YAML file may have no application of its own.
       let editor =
         NSWorkspace.shared.urlForApplication(toOpen: url)
