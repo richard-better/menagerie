@@ -1,6 +1,6 @@
 #!/bin/sh
 # Render the brand SVGs in assets/brand into the files the app and bundle use:
-# the menu bar template icon and Menagerie.icns. Rerun after editing the SVGs.
+# the menu bar template icon, Menagerie.icns and the iOS app icon. Rerun after editing the SVGs.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -22,4 +22,8 @@ for size in 16 32 128 256 512; do
   render -w $((size * 2)) -h $((size * 2)) assets/brand/app-icon.svg -o "$set/icon_${size}x${size}@2x.png"
 done
 iconutil -c icns "$set" -o assets/brand/Menagerie.icns
-echo "Wrote assets/brand/menubar.png and assets/brand/Menagerie.icns"
+# iOS app icon: full bleed, since iOS masks the corners itself.
+sed -e 's/viewBox="0 0 1024 1024"/viewBox="20 20 984 984"/' \
+  assets/brand/app-icon.svg >"$work/ios.svg"
+render -w 1024 -h 1024 -b '#151C19' "$work/ios.svg" -o assets/brand/app-icon-ios.png
+echo "Wrote assets/brand/menubar.png, assets/brand/Menagerie.icns and assets/brand/app-icon-ios.png"
