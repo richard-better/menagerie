@@ -8,8 +8,12 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 
 let package = Package(
   name: "Menagerie",
-  platforms: [.macOS("27.0")],
-  products: [.executable(name: "Menagerie", targets: ["Menagerie"])],
+  platforms: [.macOS("27.0"), .iOS("27.0")],
+  products: [
+    .executable(name: "Menagerie", targets: ["Menagerie"]),
+    // The models the iOS app shares: the fleet file and the agent protocol.
+    .library(name: "FleetKit", targets: ["FleetKit"]),
+  ],
   dependencies: [
     .package(url: "https://github.com/jpsim/Yams.git", from: "6.1.0")
   ],
@@ -20,7 +24,9 @@ let package = Package(
       cSettings: [.unsafeFlags(["-I" + root + "/target/ghostty/include"])],
       linkerSettings: [.unsafeFlags(["-L" + root + "/target/ghostty/lib"])]),
     .target(name: "AdminBridge", linkerSettings: [.linkedFramework("Security")]),
-    .target(name: "MenagerieCore", dependencies: ["Yams", "AdminBridge", "GhosttyBridge"]),
+    .target(name: "FleetKit", dependencies: ["Yams"]),
+    .target(
+      name: "MenagerieCore", dependencies: ["FleetKit", "Yams", "AdminBridge", "GhosttyBridge"]),
     .executableTarget(
       name: "Menagerie", dependencies: ["MenagerieCore"],
       // The vendored Xit code's license and notes ship in the app bundle, not

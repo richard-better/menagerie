@@ -1,0 +1,42 @@
+import Foundation
+
+public struct LiveReport: Sendable {
+  public var report: AgentStatus?
+  public var received: Date?
+  public var error: String?
+  public init(report: AgentStatus? = nil, received: Date? = nil, error: String? = nil) {
+    self.report = report
+    self.received = received
+    self.error = error
+  }
+  public func freshReport(now: Date = Date()) -> AgentStatus? {
+    guard let received, now.timeIntervalSince(received) < 35 else { return nil }
+    return report
+  }
+  public func status(machine: Machine, drift: [String: Counts], now: Date = Date()) -> MachineStatus
+  {
+    guard machine.agent != nil else { return .noAgent }
+    guard let report = freshReport(now: now) else { return .offline }
+    guard report.probes.revision.isFresh(now: report.agent.now),
+      let revision = report.probes.revision.value, let counts = drift[revision.rev]
+    else { return .online }
+    return counts.ahead == 0 && counts.behind == 0
+      ? .inSync(dirty: revision.dirty)
+      : .drift(ahead: counts.ahead, behind: counts.behind, dirty: revision.dirty)
+  }
+}
+public struct Counts: Sendable, Equatable {
+  public var ahead: Int
+  public var behind: Int
+  public init(ahead: Int, behind: Int) {
+    self.ahead = ahead
+    self.behind = behind
+  }
+  public static func parse(_ text: String) throws -> Counts {
+    let parts = text.split(whereSeparator: \.isWhitespace)
+    guard parts.count == 2, let behind = Int(parts[0]), let ahead = Int(parts[1]), behind >= 0,
+      ahead >= 0
+    else { throw FleetError("Unexpected git counts") }
+    return Counts(ahead: ahead, behind: behind)
+  }
+}
