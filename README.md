@@ -20,6 +20,16 @@ Menagerie tracks each machine's health, services, and how far its Nix configurat
 - **Built-in terminal:** Open a local or SSH terminal inside the fleet window (or in its own window) backed by Ghostty's `libghostty-vt` and a native AppKit/CoreText grid.
 - **Service links and health checks:** Quick access to each machine's web services with optional HTTP health probes.
 
+## Installing
+
+Menagerie needs macOS 27 on Apple silicon. Install it from [Richard's Homebrew tap](https://github.com/richard-better/homebrew-tap):
+
+```sh
+brew install --cask richard-better/tap/menagerie
+```
+
+Or download the notarized `Menagerie-<version>.zip` from the [latest release](https://github.com/richard-better/menagerie/releases/latest). Update with `brew upgrade --cask menagerie`.
+
 ## The fleet file
 
 Menagerie reads `~/.config/menagerie/fleet.yaml` (or the path in `$MENAGERIE_FLEET`). If no fleet file exists on first launch, the app opens its window and offers to create a starter file for this Mac. See [examples/fleet.yaml](examples/fleet.yaml) for a fuller example.
