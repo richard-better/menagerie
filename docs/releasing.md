@@ -6,7 +6,7 @@
 gh workflow run release.yml --repo richard-better/menagerie
 ```
 
-It runs on GitHub's `xcode-27` runner (macOS 27, Xcode 27.2). It refuses a version that already has a release, runs the Swift tests and lint, imports the Developer ID certificate into a keychain of its own, and runs `scripts/bundle --release`. That signs the app, notarizes it with the App Store Connect API key, staples the ticket, and writes `Menagerie-<version>.zip` and `SHA256SUMS`. The workflow publishes them as the GitHub release `v<version>`, marked latest, with generated notes. It then starts [`richard-better/homebrew-tap`](https://github.com/richard-better/homebrew-tap)'s update workflow for the `menagerie` cask. That workflow checks the ZIP against `SHA256SUMS` and moves the cask on.
+It runs on GitHub's `xcode-27` runner (macOS 27, Xcode 27.2). It refuses a version that already has a release, runs the Swift tests and lint, imports the Developer ID certificate into a keychain of its own, and runs `scripts/bundle --release`. That signs the app, notarizes it with the App Store Connect API key, staples the ticket, and writes `Menagerie-<version>.zip` and `SHA256SUMS`. The workflow publishes them as the GitHub release `v<version>`, marked latest, with generated notes. It then starts [`richard-better/homebrew-tap`](https://github.com/richard-better/homebrew-tap)'s update workflow for the `menagerie` cask, which checks the ZIP against `SHA256SUMS` and moves the cask on. The tap also runs that update every day, so without `HOMEBREW_TAP_TOKEN` the cask follows within a day.
 
 The app has no updater of its own: Homebrew updates it with `brew upgrade --cask menagerie`.
 
@@ -16,7 +16,7 @@ The app has no updater of its own: Homebrew updates it with `brew upgrade --cask
 
 ## One-time setup
 
-The workflow reads six secrets from the repository's `release` environment, which only `main` can deploy to:
+The workflow reads these secrets from the repository's `release` environment, which only `main` can deploy to. `HOMEBREW_TAP_TOKEN` is optional; the others are required.
 
 | Secret | Value |
 | --- | --- |
@@ -34,6 +34,6 @@ TrainStack's Ride release uses the same certificate, key and token under the sam
    scripts/set-release-secrets DeveloperID.p12 AuthKey_XXXXXXXXXX.p8
    ```
 
-   It asks for the `.p12`'s password, the issuer ID and the tap token. It checks the `.p12` with the same import the workflow runs, then sets all six secrets. Delete the `.p12` afterwards. Paste the values only into its prompts, never into chat, files or command arguments.
+   It asks for the `.p12`'s password, the issuer ID and, optionally, the tap token. It checks the `.p12` with the same import the workflow runs, then sets the secrets. Delete the `.p12` afterwards. Paste the values only into its prompts, never into chat, files or command arguments.
 
 The Developer ID certificate expires in September 2031.

@@ -2,7 +2,8 @@ name: Release
 
 # Builds Menagerie at the version in macos/VERSION, signs it with the Developer ID
 # certificate, notarizes and staples it, publishes Menagerie-<version>.zip and SHA256SUMS as
-# the GitHub release v<version>, and asks richard-better/homebrew-tap to update its cask.
+# the GitHub release v<version>, and asks richard-better/homebrew-tap to update its cask
+# (which the tap also checks daily).
 # See docs/releasing.md.
 on:
   workflow_dispatch:
@@ -52,9 +53,8 @@ jobs:
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
-          for name in DEVELOPER_ID_P12_BASE64 DEVELOPER_ID_P12_PASSWORD ASC_KEY_P8_BASE64 ASC_KEY_ID ASC_ISSUER_ID HOMEBREW_TAP_TOKEN; do
+          for name in DEVELOPER_ID_P12_BASE64 DEVELOPER_ID_P12_PASSWORD ASC_KEY_P8_BASE64 ASC_KEY_ID ASC_ISSUER_ID; do
             if [ -z "${!name}" ]; then
               echo "::error::Secret $name is not set on the release environment. Run scripts/set-release-secrets; see docs/releasing.md."
               exit 1
@@ -92,7 +92,14 @@ jobs:
         run: |
           gh release create "v$VERSION" "target/release/Menagerie-$VERSION.zip" target/release/SHA256SUMS \
             --target "$GITHUB_SHA" --title "Menagerie $VERSION" --latest --generate-notes
+      # The tap also checks for a new release every day, so without the token the cask
+      # follows within a day.
       - name: Update the Homebrew cask
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: gh workflow run update.yml --repo richard-better/homebrew-tap -f cask=menagerie
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::HOMEBREW_TAP_TOKEN is not set, so the tap's daily update picks up v$VERSION."
+            exit 0
+          fi
+          gh workflow run update.yml --repo richard-better/homebrew-tap -f cask=menagerie
