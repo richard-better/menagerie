@@ -1,0 +1,54 @@
+#!/bin/sh
+# Generate the iOS app's Xcode project and asset catalog, and optionally build it.
+#
+#   scripts/ios            # target/ios/Assets.xcassets and ios/Menagerie.xcodeproj
+#   scripts/ios --build    # ...then build for the iOS Simulator into target/ios/build
+#
+# The asset catalog is made from assets/: the accent colour, the iOS app icon,
+# and the service glyphs as template images, so both apps share one copy.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+build=false
+case "${1:-}" in
+  "") ;;
+  --build) build=true ;;
+  *)
+    echo "usage: scripts/ios [--build]" >&2
+    exit 2
+    ;;
+esac
+
+catalog=target/ios/Assets.xcassets
+rm -rf "$catalog"
+mkdir -p "$catalog/AppIcon.appiconset"
+printf '{ "info" : { "author" : "xcode", "version" : 1 } }\n' >"$catalog/Contents.json"
+cp -R assets/brand/Assets.xcassets/AccentColor.colorset "$catalog/"
+cp assets/brand/app-icon-ios.png "$catalog/AppIcon.appiconset/icon.png"
+cat >"$catalog/AppIcon.appiconset/Contents.json" <<'EOF'
+{
+  "images" : [ { "filename" : "icon.png", "idiom" : "universal", "platform" : "ios", "size" : "1024x1024" } ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}
+EOF
+for svg in assets/services/*.svg; do
+  name=$(basename "$svg" .svg)
+  mkdir -p "$catalog/$name.imageset"
+  cp "$svg" "$catalog/$name.imageset/"
+  cat >"$catalog/$name.imageset/Contents.json" <<EOF
+{
+  "images" : [ { "filename" : "$name.svg", "idiom" : "universal" } ],
+  "info" : { "author" : "xcode", "version" : 1 },
+  "properties" : { "preserves-vector-representation" : true, "template-rendering-intent" : "template" }
+}
+EOF
+done
+
+mise exec -- xcodegen generate --quiet --spec ios/project.yml
+
+if $build; then
+  xcodebuild -project ios/Menagerie.xcodeproj -scheme Menagerie \
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath target/ios/build \
+    -quiet build
+  echo "Built target/ios/build/Build/Products/Debug-iphonesimulator/Menagerie.app"
+fi

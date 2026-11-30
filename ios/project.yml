@@ -1,0 +1,86 @@
+# The iOS app's project, generated into Menagerie.xcodeproj by scripts/ios.
+name: Menagerie
+options:
+  bundleIdPrefix: me.richardb
+  deploymentTarget:
+    iOS: "27.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+packages:
+  # The Mac app's package, for FleetKit: the fleet file and agent protocol.
+  Menagerie:
+    path: ../macos
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: true
+    SWIFT_EMIT_LOC_STRINGS: false
+targets:
+  Menagerie:
+    type: application
+    platform: iOS
+    sources:
+      - Menagerie
+      - Shared
+      # The Mac app's commit graph layout (vendored from Xit) and its curves,
+      # compiled from where they live so there is one copy.
+      - path: ../macos/Sources/Menagerie/Vendor/Xit/CommitHistory.swift
+        group: Vendor
+      - path: ../macos/Sources/Menagerie/Vendor/Xit/HistoryLinePath.swift
+        group: Vendor
+      - path: ../macos/Sources/Menagerie/Support/PathRounding.swift
+        group: Vendor
+      - path: ../target/ios/Assets.xcassets
+        buildPhase: resources
+    dependencies:
+      - package: Menagerie
+        product: FleetKit
+      - target: MenagerieWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.richardb.menagerie-ios
+        PRODUCT_NAME: Menagerie
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: ../target/ios/Menagerie-Info.plist
+      properties:
+        CFBundleDisplayName: Menagerie
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CFBundleURLTypes:
+          - CFBundleURLName: me.richardb.menagerie-ios
+            CFBundleURLSchemes: [menagerie]
+  MenagerieWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Shared
+      - path: ../target/ios/Assets.xcassets
+        buildPhase: resources
+    dependencies:
+      - package: Menagerie
+        product: FleetKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.richardb.menagerie-ios.widget
+        PRODUCT_NAME: MenagerieWidget
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: ../target/ios/MenagerieWidget-Info.plist
+      properties:
+        CFBundleDisplayName: Menagerie
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+schemes:
+  Menagerie:
+    build:
+      targets:
+        Menagerie: all
+    run:
+      config: Debug

@@ -122,6 +122,15 @@ cargo clippy --workspace --all-targets -- -D warnings
 - `scripts/bundle` produces a Developer ID signed `target/Menagerie.app`. Pass `--notarize` to notarize with the `menagerie` notarytool keychain profile (macOS only offers Touch ID in the administrator prompt for notarized apps), or `--release` to also zip it as `target/release/Menagerie-<version>.zip` with its `SHA256SUMS`. [docs/releasing.md](docs/releasing.md) explains how releases are published.
 - For testing and inspection, launch `target/Menagerie.app/Contents/MacOS/Menagerie --show-window` or `--show-popover`, and set `MENAGERIE_FLEET=/path/to/fleet.yaml` to target disposable repositories. See [macos/TESTING.md](macos/TESTING.md) for testing details.
 
+### The iPhone app (demo)
+
+`ios/` holds an early iPhone app: the fleet with its services, each machine's load and resources, its history as a commit graph to roll back or build from, a sync with its log, and a Home Screen and Lock Screen widget. It runs on a made-up fleet for now; nothing reaches real agents or machines. It shares the fleet and agent models with the Mac app through `FleetKit` in `macos/Package.swift`.
+
+```sh
+mise install
+scripts/ios --build   # or scripts/ios, then open ios/Menagerie.xcodeproj
+```
+
 ## Credits
 
 - [Ghostty](https://github.com/ghostty-org/ghostty) (`libghostty-vt`) for terminal emulation.

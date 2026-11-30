@@ -14,3 +14,6 @@ own notice reads "Copyright 2013 David Catmull".
 Each file's header records the same. Keep this folder's code close to upstream so
 fixes from Xit can be compared and applied; Menagerie's own drawing, colours and
 badges live outside it.
+
+The iOS app (`ios/project.yml`) compiles these two files from here too, so there
+is one copy.
