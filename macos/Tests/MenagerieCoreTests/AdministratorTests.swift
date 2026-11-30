@@ -80,8 +80,9 @@ import Testing
 @Test func aCommandBeyondItsSignalsStaysRunningUntilItEnds() async throws {
   let cancel = Cancellation()
   let buffer = OutputBuffer()
-  let (ready, signal) = AsyncStream<Void>.makeStream()
-  // Leaving its process group puts the command out of reach, as root is.
+  // Leaving its process group puts the command out of reach, as root is. It is
+  // cancelled as soon as it says so, from the runner's own thread, so a busy
+  // machine cannot delay the cancel past the command's end.
   let task = Task.detached {
     try Runner.run(
       Command(
@@ -92,11 +93,9 @@ import Testing
         ]), cancel: cancel, abandonAfterCancellation: true
     ) {
       buffer.append($0)
-      if $0.contains("ready") { signal.yield() }
+      if $0.contains("ready") { cancel.cancel() }
     }
   }
-  for await _ in ready.prefix(1) {}
-  cancel.cancel()
   // It was not killed: it ran on to print its last line and exit by itself.
   let result = try await task.value
   #expect(result.status == 0 && result.output.contains("done"))

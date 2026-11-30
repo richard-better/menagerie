@@ -126,7 +126,8 @@ private let shells = ["/bin/sh", "/bin/dash"]
 @Test(arguments: shells) func cancellingEndsTheJobOnTheMachine(shell: String) async throws {
   let machine = try Machine(shell: shell)
   let cancel = Cancellation()
-  let task = machine.start("echo started; sleep 60 & echo child:$!; wait", cancel: cancel)
+  // The child outlasts any test run, so only the cancel can end it.
+  let task = machine.start("echo started; sleep 3600 & echo child:$!; wait", cancel: cancel)
   try await machine.said("child:")
   let child = try #require(
     machine.log.text.firstMatch(of: /child:(\d+)/).flatMap { Int32($0.1) })

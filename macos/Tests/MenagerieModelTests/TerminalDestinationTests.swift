@@ -52,8 +52,10 @@ func fleetReloadEndsSessionsWithChangedDestinations(change: String) async throws
 func aFleetFileThatStopsParsingKeepsTheLastFleetAndItsShells(broken: String?) async throws {
   let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: path) }
-  try "version: 1\nmachines: {test: {ssh: 'old@invalid.invalid'}}".write(
-    to: path, atomically: true, encoding: .utf8)
+  // A local machine's shell waits for input, so only the reload could end it. An SSH
+  // session to a host that does not resolve would end by itself, racing the checks.
+  let working = "version: 1\nmachines: {test: {agent: 'http://127.0.0.1:9184'}}"
+  try working.write(to: path, atomically: true, encoding: .utf8)
   let model = Model(path: path.path)
   await model.reload()
   await model.poll(using: { _, _ in
@@ -75,8 +77,7 @@ func aFleetFileThatStopsParsingKeepsTheLastFleetAndItsShells(broken: String?) as
   #expect(model.fleet?.order == ["test"] && model.generation == generation)
   #expect(model.terminals["test"] === session && !session.transport.finished)
   #expect(model.observations["test"]?.error == "retained")
-  try "version: 1\nmachines: {test: {ssh: 'old@invalid.invalid'}}".write(
-    to: path, atomically: true, encoding: .utf8)
+  try working.write(to: path, atomically: true, encoding: .utf8)
   await model.reload()
   #expect(model.fleetProblem == nil && model.fleetProblemNote == nil)
 }
