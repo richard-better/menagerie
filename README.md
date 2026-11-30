@@ -109,7 +109,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 - `scripts/build-ghostty` checks out Ghostty commit `573c4a21e02311ae87844af26b6a7a179f82858e` (matching `libghostty-rs` `4466c0f`), builds `libghostty-vt.a` with Zig 0.17.1 for the host architecture and macOS 27.0, and compiles the `MenageriePTYHost` launcher into ignored `target/` directories. `scripts/bundle` runs this automatically and signs both the launcher and the app.
-- `scripts/bundle` produces a Developer ID signed `target/Menagerie.app`. Pass `--notarize` to notarize with the `menagerie` notarytool keychain profile (macOS only offers Touch ID in the administrator prompt for notarized apps).
+- `scripts/bundle` produces a Developer ID signed `target/Menagerie.app`. Pass `--notarize` to notarize with the `menagerie` notarytool keychain profile (macOS only offers Touch ID in the administrator prompt for notarized apps), or `--release` to also zip it as `target/release/Menagerie-<version>.zip` with its `SHA256SUMS`. [docs/releasing.md](docs/releasing.md) explains how releases are published.
 - For testing and inspection, launch `target/Menagerie.app/Contents/MacOS/Menagerie --show-window` or `--show-popover`, and set `MENAGERIE_FLEET=/path/to/fleet.yaml` to target disposable repositories. See [macos/TESTING.md](macos/TESTING.md) for testing details.
 
 ## Credits

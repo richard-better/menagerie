@@ -1,0 +1,29 @@
+#!/bin/sh
+# Import a Developer ID .p12 into a new keychain of its own and put that keychain on the
+# search list, so codesign finds the identity without the login keychain. The release
+# workflow runs it; scripts/set-release-secrets runs it to check a .p12 before uploading it.
+#
+#   DEVELOPER_ID_P12_PASSWORD=... scripts/import-developer-id <.p12> <new keychain path>
+set -eu
+
+if [ $# -ne 2 ] || [ ! -f "$1" ] || [ -z "${DEVELOPER_ID_P12_PASSWORD:-}" ]; then
+  echo "usage: DEVELOPER_ID_P12_PASSWORD=... scripts/import-developer-id <.p12> <new keychain path>" >&2
+  exit 64
+fi
+p12=$1
+keychain=$2
+password=$(openssl rand -hex 24)
+
+security create-keychain -p "$password" "$keychain"
+security set-keychain-settings -lut 7200 "$keychain"
+security unlock-keychain -p "$password" "$keychain"
+security import "$p12" -k "$keychain" -f pkcs12 -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign >/dev/null
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+if ! security find-identity -v -p codesigning "$keychain" | grep -q '"Developer ID Application: '; then
+  echo "The .p12 holds no Developer ID Application certificate with its private key." >&2
+  echo "Export it from the My Certificates tab in Keychain Access, which includes the key." >&2
+  exit 1
+fi
+# Search the new keychain first, keeping the ones already listed.
+eval "set -- $(security list-keychains -d user | tr '\n' ' ')"
+security list-keychains -d user -s "$keychain" "$@"
