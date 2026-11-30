@@ -4,11 +4,16 @@
 #
 #   scripts/bundle              # target/Menagerie.app, signed
 #   scripts/bundle --notarize   # ...and notarized, so the administrator prompt offers Touch ID
+#   scripts/bundle --release    # ...notarized, then zipped as target/release/Menagerie-<version>.zip
+#                               # with its SHA256SUMS, as the release workflow publishes them
 #   scripts/bundle --relaunch   # ...then quit the running copy and open the new build
 #
 # Signing uses $MENAGERIE_SIGN_IDENTITY, else the first "Developer ID Application" identity
-# in the keychain. Notarizing uses the notarytool keychain profile $MENAGERIE_NOTARY_PROFILE
-# (default "menagerie"), created once with `xcrun notarytool store-credentials menagerie`.
+# in the keychain. Notarizing uses an App Store Connect API key when $MENAGERIE_NOTARY_KEY
+# names its .p8 file, with $MENAGERIE_NOTARY_KEY_ID and $MENAGERIE_NOTARY_ISSUER, as the
+# release workflow does. Otherwise it uses the notarytool keychain profile
+# $MENAGERIE_NOTARY_PROFILE (default "menagerie"), created once with
+# `xcrun notarytool store-credentials menagerie`.
 #
 # macOS offers Touch ID in the administrator prompt only to notarized apps; others get a
 # password field and a warning that Apple couldn't check the app.
@@ -17,13 +22,15 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 notarize=false
+release=false
 relaunch=false
 for arg in "$@"; do
   case "$arg" in
   --notarize) notarize=true ;;
+  --release) notarize=true release=true ;;
   --relaunch) relaunch=true ;;
   *)
-    echo "usage: scripts/bundle [--notarize] [--relaunch]" >&2
+    echo "usage: scripts/bundle [--notarize | --release] [--relaunch]" >&2
     exit 2
     ;;
   esac
@@ -96,10 +103,46 @@ if $notarize; then
   zip=target/Menagerie.zip
   rm -f "$zip"
   ditto -c -k --keepParent "$app" "$zip"
-  xcrun notarytool submit "$zip" --keychain-profile "${MENAGERIE_NOTARY_PROFILE:-menagerie}" --wait
-  xcrun stapler staple "$app"
+  if [ -n "${MENAGERIE_NOTARY_KEY:-}" ]; then
+    set -- --key "$MENAGERIE_NOTARY_KEY" --key-id "${MENAGERIE_NOTARY_KEY_ID:?}" \
+      --issuer "${MENAGERIE_NOTARY_ISSUER:?}"
+  else
+    set -- --keychain-profile "${MENAGERIE_NOTARY_PROFILE:-menagerie}"
+  fi
+  result=target/notarization.json
+  xcrun notarytool submit "$zip" "$@" --wait --timeout 30m --output-format json >"$result" || true
+  status=$(plutil -extract status raw -o - "$result" 2>/dev/null || true)
+  if [ "$status" != Accepted ]; then
+    cat "$result" >&2
+    submission=$(plutil -extract id raw -o - "$result" 2>/dev/null || true)
+    [ -z "$submission" ] || xcrun notarytool log "$submission" "$@" >&2 || true
+    echo "Notarization did not succeed: ${status:-no status}" >&2
+    exit 1
+  fi
+  rm -f "$zip" "$result"
+  # Stapling fetches the ticket from Apple's CDN, which can lag the acceptance.
+  attempt=1
+  until xcrun stapler staple "$app"; do
+    if [ "$attempt" -ge 5 ]; then
+      echo "Stapling failed $attempt times" >&2
+      exit 1
+    fi
+    attempt=$((attempt + 1))
+    sleep 30
+  done
+  xcrun stapler validate "$app"
   spctl --assess --type execute --verbose "$app"
-  rm -f "$zip"
+fi
+
+if $release; then
+  # Zip the stapled app, so it opens without a network check.
+  out=target/release
+  name=Menagerie-$version.zip
+  rm -rf "$out"
+  mkdir -p "$out"
+  ditto -c -k --keepParent "$app" "$out/$name"
+  (cd "$out" && shasum -a 256 "$name" >SHA256SUMS)
+  echo "Packaged $out/$name"
 fi
 
 if $relaunch; then
