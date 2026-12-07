@@ -19,6 +19,7 @@ The screenshots show a made-up fleet that `scripts/gallery` sets up.
 - **Live fleet health and drift:** Polls each machine's read-only agent for status and the commit its configuration was built from, comparing it against `origin/<branch>`.
 - **One-click sync and rollback:** Pushes your checkout and rebuilds machines via `nix-darwin`, `nixos`, `home-manager`, or a custom command. Roll back to a previous generation or build a specific commit directly from the History commit graph.
 - **Resilient remote rebuilds:** Rebuilds on remote machines run detached over SSH, surviving dropped connections and app restarts, with live log streaming and cancellation.
+- **Sync traces:** Each sync's log also gives a trace of where its time went, from Nix's own events, and the history shows how long each generation took to build.
 - **Built-in terminal:** Open a local or SSH terminal inside the fleet window (or in its own window) backed by Ghostty's `libghostty-vt` and a native AppKit/CoreText grid.
 - **Service links and health checks:** Quick access to each machine's web services with optional HTTP health probes.
 
@@ -103,7 +104,8 @@ Remote rebuilds run detached on the target machine using `setsid` or `perl` and 
 - **Menu bar:** Left-click for the fleet popover. Right-click to open the fleet window, open Settings, edit the fleet file, or quit.
 - **Fleet window:** While open, Menagerie appears in the Dock with a **Machine** menu to sync, open a terminal, view history, commit checkout changes, and switch machines with `Command-1` to `Command-9`.
 - **Terminal:** Opens inline in the window, or in a separate window via the Terminal button's context menu.
-- **History (`Command-Y`):** Displays the configuration checkout as a commit graph with badges for `origin`, your checkout, and each machine's running commit. Commits the selected machine is missing are marked with amber dots. Hover or right-click a commit to roll back to its generation or build it.
+- **History (`Command-Y`):** Displays the configuration checkout as a commit graph with badges for `origin`, your checkout, and each machine's running commit. Commits the selected machine is missing are marked with amber dots, and commits that built one of its generations carry the generation's number and how long it took to build. Hover or right-click a commit to roll back to its generation or build it, or open the trace of the build that made it.
+- **Sync log and trace:** A sync opens its log, and Log/Trace in the toolbar switches to its trace: the time spent evaluating, checking caches, building and activating, then each step, build and download on one timeline. The newest 20 traces of each machine are kept.
 
 ## Building from source
 
