@@ -55,8 +55,9 @@ public struct StampedLines: Sendable {
   /// Seconds since 1970 between 2001 and 2286, from seconds or a thousand,
   /// million or billion times finer; anything else is no time at all.
   static func time(_ stamp: Double) -> Date? {
-    var seconds = stamp
-    while seconds >= 1e10 { seconds /= 1000 }
-    return seconds >= 1e9 ? Date(timeIntervalSince1970: seconds) : nil
+    for scale in [1.0, 1e3, 1e6, 1e9] where (1e9..<1e10).contains(stamp / scale) {
+      return Date(timeIntervalSince1970: stamp / scale)
+    }
+    return nil
   }
 }

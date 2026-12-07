@@ -14,6 +14,14 @@ private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds
     ])
 }
 
+@Test func stampsThatAreNoNumberOfSecondsAreNoTime() {
+  var stamped = StampedLines()
+  #expect(
+    stamped.feed("menagerie-timed 1\ninf a\nnan b\n-1800000000 c\n1e30 d\n") == [
+      .text("a\n"), .text("b\n"), .text("c\n"), .text("d\n"),
+    ])
+}
+
 @Test func stampedLinesCarryTheMachinesTimeAndPlainLogsPassThrough() {
   var stamped = StampedLines()
   #expect(stamped.feed("menagerie-ti") == [])
