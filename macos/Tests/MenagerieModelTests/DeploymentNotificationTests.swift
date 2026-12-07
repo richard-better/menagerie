@@ -68,11 +68,9 @@ func deploymentCompletionNotifiesForSyncAndRollback(fails: Bool) async throws {
   )
   let signedIn = Cancellation()
   let task = model.deploy("test", action: .sync) { _, _, buffer in
-    buffer.append(
-      "# Tailscale SSH requires an additional check.\n# To authenticate, visit: https://login.tailscale.com/a/abc123\n"
-    )
+    buffer.signIn = URL(string: "https://login.tailscale.com/a/abc123")
     while !signedIn.isCancelled { try await Task.sleep(for: .milliseconds(20)) }
-    buffer.append("switched\n")
+    buffer.signIn = nil
   }
   while model.jobs["test"]?.signIn == nil { try await Task.sleep(for: .milliseconds(20)) }
   #expect(model.jobs["test"]?.signIn?.absoluteString == "https://login.tailscale.com/a/abc123")

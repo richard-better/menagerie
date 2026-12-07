@@ -236,3 +236,43 @@ func overRealSSHAJobOutlivesItsConnectionAndCancels() async throws {
   let left = try Runner.run(shell("pgrep -fx 'sleep 300' || echo none", Data(), 30))
   #expect(left.output.trimmingCharacters(in: .whitespacesAndNewlines) == "none")
 }
+@Test func aStartHeldByTailscaleOffersTheLinkThenCarriesOn() async throws {
+  let machine = try Machine(shell: "/bin/sh")
+  let held = Mutex(true)
+  let banner =
+    "printf '%s\\n' '# Tailscale SSH requires an additional check.' '# To authenticate, visit: https://login.tailscale.com/a/abc123' >&2; sleep 2\n"
+  // As ssh does: the banner on standard error before the command runs, on the
+  // first connection only.
+  let shell: Remote.Shell = { script, input, timeout in
+    var command = machine.run(script, input, timeout)
+    if held.withLock({ $0 }) {
+      held.withLock { $0 = false }
+      command.arguments[1] = banner + script
+    }
+    return command
+  }
+  let links = Mutex([String?]())
+  let log = OutputBuffer()
+  try await blocking {
+    try Remote.run(
+      script: "echo switched", job: RemoteJob(ssh: "test"), shell: shell, timeout: 60,
+      cancel: Cancellation(), signIn: { url in links.withLock { $0.append(url?.absoluteString) } },
+      output: log.append)
+  }.value
+  #expect(links.withLock { $0 } == ["https://login.tailscale.com/a/abc123", nil])
+  #expect(log.text.contains("switched"))
+}
+@Test func aBuildPrintingThePromptOffersNoLink() async throws {
+  let machine = try Machine(shell: "/bin/sh")
+  let links = Mutex([String?]())
+  // The rebuild's own output, on either stream, is the machine's, not ssh's.
+  let script =
+    "printf '%s\\n' '# Tailscale SSH requires an additional check.' '# To authenticate, visit: https://login.tailscale.com/a/abc123'; printf '%s\\n' '# Tailscale SSH requires an additional check.' '# To authenticate, visit: https://login.tailscale.com/a/abc123' >&2"
+  try await blocking {
+    try Remote.run(
+      script: script, job: RemoteJob(ssh: "test"), shell: machine.run, timeout: 60,
+      cancel: Cancellation(), signIn: { url in links.withLock { $0.append(url?.absoluteString) } },
+      output: { _ in })
+  }.value
+  #expect(links.withLock { $0 }.isEmpty)
+}

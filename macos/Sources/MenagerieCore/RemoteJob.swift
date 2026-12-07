@@ -150,15 +150,16 @@ public enum Remote {
   /// Starts `script` on the machine as `job` and follows it to its end.
   public static func run(
     script: String, job: RemoteJob, shell: @escaping Shell, timeout: TimeInterval,
-    cancel: Cancellation,
-    observer: Observer = Observer(), output: @escaping @Sendable (String) -> Void
+    cancel: Cancellation, observer: Observer = Observer(),
+    signIn: @escaping @Sendable (URL?) -> Void = { _ in },
+    output: @escaping @Sendable (String) -> Void
   ) throws {
     guard job.isValid else { throw FleetError("Invalid job id") }
     var job = job
     observer.began(job)
     let result: CommandResult
     do {
-      result = try start(job, script: script, shell: shell, cancel: cancel)
+      result = try start(job, script: script, shell: shell, cancel: cancel, signIn: signIn)
     } catch {
       // Leaving mid-start, the job may or may not be running: its record
       // stays, and the next launch finds out.
@@ -183,16 +184,21 @@ public enum Remote {
       throw FleetError(said.isEmpty ? "Could not start the rebuild (\(result.status))" : said)
     }
     try follow(
-      job, shell: shell, timeout: timeout, cancel: cancel, observer: observer, output: output)
+      job, shell: shell, timeout: timeout, cancel: cancel, observer: observer, signIn: signIn,
+      output: output)
   }
 
   /// Runs the start script. It has a minute, and a connection Tailscale holds
   /// for a sign-in has as long as Tailscale holds it, 30 minutes, on top.
   private static func start(
-    _ job: RemoteJob, script: String, shell: Shell, cancel: Cancellation
+    _ job: RemoteJob, script: String, shell: Shell, cancel: Cancellation,
+    signIn: @escaping @Sendable (URL?) -> Void
   ) throws -> CommandResult {
     let deadline = Mutex(awakeSeconds() + 60)
-    let watch = SignInWatch()
+    let watch = SignInWatch { url in
+      if url != nil { deadline.withLock { $0 = awakeSeconds() + 60 + 1800 } }
+      signIn(url)
+    }
     let starting = Cancellation(parent: cancel)
     let timedOut = Atomic(false)
     let done = Atomic(false)
@@ -210,15 +216,15 @@ public enum Remote {
       }
     }
     defer {
+      watch.finish()
       done.store(true, ordering: .releasing)
       watcherDone.wait()
     }
     do {
       return try Runner.run(
-        shell(startScript(job.id), Data(script.utf8), .infinity), cancel: starting
-      ) {
-        if watch.scan($0) != nil { deadline.withLock { $0 = awakeSeconds() + 60 + 1800 } }
-      }
+        shell(startScript(job.id), Data(script.utf8), .infinity),
+        standardOutput: watch.standardOutput, standardError: watch.standardError,
+        cancel: starting)
     } catch  where timedOut.load(ordering: .acquiring) && !cancel.isCancelled {
       throw FleetError("Starting the rebuild timed out")
     }
@@ -235,7 +241,8 @@ public enum Remote {
   /// the following.
   public static func follow(
     _ job: RemoteJob, shell: @escaping Shell, timeout: TimeInterval, cancel: Cancellation,
-    observer: Observer = Observer(), output: @escaping @Sendable (String) -> Void
+    observer: Observer = Observer(), signIn: @escaping @Sendable (URL?) -> Void = { _ in },
+    output: @escaping @Sendable (String) -> Void
   ) throws {
     guard job.isValid else { throw FleetError("Invalid job id") }
     let state = Mutex(Following())
@@ -280,13 +287,17 @@ public enum Remote {
         let connection = Cancellation()
         state.withLock { $0.connection = connection }
         let before = reader.withLock { $0.stream.offset }
+        // Each connection may be held for a sign-in of its own.
+        let watch = SignInWatch(report: signIn)
         _ = try? Runner.run(
           shell(followScript(job.id, offset: before), Data(), .infinity),
           standardOutput: { data in
+            watch.standardOutput(data)
             let shown = reader.withLock { $0.text.decode($0.stream.feed(data)) }
             if !shown.isEmpty { output(shown) }
-          }, cancel: connection
+          }, standardError: watch.standardError, cancel: connection
         )
+        watch.finish()
         let stream = reader.withLock { $0.stream }
         if let ending = stream.ending { return ending }
         if cancel.isLeaving { return nil }

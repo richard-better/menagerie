@@ -457,7 +457,8 @@ import Observation
       ?? { steps, cancellation, buffer in
         try await Task.detached {
           try Deployment.run(
-            steps, cancel: cancellation, remote: observer, output: { buffer.append($0) })
+            steps, cancel: cancellation, remote: observer, signIn: { buffer.signIn = $0 },
+            output: { buffer.append($0) })
         }.value
       }
     return Task {
@@ -500,7 +501,8 @@ import Observation
       try await Task.detached {
         try Remote.follow(
           remote, shell: Remote.ssh(remote.ssh), timeout: Deployment.rebuildTimeout,
-          cancel: cancellation, observer: observer, output: { buffer.append($0) })
+          cancel: cancellation, observer: observer, signIn: { buffer.signIn = $0 },
+          output: { buffer.append($0) })
       }.value
     }
   /// Shows a rebuild already running on another machine as that machine's job.

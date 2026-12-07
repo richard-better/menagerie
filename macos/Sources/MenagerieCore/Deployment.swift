@@ -51,15 +51,19 @@ public enum Deployment {
   public static let rebuildTimeout: TimeInterval = 3600
   public static func run(
     _ steps: [DeploymentStep], cancel: Cancellation, remote: Remote.Observer = Remote.Observer(),
-    shell: (String) -> Remote.Shell = Remote.ssh, output: @escaping @Sendable (String) -> Void
+    shell: (String) -> Remote.Shell = Remote.ssh,
+    signIn: @escaping @Sendable (URL?) -> Void = { _ in },
+    output: @escaping @Sendable (String) -> Void
   ) throws {
     try CheckoutMutation.run(repos: steps.flatMap(\.checkouts), cancel: cancel) {
-      try runUnlocked(steps, cancel: cancel, remote: remote, shell: shell, output: output)
+      try runUnlocked(
+        steps, cancel: cancel, remote: remote, shell: shell, signIn: signIn, output: output)
     }
   }
   private static func runUnlocked(
     _ steps: [DeploymentStep], cancel: Cancellation, remote: Remote.Observer,
-    shell: (String) -> Remote.Shell, output: @escaping @Sendable (String) -> Void
+    shell: (String) -> Remote.Shell, signIn: @escaping @Sendable (URL?) -> Void,
+    output: @escaping @Sendable (String) -> Void
   ) throws {
     for step in steps {
       guard !cancel.isCancelled else { throw FleetError("Cancelled") }
@@ -71,15 +75,22 @@ public enum Deployment {
       if let script = step.remote {
         try Remote.run(
           script: script.script, job: RemoteJob(ssh: script.ssh), shell: shell(script.ssh),
-          timeout: rebuildTimeout, cancel: cancel, observer: remote, output: output)
+          timeout: rebuildTimeout, cancel: cancel, observer: remote, signIn: signIn,
+          output: output)
         continue
       }
-      // Tailscale may hold the connection for a sign-in; the step waits for it.
-      let result =
-        try step.administrator
-        ? Administrator.run(step.command, cancel: cancel, output: output)
-        : Runner.run(step.command, cancel: cancel, output: output)
-      _ = try result.checked()
+      if step.administrator {
+        _ = try Administrator.run(step.command, cancel: cancel, output: output).checked()
+        continue
+      }
+      // Tailscale may hold a connection the step makes for a sign-in; the
+      // step waits for it.
+      let watch = SignInWatch(report: signIn)
+      defer { watch.finish() }
+      _ = try Runner.run(
+        step.command, standardOutput: watch.standardOutput, standardError: watch.standardError,
+        cancel: cancel, output: output
+      ).checked()
     }
   }
   public static func flakeURL(
