@@ -8,6 +8,8 @@ struct PopoverMachineRow: View {
   var name: String
   var machine: Machine
   var open: () -> Void
+  /// The service icon under the pointer, which shows its name above it.
+  @State private var hoveredService: Int?
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 12) {
@@ -56,10 +58,30 @@ struct PopoverMachineRow: View {
                   service: service, health: model.health["\(name)/\(index)"], onGlass: true,
                   problemsOnly: true)
               }
-              .help(service.name)
+              // A tooltip shows only while the app is active, and the popover
+              // opens without activating it, so the icon draws its own.
+              .overlay(alignment: .top) {
+                if hoveredService == index {
+                  // A zero-height frame at the icon's top, which the bubble
+                  // overflows upwards from.
+                  ServiceTooltip(name: service.name)
+                    .frame(height: 0, alignment: .bottom).offset(y: -6)
+                    .transition(.opacity)
+                }
+              }
+              .zIndex(hoveredService == index ? 1 : 0)
+              .onHover { inside in
+                // Moving to the next icon may enter it before leaving this one.
+                if inside {
+                  hoveredService = index
+                } else if hoveredService == index {
+                  hoveredService = nil
+                }
+              }
             }
           }
         }
+        .animation(.easeOut(duration: 0.12), value: hoveredService)
         // Under the name: the device icon's 32 pt plus 10 pt spacing.
         .padding(.leading, 42)
       }
