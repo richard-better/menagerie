@@ -58,6 +58,11 @@ public enum RemoteScripts {
     [ -s "$dir/pid" ] || { echo 'The rebuild did not start.'; exit 1; }
     """#
   }
+  /// The id of the rebuild a start found already running, from what the start
+  /// script printed when it exited 4.
+  public static func running(in output: String) -> String? {
+    output.firstMatch(of: /(?m)^menagerie-running (\S+)$/).map { String($0.1) }
+  }
   /// Prints the log from byte `offset` as it grows, then one line saying how
   /// the job ended: its exit status, `lost` if it died without one, or `gone`
   /// if the machine no longer knows it.

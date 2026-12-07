@@ -52,11 +52,9 @@ public enum Remote {
       observer.ended(job)
       throw error
     }
-    if result.status == 4,
-      let running = result.output.firstMatch(of: /(?m)^menagerie-running (\S+)$/)
-    {
+    if result.status == 4, let running = RemoteScripts.running(in: result.output) {
       observer.ended(job)
-      job.id = String(running.1)
+      job.id = running
       guard job.isValid else { throw FleetError("Another rebuild is running on this machine") }
       observer.began(job)
       output("A rebuild is already running on this machine. Following it.\n")
