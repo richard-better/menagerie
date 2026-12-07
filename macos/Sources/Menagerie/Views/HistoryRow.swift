@@ -22,6 +22,9 @@ struct HistoryRow: View {
   var action: Action?
   var enabled: Bool
   var perform: (Deployment.Action) -> Void
+  /// The saved trace of building this commit's generation, when there is one.
+  var trace: TraceStore.Record.ID?
+  var showTrace: (TraceStore.Record.ID) -> Void = { _ in }
   @State private var hovering = false
   var body: some View {
     HStack(spacing: 8) {
@@ -61,8 +64,11 @@ struct HistoryRow: View {
     .contextMenu {
       if let action {
         Button(action.menuTitle) { perform(action.action) }.disabled(!enabled)
-        Divider()
       }
+      if let trace {
+        Button("Show Build Trace") { showTrace(trace) }
+      }
+      if action != nil || trace != nil { Divider() }
       Button("Copy Commit Hash") {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(commit.hash, forType: .string)

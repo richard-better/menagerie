@@ -102,7 +102,15 @@ struct FleetView: View {
     case .terminal:
       PanelTerminal(model: model, name: model.selected).transition(.opacity)
     case .sync:
-      SyncLog(job: model.jobs[model.selected]).transition(.opacity)
+      if model.showsTrace, let job = model.jobs[model.selected] {
+        TraceView(trace: job.trace).id(ObjectIdentifier(job)).transition(.opacity)
+      } else {
+        SyncLog(job: model.jobs[model.selected]).transition(.opacity)
+      }
+    case .trace(let id):
+      if let opened = model.openedTrace, opened.record.id == id {
+        TraceView(trace: opened.trace).id(id).transition(.opacity)
+      }
     case nil:
       ScrollView {
         MachineDetails(model: model)
@@ -120,6 +128,7 @@ struct FleetView: View {
     case .history: "History"
     case .terminal: "Terminal"
     case .sync: model.jobs[model.selected]?.action.title ?? "Sync"
+    case .trace: model.openedTrace?.record.action.title ?? "Trace"
     case nil: model.selected.isEmpty ? "Menagerie" : model.selected
     }
   }
@@ -127,9 +136,20 @@ struct FleetView: View {
     if model.focus == .sync, let job = model.jobs[model.selected] {
       return "\(model.selected) · \(JobState.words(job))"
     }
+    if case .trace = model.focus, let record = model.openedTrace?.record {
+      return traceSubtitle(record)
+    }
     if model.focus != nil { return model.selected }
     guard let machine = model.fleet?.machines[model.selected] else { return "" }
     return machineToolbarSubtitle(machine, report: model.detailsReport(model.selected))
+  }
+  /// Which run a saved trace is of: the machine, the generation it built, and when.
+  private func traceSubtitle(_ record: TraceStore.Record) -> String {
+    var parts = [record.machine]
+    if let generation = record.generation { parts.append("generation \(generation)") }
+    parts.append(record.start.formatted(date: .abbreviated, time: .shortened))
+    if record.failure != nil { parts.append("failed") }
+    return parts.joined(separator: " · ")
   }
   /// The terminal in focus, or its own window when it already has one.
   private func openTerminal() {

@@ -29,9 +29,15 @@ import Observation
   var updated: Date?
   var isCommitSheetPresented = false
   /// What fills the window for the selected machine instead of its details:
-  /// its history, its terminal, or its sync's log. Nil shows the fleet.
+  /// its history, its terminal, its sync's log, or a saved trace of an earlier
+  /// one. Nil shows the fleet.
   var focus: Focus?
-  enum Focus: Equatable { case history, terminal, sync }
+  enum Focus: Equatable {
+    case history, terminal, sync
+    case trace(TraceStore.Record.ID)
+  }
+  /// The sync in focus shows its trace rather than its log.
+  var showsTrace = false
   /// The traces of finished jobs, oldest first.
   private(set) var traceRecords: [TraceStore.Record] = []
   /// The newest trace of a successful build that made `generation` on `name`.
@@ -40,6 +46,15 @@ import Observation
       $0.fleet == fleetPath && $0.machine == name && $0.generation == generation
         && $0.failure == nil
     }
+  }
+  /// The saved trace in focus, read as it opens.
+  private(set) var openedTrace: (record: TraceStore.Record, trace: Trace)?
+  func showTrace(_ id: TraceStore.Record.ID) {
+    guard let record = traceRecords.first(where: { $0.id == id }),
+      let trace = traceStore.trace(id)
+    else { return }
+    openedTrace = (record, trace)
+    focus = .trace(id)
   }
   /// Machines whose terminal is in a window of its own rather than the panel.
   var detachedTerminals: Set<String> = []

@@ -9,8 +9,9 @@ struct RefBadge: View {
     case checkout(String)
     case upstream(String)
     case machine(String, Machine, selected: Bool)
-    /// A generation of the selected machine that this commit built.
-    case generation(UInt64, machine: String, running: Bool)
+    /// A generation of the selected machine that this commit built, and how
+    /// long building it took when the app saw it built.
+    case generation(UInt64, machine: String, running: Bool, took: TimeInterval?)
   }
   var kind: Kind
   var body: some View {
@@ -27,12 +28,13 @@ struct RefBadge: View {
           deviceGlyph(machine)
         }
         .help("\(name) runs this commit")
-      case .generation(let number, let machine, let running):
+      case .generation(let number, let machine, let running, let took):
         Text("#\(number)").monospacedDigit()
           .help(
-            running
+            (running
               ? "\(machine) runs generation \(number), built from this commit"
               : "\(machine) can roll back to generation \(number), built from this commit")
+              + (took.map { "\nBuilt in \(durationText($0))" } ?? ""))
       }
     }
     .labelStyle(BadgeLabelStyle())

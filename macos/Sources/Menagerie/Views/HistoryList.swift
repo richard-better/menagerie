@@ -24,7 +24,9 @@ struct HistoryList: View {
               for: entry.commit.hash, generations: generations[entry.commit.hash] ?? [],
               onBranch: onBranch.contains(entry.commit.hash)),
             enabled: model.canDeploySelected,
-            perform: { model.request($0, on: model.selected) })
+            perform: { model.request($0, on: model.selected) },
+            trace: trace(generations[entry.commit.hash] ?? []),
+            showTrace: model.showTrace)
         }
       }
       .padding(.vertical, 8)
@@ -55,7 +57,16 @@ struct HistoryList: View {
     let running = model.runningGeneration(model.selected).flatMap {
       generations.contains($0) ? $0 : nil
     }
-    return [.generation(running ?? newest, machine: model.selected, running: running != nil)]
+    let number = running ?? newest
+    return [
+      .generation(
+        number, machine: model.selected, running: running != nil,
+        took: model.buildTrace(model.selected, generation: number)?.duration)
+    ]
+  }
+  /// The saved trace of the newest of a commit's generations the app built.
+  private func trace(_ generations: [UInt64]) -> TraceStore.Record.ID? {
+    generations.lazy.compactMap { model.buildTrace(model.selected, generation: $0)?.id }.first
   }
   /// Back to a generation the commit built when the machine has one, and
   /// otherwise a build of it, for commits on the branch the machine can fetch.

@@ -11,10 +11,26 @@ struct MachineToolbar: ToolbarContent {
   var body: some ToolbarContent {
     if let focus = model.focus {
       ToolbarItem(placement: .navigation) {
-        Button("Back", systemImage: "chevron.left") { model.focus = nil }
-          .help("Back to \(model.selected)")
-          // Escape belongs to the shell while the terminal is in focus.
-          .keyboardShortcut(focus == .terminal ? nil : .cancelAction)
+        // A saved trace opens from the history, and goes back to it.
+        if case .trace = focus {
+          Button("Back", systemImage: "chevron.left") { model.focus = .history }
+            .help("Back to the history").keyboardShortcut(.cancelAction)
+        } else {
+          Button("Back", systemImage: "chevron.left") { model.focus = nil }
+            .help("Back to \(model.selected)")
+            // Escape belongs to the shell while the terminal is in focus.
+            .keyboardShortcut(focus == .terminal ? nil : .cancelAction)
+        }
+      }
+      if focus == .sync, model.jobs[model.selected] != nil {
+        ToolbarItem(placement: .principal) {
+          Picker("Show", selection: $model.showsTrace) {
+            Text("Log").tag(false)
+            Text("Trace").tag(true)
+          }
+          .pickerStyle(.segmented).labelsHidden()
+          .help("Show the log, or where the time went")
+        }
       }
       if focus == .sync, let job = model.jobs[model.selected] {
         if let signIn = job.signIn {
