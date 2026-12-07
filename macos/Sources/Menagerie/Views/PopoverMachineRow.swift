@@ -22,9 +22,12 @@ struct PopoverMachineRow: View {
             .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
               Text(name).font(.headline).lineLimit(1)
-              if let job = model.jobs[name], !job.running, let result = job.result {
-                Text(result).font(.callout)
-                  .foregroundStyle(result == "Succeeded" ? Palette.green : Palette.amber)
+              // Only a sync that went wrong; one that worked, or that was
+              // cancelled, needs no words.
+              if let job = model.jobs[name], JobState.failed(job), let result = job.result,
+                result != "Cancelled"
+              {
+                Text(result).font(.callout).foregroundStyle(Palette.amber)
                   .lineLimit(2).help(result)
               }
             }
