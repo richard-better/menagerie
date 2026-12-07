@@ -1,7 +1,9 @@
+import FleetKit
+
 /// One commit in a machine's history: its place in the graph and what it means
 /// for the machine.
 struct HistoryItem: Identifiable {
-  var entry: CommitEntry<DemoFleet.Commit>
+  var entry: CommitEntry<GitHistory.Commit>
   /// The generation the machine built from this commit, if any.
   var generation: UInt64?
   var running: Bool
@@ -11,6 +13,6 @@ struct HistoryItem: Identifiable {
   var tip: Bool
   /// Other machines that run this commit.
   var machines: [String]
-  var commit: DemoFleet.Commit { entry.commit }
-  var id: String { commit.rev }
+  var commit: GitHistory.Commit { entry.commit }
+  var id: String { commit.hash }
 }

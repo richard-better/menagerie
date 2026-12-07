@@ -1,0 +1,19 @@
+import FleetKit
+import Foundation
+
+/// Where the store's fleet comes from and how its rebuilds run: the machines
+/// themselves (`LiveBackend`) or the made-up fleet (`DemoBackend`).
+@MainActor protocol FleetBackend: AnyObject {
+  /// The fleet file, read again.
+  func loadFleet() async throws -> Fleet
+  /// Each agent's report and each service's health.
+  func poll(_ fleet: Fleet, known: [String: LiveReport]) async -> PollResult
+  /// The configuration repo's history and each machine commit's drift.
+  func history(_ fleet: Fleet, reports: [String: LiveReport]) async throws -> RemoteHistory.Result
+  /// Runs `job` to its end, writing its log and state into it.
+  func run(_ job: SyncJob, fleet: Fleet) async
+  /// Asks the machine to stop `job`; the run ends when it has.
+  func cancel(_ job: SyncJob, fleet: Fleet) async
+  /// Jobs a previous launch started and did not see end, to follow again.
+  func resumable(_ fleet: Fleet) -> [SyncJob]
+}

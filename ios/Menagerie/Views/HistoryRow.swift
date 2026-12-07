@@ -17,7 +17,7 @@ struct HistoryRow: View {
       VStack(alignment: .leading, spacing: 4) {
         subject.font(.callout).foregroundStyle(Palette.ink).lineLimit(1)
         HStack(spacing: 6) {
-          Text(item.commit.rev.prefix(7)).font(.caption.monospaced()).fixedSize()
+          Text(item.commit.hash.prefix(7)).font(.caption.monospaced()).fixedSize()
           Text(item.commit.date, format: .relative(presentation: .numeric, unitsStyle: .narrow))
             .font(.caption).monospacedDigit().fixedSize()
           // Machines give up their names before anything is cut.

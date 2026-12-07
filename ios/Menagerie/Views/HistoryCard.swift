@@ -14,8 +14,13 @@ struct HistoryCard: View {
           Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
             .foregroundStyle(Palette.muted)
         }
+        let items = store.history(name)
+        if items.isEmpty {
+          Text(store.historyProblem ?? "Reading the history from a machine…")
+            .font(.footnote).foregroundStyle(Palette.muted).padding(.top, 4)
+        }
         VStack(spacing: 0) {
-          ForEach(store.history(name).prefix(4)) { item in
+          ForEach(items.prefix(4)) { item in
             HistoryRow(item: item, lanes: store.lanes)
           }
         }

@@ -1,3 +1,4 @@
+import FleetKit
 import SwiftUI
 import UIKit
 
@@ -12,7 +13,7 @@ struct HistoryRoute: Hashable {
 struct HistoryScreen: View {
   @Environment(FleetStore.self) private var store
   var name: String
-  @State private var pending: SyncJob.Action?
+  @State private var pending: RebuildAction?
   @State private var log: SyncJob?
   var body: some View {
     let busy = store.jobs[name]?.running == true
@@ -32,7 +33,7 @@ struct HistoryScreen: View {
                 .disabled(busy)
             }
             Button("Copy Commit Hash", systemImage: "doc.on.doc") {
-              UIPasteboard.general.string = item.commit.rev
+              UIPasteboard.general.string = item.commit.hash
             }
           } preview: {
             CommitPreview(item: item)
@@ -61,10 +62,10 @@ struct HistoryScreen: View {
       Text(message(action))
     }
   }
-  private func action(for item: HistoryItem) -> SyncJob.Action? {
-    guard !item.running else { return nil }
-    if let generation = item.generation { return .rollBack(generation: generation) }
-    return .build(rev: item.commit.rev)
+  private func action(for item: HistoryItem) -> RebuildAction? {
+    guard !item.running, store.canSync(name) else { return nil }
+    if let generation = item.generation { return .rollback(to: generation) }
+    return .build(commit: item.commit.hash)
   }
   private var confirming: Binding<Bool> {
     Binding {
@@ -73,38 +74,38 @@ struct HistoryScreen: View {
       if !$0 { pending = nil }
     }
   }
-  private func title(_ action: SyncJob.Action) -> String {
+  private func title(_ action: RebuildAction) -> String {
     switch action {
     case .sync: "Sync \(name)?"
-    case .build(let rev): "Build \(rev.prefix(7)) on \(name)?"
-    case .rollBack(let generation): "Roll back \(name) to generation \(generation)?"
+    case .build(let commit): "Build \(commit.prefix(7)) on \(name)?"
+    case .rollback(let generation): "Roll back \(name) to generation \(generation)?"
     }
   }
-  private func buttonTitle(_ action: SyncJob.Action) -> String {
+  private func buttonTitle(_ action: RebuildAction) -> String {
     switch action {
     case .sync: "Sync"
     case .build: "Build"
-    case .rollBack: "Roll Back"
+    case .rollback: "Roll Back"
     }
   }
-  private func menuTitle(_ action: SyncJob.Action) -> String {
+  private func menuTitle(_ action: RebuildAction) -> String {
     switch action {
     case .sync: "Sync"
     case .build: "Build This Commit"
-    case .rollBack(let generation): "Roll Back to Generation \(generation)"
+    case .rollback(let generation): "Roll Back to Generation \(generation)"
     }
   }
-  private func icon(_ action: SyncJob.Action) -> String {
+  private func icon(_ action: RebuildAction) -> String {
     switch action {
     case .sync, .build: "hammer"
-    case .rollBack: "arrow.uturn.backward"
+    case .rollback: "arrow.uturn.backward"
     }
   }
-  private func message(_ action: SyncJob.Action) -> String {
+  private func message(_ action: RebuildAction) -> String {
     switch action {
     case .sync: "Builds the newest commit on main and switches to it."
     case .build: "Builds this commit as a new generation and switches to it."
-    case .rollBack: "Switches back to a generation already on the machine. Nothing is rebuilt."
+    case .rollback: "Switches back to a generation already on the machine. Nothing is rebuilt."
     }
   }
 }

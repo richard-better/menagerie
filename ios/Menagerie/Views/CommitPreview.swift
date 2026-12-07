@@ -6,7 +6,7 @@ struct CommitPreview: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text(item.commit.subject).font(.headline)
-      Text(item.commit.rev).font(.caption.monospaced()).foregroundStyle(Palette.muted)
+      Text(item.commit.hash).font(.caption.monospaced()).foregroundStyle(Palette.muted)
       Text(item.commit.date.formatted(date: .abbreviated, time: .shortened))
         .font(.subheadline).foregroundStyle(Palette.muted)
       if item.running {

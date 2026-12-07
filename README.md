@@ -122,9 +122,18 @@ cargo clippy --workspace --all-targets -- -D warnings
 - `scripts/bundle` produces a Developer ID signed `target/Menagerie.app`. Pass `--notarize` to notarize with the `menagerie` notarytool keychain profile (macOS only offers Touch ID in the administrator prompt for notarized apps), or `--release` to also zip it as `target/release/Menagerie-<version>.zip` with its `SHA256SUMS`. [docs/releasing.md](docs/releasing.md) explains how releases are published.
 - For testing and inspection, launch `target/Menagerie.app/Contents/MacOS/Menagerie --show-window` or `--show-popover`, and set `MENAGERIE_FLEET=/path/to/fleet.yaml` to target disposable repositories. See [macos/TESTING.md](macos/TESTING.md) for testing details.
 
-### The iPhone app (demo)
+### The iPhone app
 
-`ios/` holds an early iPhone app: the fleet with its services, each machine's load and resources, its history as a commit graph to roll back or build from, a sync with its log, and a Home Screen and Lock Screen widget. It runs on a made-up fleet for now; nothing reaches real agents or machines. It shares the fleet and agent models with the Mac app through `FleetKit` in `macos/Package.swift`.
+`ios/` holds an early iPhone app: the fleet with its services, each machine's load and resources, its history as a commit graph to roll back or build from, a sync with its log, and a Home Screen and Lock Screen widget (the widget still shows the made-up demo fleet).
+
+It reads the same fleet file as the Mac: open it from iCloud Drive or Files, or copy `fleet.yaml` into Menagerie's folder in Files. The phone reaches the fleet over Tailscale, so the Tailscale app has to be connected:
+
+- Agents and services are read over HTTP, as on the Mac. An agent on `127.0.0.1` can only be read on its own machine, so bind it to its Tailscale address (see above). A machine with no `ssh:` that uses `localhost` in the fleet file, such as the Mac that owns the file, is reached by its name on the tailnet.
+- Sync, Build and Roll Back run the Mac's own remote rebuild scripts over SSH, with no key on the phone: turn on [Tailscale SSH](https://tailscale.com/kb/1193/tailscale-ssh) on each machine (`tailscale set --ssh`, or `services.tailscale.extraUpFlags = [ "--ssh" ]` on NixOS) and allow the phone in the tailnet's SSH policy. In `check` mode Tailscale asks you to sign in now and then; the app opens the page and carries on once you approve. `ssh:` has to name the user (`me@server`), since the phone has no SSH config. The machine pulls its own checkout, so nothing is pushed from the phone.
+- The history and drift come from a machine's own checkout, read over the same SSH.
+- The first host key each machine shows is trusted and remembered; a machine that shows another later is refused until Forget Host Keys.
+
+Show the Demo in the fleet menu switches to a made-up fleet. The app shares the fleet file, agent protocol, rebuild scripts and history parsing with the Mac app through `FleetKit` in `macos/Package.swift`.
 
 ```sh
 mise install

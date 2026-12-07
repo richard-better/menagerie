@@ -6,14 +6,14 @@ import Foundation
 /// comes with how long to wait before printing it.
 enum DemoLog {
   static func lines(
-    for action: SyncJob.Action, machine name: String, preset: SyncConfiguration.Preset,
+    for action: RebuildAction, machine name: String, preset: SyncConfiguration.Preset,
     from: DemoFleet.Commit?, to: DemoFleet.Commit?, generation: UInt64
   ) -> [(delay: Double, text: String)] {
     var out: [(Double, String)] = []
     func say(_ text: String, after delay: Double = 0.12) { out.append((delay, text)) }
     let system = preset == .nixDarwin ? "darwin-system" : "nixos-system-\(name)"
     switch action {
-    case .rollBack(let target):
+    case .rollback(let target):
       say("▸ Switch \(name) back to generation \(target)", after: 0.3)
       say("switching profile from version \(generation) to \(target)", after: 0.8)
       say("activating the configuration...", after: 0.6)

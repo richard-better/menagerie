@@ -54,6 +54,9 @@ public struct Fleet: Sendable, Equatable {
   public var machines: [String: Machine]
   public var order: [String]
   public var repoPath: String? { repo.map(expandHome) }
+  /// A fleet of no machines, before a fleet file is read.
+  public static let empty = Fleet(
+    repo: nil, branch: "main", commitMessage: nil, machines: [:], order: [])
 
   public static func parse(_ text: String) throws -> Fleet {
     guard let root = try compose(yaml: text), let mapping = root.mapping else {

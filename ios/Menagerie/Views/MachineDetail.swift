@@ -42,6 +42,8 @@ struct MachineDetail: View {
             DriftLabel(status: status).padding(.horizontal, 4)
           }
           .sharedBackgroundVisibility(.hidden)
+        }
+        if store.canSync(name) {
           ToolbarItem(placement: .topBarTrailing) {
             SyncButton(name: name, status: status) { log = store.run(.sync, on: name) }
           }

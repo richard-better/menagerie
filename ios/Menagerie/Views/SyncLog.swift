@@ -11,11 +11,14 @@ struct SyncLog: View {
       ScrollViewReader { proxy in
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 3) {
+            if job.signIn != nil {
+              SignInRow().padding(.bottom, 8)
+            }
             if job.running {
               Text("Keeps running on \(job.machine) if you close the app.")
                 .font(.footnote).foregroundStyle(Palette.muted).padding(.bottom, 8)
             }
-            ForEach(job.lines.enumerated(), id: \.offset) { index, line in
+            ForEach(job.shown.enumerated(), id: \.offset) { index, line in
               Text(line)
                 .font(.system(.caption2, design: .monospaced))
                 .fontWeight(line.hasPrefix("▸") ? .semibold : .regular)
@@ -32,8 +35,8 @@ struct SyncLog: View {
           .padding(16)
           .textSelection(.enabled)
         }
-        .onChange(of: job.lines.count) {
-          withAnimation { proxy.scrollTo(job.lines.count - 1, anchor: .bottom) }
+        .onChange(of: job.shown.count) {
+          withAnimation { proxy.scrollTo(job.shown.count - 1, anchor: .bottom) }
         }
         .onChange(of: job.state) {
           withAnimation { proxy.scrollTo("result", anchor: .bottom) }
@@ -49,9 +52,10 @@ struct SyncLog: View {
         }
         if job.running {
           ToolbarItem(placement: .bottomBar) {
-            Button("Cancel", role: .destructive) {
+            Button(job.stopping ? "Stopping…" : "Cancel", role: .destructive) {
               store.cancel(job.machine)
             }
+            .disabled(job.stopping || job.remote == nil && store.source != .demo)
           }
         }
       }

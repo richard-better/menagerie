@@ -1,31 +1,42 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The fleet, one card per machine in the fleet file's order. Tapping a card
 /// opens the machine; tapping a service opens the service.
 struct FleetList: View {
   @Environment(FleetStore.self) private var store
+  @Environment(\.scenePhase) private var phase
   @State private var path = NavigationPath()
+  @State private var choosing = false
   var body: some View {
     NavigationStack(path: $path) {
-      ScrollView {
-        LazyVStack(spacing: 12) {
-          ForEach(store.fleet.order, id: \.self) { name in
-            MachineCard(name: name) { path.append(name) }
-          }
+      Group {
+        if store.source == .none {
+          Welcome(open: { choosing = true }, demo: store.useDemo)
+        } else {
+          machines
         }
-        .padding(.horizontal, 16).padding(.bottom, 24)
       }
       .background(Palette.background)
       .navigationTitle("Fleet")
       .navigationDestination(for: String.self) { MachineDetail(name: $0) }
       .navigationDestination(for: HistoryRoute.self) { HistoryScreen(name: $0.machine) }
-      .refreshable { store.refresh() }
+      .toolbar {
+        if store.source != .none {
+          ToolbarItem(placement: .topBarTrailing) { menu }
+        }
+      }
     }
-    .task {
-      // Agents report every few seconds; the demo's move on the same beat.
+    .fileImporter(isPresented: $choosing, allowedContentTypes: [.yaml, .plainText, .data]) {
+      if case .success(let url) = $0 { store.open(url) }
+    }
+    .task(id: phase) {
+      // Agents report every few seconds; poll on the same beat while in front.
+      guard phase == .active else { return }
+      await store.refresh()
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(5))
-        store.refresh()
+        await store.refresh()
       }
     }
     .onOpenURL { url in
@@ -33,6 +44,29 @@ struct FleetList: View {
       guard url.scheme == "menagerie", url.host() == "machine" else { return }
       let name = url.lastPathComponent
       if store.fleet.machines[name] != nil { path = NavigationPath([name]) }
+    }
+  }
+  private var machines: some View {
+    ScrollView {
+      LazyVStack(spacing: 12) {
+        if let problem = store.fleetProblem {
+          FleetProblem(text: problem)
+        }
+        ForEach(store.fleet.order, id: \.self) { name in
+          MachineCard(name: name) { path.append(name) }
+        }
+      }
+      .padding(.horizontal, 16).padding(.bottom, 24)
+    }
+    .refreshable { await store.refresh(force: true) }
+  }
+  private var menu: some View {
+    Menu("Fleet", systemImage: "ellipsis") {
+      Button("Open Fleet File…", systemImage: "doc") { choosing = true }
+      if store.source != .demo {
+        Button("Show the Demo", systemImage: "sparkles") { store.useDemo() }
+      }
+      Button("Forget Host Keys", systemImage: "key") { HostKeys.forgetAll() }
     }
   }
 }

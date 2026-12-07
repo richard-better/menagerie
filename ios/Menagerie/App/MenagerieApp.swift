@@ -4,7 +4,7 @@ import SwiftUI
   @State private var store = FleetStore()
   var body: some Scene {
     WindowGroup {
-      FleetList().environment(store).tint(Palette.tint)
+      FleetList().modifier(TailscaleSignInPresenter()).environment(store).tint(Palette.tint)
     }
   }
 }

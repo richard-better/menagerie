@@ -9,6 +9,10 @@ public enum RemoteHistory {
     public var history: GitHistory
     /// How far each known machine commit is from origin's branch.
     public var drift: [String: Counts]
+    public init(history: GitHistory, drift: [String: Counts]) {
+      self.history = history
+      self.drift = drift
+    }
   }
   /// The script, run in the machine's login shell from its home directory. It
   /// holds no backslashes, as `RemoteScripts` explains. A fetch that fails
