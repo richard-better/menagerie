@@ -95,6 +95,33 @@ private let shells = ["/bin/sh", "/bin/dash"]
   #expect(failing.log.text == "broke\n" && failing.ended.withLock { $0.count } == 1)
 }
 
+@Test(arguments: shells) func theMachineTimesEachLineAndDropsNixProgress(shell: String)
+  async throws
+{
+  let machine = try Machine(shell: shell)
+  let lines = Mutex<[(String, Date)]>([])
+  let before = Date().addingTimeInterval(-1)
+  let script = """
+    echo one
+    echo '@nix {"action":"result","fields":[1,2,0,0],"id":7,"type":105}'
+    echo '@nix {"action":"result","fields":["buildPhase"],"id":7,"type":104}'
+    printf 'last'
+    """
+  try await blocking { [machine] in
+    try Remote.run(
+      script: script, job: RemoteJob(ssh: "test"), shell: machine.run, timeout: 60,
+      cancel: Cancellation(), stamped: { line, time in lines.withLock { $0.append((line, time)) } }
+    ) { machine.log.append($0) }
+  }.value
+  let seen = lines.withLock { $0 }
+  #expect(
+    seen.map(\.0) == [
+      "one", #"@nix {"action":"result","fields":["buildPhase"],"id":7,"type":104}"#, "last",
+    ])
+  #expect(seen.allSatisfy { $0.1 >= before && $0.1 <= Date().addingTimeInterval(1) })
+  #expect(machine.log.text.isEmpty)
+}
+
 @Test(arguments: shells) func leavingKeepsTheJobRunningToBeFollowedAgain(shell: String) async throws
 {
   let machine = try Machine(shell: shell)

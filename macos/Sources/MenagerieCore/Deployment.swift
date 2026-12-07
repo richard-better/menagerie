@@ -46,17 +46,19 @@ public enum Deployment {
     _ steps: [DeploymentStep], cancel: Cancellation, remote: Remote.Observer = Remote.Observer(),
     shell: (String) -> Remote.Shell = Remote.ssh,
     signIn: @escaping @Sendable (URL?) -> Void = { _ in },
+    stamped: (@Sendable (String, Date) -> Void)? = nil,
     output: @escaping @Sendable (String) -> Void
   ) throws {
     try CheckoutMutation.run(repos: steps.flatMap(\.checkouts), cancel: cancel) {
       try runUnlocked(
-        steps, cancel: cancel, remote: remote, shell: shell, signIn: signIn, output: output)
+        steps, cancel: cancel, remote: remote, shell: shell, signIn: signIn, stamped: stamped,
+        output: output)
     }
   }
   private static func runUnlocked(
     _ steps: [DeploymentStep], cancel: Cancellation, remote: Remote.Observer,
     shell: (String) -> Remote.Shell, signIn: @escaping @Sendable (URL?) -> Void,
-    output: @escaping @Sendable (String) -> Void
+    stamped: (@Sendable (String, Date) -> Void)?, output: @escaping @Sendable (String) -> Void
   ) throws {
     for step in steps {
       guard !cancel.isCancelled else { throw FleetError("Cancelled") }
@@ -69,7 +71,7 @@ public enum Deployment {
         try Remote.run(
           script: script.script, job: RemoteJob(ssh: script.ssh), shell: shell(script.ssh),
           timeout: rebuildTimeout, cancel: cancel, observer: remote, signIn: signIn,
-          output: output)
+          stamped: stamped, output: output)
         continue
       }
       // A step on this Mac runs the build itself, which may print anything, so

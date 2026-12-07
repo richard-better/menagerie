@@ -35,6 +35,7 @@ public enum Remote {
     script: String, job: RemoteJob, shell: @escaping Shell, timeout: TimeInterval,
     cancel: Cancellation, observer: Observer = Observer(),
     signIn: @escaping @Sendable (URL?) -> Void = { _ in },
+    stamped: (@Sendable (String, Date) -> Void)? = nil,
     output: @escaping @Sendable (String) -> Void
   ) throws {
     guard job.isValid else { throw FleetError("Invalid job id") }
@@ -66,7 +67,7 @@ public enum Remote {
     }
     try follow(
       job, shell: shell, timeout: timeout, cancel: cancel, observer: observer, signIn: signIn,
-      output: output)
+      stamped: stamped, output: output)
   }
 
   /// Runs the start script. It has a minute, and a connection Tailscale holds
@@ -119,12 +120,23 @@ public enum Remote {
   }
   /// Follows a job already running on the machine to its end, reconnecting if
   /// the connection drops. Cancelling ends the job there; leaving ends only
-  /// the following.
+  /// the following. Lines of its log go to `stamped` with the time the machine
+  /// wrote them, or without it to `output`, with the job's own notes.
   public static func follow(
     _ job: RemoteJob, shell: @escaping Shell, timeout: TimeInterval, cancel: Cancellation,
     observer: Observer = Observer(), signIn: @escaping @Sendable (URL?) -> Void = { _ in },
+    stamped: (@Sendable (String, Date) -> Void)? = nil,
     output: @escaping @Sendable (String) -> Void
   ) throws {
+    let pass: @Sendable ([StampedLines.Piece]) -> Void = { pieces in
+      for piece in pieces {
+        switch piece {
+        case .text(let text): output(text)
+        case .line(let line, let time):
+          if let stamped { stamped(line, time) } else { output(line + "\n") }
+        }
+      }
+    }
     guard job.isValid else { throw FleetError("Invalid job id") }
     let state = Mutex(Following())
     let watcherDone = DispatchSemaphore(value: 0)
@@ -162,7 +174,8 @@ public enum Remote {
         state.withLock { $0.finished = true }
         watcherDone.wait()
       }
-      let reader = Mutex((stream: JobStream(id: job.id), text: UTF8Chunks()))
+      let reader = Mutex(
+        (stream: JobStream(id: job.id), text: UTF8Chunks(), lines: StampedLines()))
       var failures = 0
       while !cancel.isLeaving {
         let connection = Cancellation()
@@ -174,13 +187,15 @@ public enum Remote {
           shell(RemoteScripts.follow(job.id, offset: before), Data(), .infinity),
           standardOutput: { data in
             watch.standardOutput(data)
-            let shown = reader.withLock { $0.text.decode($0.stream.feed(data)) }
-            if !shown.isEmpty { output(shown) }
+            pass(reader.withLock { $0.lines.feed($0.text.decode($0.stream.feed(data))) })
           }, standardError: watch.standardError, cancel: connection
         )
         watch.finish()
         let stream = reader.withLock { $0.stream }
-        if let ending = stream.ending { return ending }
+        if let ending = stream.ending {
+          pass(reader.withLock { $0.lines.finish() })
+          return ending
+        }
         if cancel.isLeaving { return nil }
         // The connection ended first; the job carries on without it.
         failures = stream.offset > before ? 1 : failures + 1

@@ -22,6 +22,14 @@ public enum RemoteScripts {
   private static let directory = #"${XDG_STATE_HOME:-$HOME/.local/state}/menagerie/jobs"#
   /// Whether the process group `$1` still has a member, whoever owns it.
   private static let alive = #"alive() { ps -A -o pgid= | grep -qx " *$1"; }"#
+  /// Writes the rebuild's log: each line after a header with the time it was
+  /// written, as `StampedLines` reads it, which `srand` gives in any POSIX
+  /// awk. Nix's progress results are left out: they are most of its
+  /// `internal-json` log, and neither the log nor the trace shows them.
+  static let stampProgram =
+    #"BEGIN { print "menagerie-timed 1"; fflush() } "#
+    + #"/^@nix [{]"action":"result"/ && !/"type":104[}]$/ { next } "#
+    + #"{ srand(); t = srand(); print t, $0; fflush() }"#
   /// Saves the script on stdin and runs it in a session of its own. One
   /// rebuild runs at a time: another already running is named and left alone.
   public static func start(_ id: String) -> String {
@@ -40,12 +48,18 @@ public enum RemoteScripts {
     done
     find "$base" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null
     mkdir "$dir" || exit 1
+    command -v awk >/dev/null 2>&1 || { echo 'This machine has no awk to log the rebuild with.'; exit 1; }
     cat >"$dir/run" || exit 1
-    job='trap : TERM HUP INT; : >"$1/log"; echo $$ >"$1/pid"; env -u __ETC_PROFILE_NIX_SOURCED sh -l "$1/run" >"$1/log" 2>&1; echo $? >"$1/status.tmp"; mv "$1/status.tmp" "$1/status"'
+    stamp=\#(shellQuote(stampProgram))
+    # mawk reads a pipe a buffer at a time unless asked not to, which would
+    # hold the log back until the rebuild ends.
+    awk=awk
+    case $(awk -W version 2>&1 </dev/null) in mawk*) awk='awk -W interactive' ;; esac
+    job='trap : TERM HUP INT; : >"$1/log"; echo $$ >"$1/pid"; { trap : TERM HUP INT; env -u __ETC_PROFILE_NIX_SOURCED sh -l "$1/run" 2>&1; echo $? >"$1/status.tmp"; } | $3 "$2" >"$1/log"; mv "$1/status.tmp" "$1/status"'
     if command -v setsid >/dev/null 2>&1; then
-      setsid sh -c "$job" menagerie "$dir" </dev/null >/dev/null 2>&1 &
+      setsid sh -c "$job" menagerie "$dir" "$stamp" "$awk" </dev/null >/dev/null 2>&1 &
     elif command -v perl >/dev/null 2>&1; then
-      perl -MPOSIX -e 'setsid(); exec @ARGV' sh -c "$job" menagerie "$dir" </dev/null >/dev/null 2>&1 &
+      perl -MPOSIX -e 'setsid(); exec @ARGV' sh -c "$job" menagerie "$dir" "$stamp" "$awk" </dev/null >/dev/null 2>&1 &
     else
       echo 'This machine has neither setsid nor perl to run the rebuild on its own.'
       exit 1
