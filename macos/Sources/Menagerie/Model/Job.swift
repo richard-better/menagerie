@@ -8,6 +8,9 @@ import Observation
   var result: String?
   /// Where to sign in when Tailscale held the connection for a check.
   var signIn: URL?
+  /// Whether the sign-in page has been opened, after which the job offers to
+  /// run again in its place.
+  var signInOpened = false
   /// The rebuild on another machine this job follows. It runs there on its
   /// own, so it carries on if the app quits and is followed again afterwards.
   var remote: RemoteJob?
