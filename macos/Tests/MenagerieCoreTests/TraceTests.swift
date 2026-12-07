@@ -236,3 +236,12 @@ private func outline(_ trace: Trace) -> [String] {
   #expect(log.text.text.hasSuffix("services...\n@nix " + long + "\n"))
   #expect(outline(log.trace) == ["section setting up launchd services 2-4"])
 }
+
+@Test func aReaderWithoutATraceSeesWhatNixWouldHavePrinted() {
+  #expect(JobLog.shown("Homebrew bundle...") == "Homebrew bundle...\n")
+  #expect(JobLog.shown(#"@nix {"action":"result","fields":[1,2,0,0],"id":2,"type":105}"#) == "")
+  #expect(
+    JobLog.shown(#"@nix {"action":"msg","level":0,"msg":"error: broke"}"#) == "error: broke\n")
+  #expect(
+    JobLog.shown(#"@nix {"action":"start","id":1,"level":4,"parent":0,"text":"x","type":0}"#) == "")
+}

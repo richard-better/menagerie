@@ -78,7 +78,19 @@ enum RemoteRunner {
     async throws -> Ending
   {
     guard job.isValid else { throw FleetError("Invalid job id") }
-    let reader = Mutex((stream: JobStream(id: job.id), text: UTF8Chunks()))
+    let reader = Mutex(
+      (stream: JobStream(id: job.id), text: UTF8Chunks(), lines: StampedLines()))
+    // The machine stamps each line with its time; the log shows the lines, and
+    // Nix's events as Nix would have printed them.
+    let show: @Sendable ([StampedLines.Piece]) -> Void = { pieces in
+      let shown = pieces.map { piece in
+        switch piece {
+        case .text(let text): text
+        case .line(let line, _): JobLog.shown(Substring(line))
+        }
+      }.joined()
+      if !shown.isEmpty { events.output(shown) }
+    }
     var failures = 0
     while true {
       try Task.checkCancellation()
@@ -90,12 +102,12 @@ enum RemoteRunner {
         streams: .init(
           banner: watch.banner, authenticated: watch.connected,
           output: { data in
-            let shown = reader.withLock { $0.text.decode($0.stream.feed(data)) }
-            if !shown.isEmpty { events.output(shown) }
+            show(reader.withLock { $0.lines.feed($0.text.decode($0.stream.feed(data))) })
           }))
       watch.finish()
       try Task.checkCancellation()
       let stream = reader.withLock { $0.stream }
+      if stream.ending != nil { show(reader.withLock { $0.lines.finish() }) }
       switch stream.ending {
       case .exit(let status): return .exit(status)
       case .lost: return .lost

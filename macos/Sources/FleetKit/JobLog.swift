@@ -78,6 +78,14 @@ public struct JobLog: Sendable {
     recorder.finish(at: time)
   }
 
+  /// What a log shows for one whole line, for a reader that keeps no trace:
+  /// the line itself, or for one of Nix's events what Nix would have printed,
+  /// which may be nothing.
+  public static func shown(_ line: Substring) -> String {
+    if NixEvent.isNoise(line) { return "" }
+    if let event = NixEvent.parse(line) { return event.text ?? "" }
+    return line + "\n"
+  }
   private mutating func complete(at time: Date) {
     defer {
       line = ""
