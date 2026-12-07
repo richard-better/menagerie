@@ -90,7 +90,7 @@ struct PopoverMachineRow: View {
       }
     }
     .padding(.horizontal, 10).padding(.vertical, 8)
-    .hoverHighlight()
+    .hoverHighlight(concentric: true)
   }
   private func show() {
     model.selected = name

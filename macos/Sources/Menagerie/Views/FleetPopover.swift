@@ -26,6 +26,8 @@ struct FleetPopover: View {
         .padding(.bottom, 10)
     }
     .frame(width: 420)
+    // The popover's own corners, measured, which the rows' highlights follow.
+    .containerShape(.rect(cornerRadius: 20))
     // System styles, not the palette's fixed ink, so text stays legible on the
     // popover's glass whatever shows through it.
     .foregroundStyle(.primary)
