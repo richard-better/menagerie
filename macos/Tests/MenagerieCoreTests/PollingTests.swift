@@ -82,7 +82,7 @@ private func session() -> URLSession {
     "version: 1\nrepo: '\(repo.path)'\nmachines: { old: {agent: 'http://good.test/\(old)'} }")
   let http = session()
   defer { http.invalidateAndCancel() }
-  let result = await Poller.poll(fleet, known: [:], session: http)
+  let result = await Poller.poll(fleet, known: [:], session: http, comparison: Poller.compare)
   #expect(result.drift[old] == Counts(ahead: 0, behind: 2))
   #expect(result.checkout?.counts == Counts(ahead: 1, behind: 0))
   #expect(result.checkout?.dirty == false)
@@ -97,7 +97,7 @@ private func session() -> URLSession {
     "version: 1\nrepo: '\(repo.path)'\nmachines: { unknown: {agent: 'http://good.test'} }")
   let http = session()
   defer { http.invalidateAndCancel() }
-  let result = await Poller.poll(fleet, known: [:], session: http)
+  let result = await Poller.poll(fleet, known: [:], session: http, comparison: Poller.compare)
   #expect(result.drift.isEmpty)
   #expect(result.driftErrors["abcdef1234"]?.isEmpty == false)
   #expect(

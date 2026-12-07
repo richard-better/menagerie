@@ -42,7 +42,7 @@ public final class SignInWatch: Sendable {
         return .some(nil)
       }
       state.tail = String((state.tail + text).suffix(4096))
-      guard let url = Self.prompt(in: state.tail) else { return .none }
+      guard let url = TailscaleSignIn.link(in: state.tail) else { return .none }
       state.tail = ""
       state.url = url
       return .some(url)
@@ -66,19 +66,5 @@ public final class SignInWatch: Sendable {
       return state.url != nil
     }
     if cleared { report(nil) }
-  }
-  /// The link in Tailscale's prompt, both lines whole and in order, with
-  /// nothing after them, and only a link to Tailscale's sign-in page.
-  static func prompt(in text: String) -> URL? {
-    guard
-      let match = text.firstMatch(
-        of:
-          /(?m)^# Tailscale SSH requires an additional check\.\s*^# To authenticate, visit: (https:\/\/\S+)\s+\z/
-      ),
-      let url = URL(string: String(match.1)), url.scheme == "https",
-      url.host == "login.tailscale.com", url.path.hasPrefix("/a/"), url.user == nil,
-      url.port == nil
-    else { return nil }
-    return url
   }
 }

@@ -213,13 +213,6 @@ public enum Runner {
       .checked()
   }
 }
-public func shellQuote(_ text: String) -> String {
-  "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
-}
-public func shellPath(_ path: String) -> String {
-  path.hasPrefix("~/") ? "~/" + shellQuote(String(path.dropFirst(2))) : shellQuote(path)
-}
-
 /// A job's log, bounded, as the text to show.
 public final class OutputBuffer: Sendable {
   private let storage = Mutex(LogText())

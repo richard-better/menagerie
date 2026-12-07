@@ -133,7 +133,7 @@ struct Repository {
   #expect(remote.last?.remote?.ssh == "user@host")
   #expect(remote.last?.remote?.script.contains("?rev=") == true)
   // A fish login shell exports nix's guard, which would keep nix off PATH.
-  let start = Remote.startScript(RemoteJob(ssh: "user@host").id)
+  let start = RemoteScripts.start(RemoteJob(ssh: "user@host").id)
   #expect(start.contains("env -u __ETC_PROFILE_NIX_SOURCED sh -l ") && !start.contains("\\"))
   // Nothing on the machine hangs on the connection: no terminal is asked for.
   let ssh = Remote.ssh("user@host")("true", Data(), 30)

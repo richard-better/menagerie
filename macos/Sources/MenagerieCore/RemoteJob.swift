@@ -1,20 +1,6 @@
 import Foundation
 import Synchronization
 
-/// A rebuild running on another machine in a session of its own, so it outlives
-/// the connection that started it and the app. Its log and exit status are
-/// files on that machine, under `$XDG_STATE_HOME/menagerie/jobs/<id>`.
-public struct RemoteJob: Sendable, Equatable, Codable {
-  public var id: String
-  public var ssh: String
-  public init(ssh: String, id: String = UUID().uuidString.lowercased()) {
-    self.ssh = ssh
-    self.id = id
-  }
-  /// The id goes into shell scripts, so it is a UUID and nothing else.
-  var isValid: Bool { id.wholeMatch(of: /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/) != nil }
-}
-
 public enum Remote {
   /// Runs a script on the machine: over SSH, or in tests in a local shell.
   public typealias Shell =
@@ -44,109 +30,6 @@ public enum Remote {
     }
   }
 
-  // These scripts pass through the machine's login shell, which may be fish,
-  // inside single quotes: they hold no backslashes, which fish reads there.
-  private static let directory = #"${XDG_STATE_HOME:-$HOME/.local/state}/menagerie/jobs"#
-  /// Whether the process group `$1` still has a member, whoever owns it.
-  private static let alive = #"alive() { ps -A -o pgid= | grep -qx " *$1"; }"#
-  /// Saves the script on stdin and runs it in a session of its own. One
-  /// rebuild runs at a time: another already running is named and left alone.
-  static func startScript(_ id: String) -> String {
-    #"""
-    umask 077
-    base=\#(directory)
-    dir=$base/\#(id)
-    \#(alive)
-    mkdir -p "$base" || exit 1
-    for other in "$base"/*; do
-      [ -s "$other/pid" ] && [ ! -e "$other/status" ] || continue
-      if alive "$(cat "$other/pid")"; then
-        echo "menagerie-running ${other##*/}"
-        exit 4
-      fi
-    done
-    find "$base" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null
-    mkdir "$dir" || exit 1
-    cat >"$dir/run" || exit 1
-    job='trap : TERM HUP INT; : >"$1/log"; echo $$ >"$1/pid"; env -u __ETC_PROFILE_NIX_SOURCED sh -l "$1/run" >"$1/log" 2>&1; echo $? >"$1/status.tmp"; mv "$1/status.tmp" "$1/status"'
-    if command -v setsid >/dev/null 2>&1; then
-      setsid sh -c "$job" menagerie "$dir" </dev/null >/dev/null 2>&1 &
-    elif command -v perl >/dev/null 2>&1; then
-      perl -MPOSIX -e 'setsid(); exec @ARGV' sh -c "$job" menagerie "$dir" </dev/null >/dev/null 2>&1 &
-    else
-      echo 'This machine has neither setsid nor perl to run the rebuild on its own.'
-      exit 1
-    fi
-    n=0
-    while [ ! -s "$dir/pid" ] && [ "$n" -lt 50 ]; do
-      sleep 0.1
-      n=$((n + 1))
-    done
-    [ -s "$dir/pid" ] || { echo 'The rebuild did not start.'; exit 1; }
-    """#
-  }
-  /// Prints the log from byte `offset` as it grows, then one line saying how
-  /// the job ended: its exit status, `lost` if it died without one, or `gone`
-  /// if the machine no longer knows it.
-  static func followScript(_ id: String, offset: Int) -> String {
-    #"""
-    dir=\#(directory)/\#(id)
-    \#(alive)
-    [ -e "$dir/log" ] || { echo 'menagerie-job \#(id) gone'; exit 0; }
-    off=\#(offset)
-    drain() {
-      size=$(($(wc -c <"$dir/log")))
-      if [ "$size" -gt "$off" ]; then
-        tail -c "+$((off + 1))" "$dir/log" | head -c "$((size - off))"
-        off=$size
-      fi
-    }
-    while :; do
-      if [ -e "$dir/status" ]; then
-        drain
-        echo "menagerie-job \#(id) exit $(cat "$dir/status")"
-        exit 0
-      fi
-      if ! alive "$(cat "$dir/pid" 2>/dev/null)"; then
-        sleep 1
-        [ -e "$dir/status" ] && continue
-        drain
-        echo 'menagerie-job \#(id) lost'
-        exit 0
-      fi
-      drain
-      sleep 1
-    done
-    """#
-  }
-  /// Ends the job's whole process group, as the user and then through sudo for
-  /// what runs as root. Exits 3 if something in it is beyond both.
-  static func cancelScript(_ id: String) -> String {
-    #"""
-    dir=\#(directory)/\#(id)
-    \#(alive)
-    pid=$(cat "$dir/pid" 2>/dev/null)
-    [ -n "$pid" ] || exit 0
-    stop() {
-      kill -s "$1" -- "-$pid" 2>/dev/null
-      sudo -n kill -s "$1" -- "-$pid" 2>/dev/null
-    }
-    gone() {
-      n=0
-      while alive "$pid"; do
-        [ "$n" -lt "$1" ] || return 1
-        sleep 0.2
-        n=$((n + 1))
-      done
-    }
-    stop TERM
-    gone 25 && exit 0
-    stop KILL
-    gone 10 && exit 0
-    exit 3
-    """#
-  }
-
   /// Starts `script` on the machine as `job` and follows it to its end.
   public static func run(
     script: String, job: RemoteJob, shell: @escaping Shell, timeout: TimeInterval,
@@ -165,7 +48,7 @@ public enum Remote {
       // stays, and the next launch finds out.
       if cancel.isLeaving { throw error }
       // A start the user cancelled may still have gone through.
-      if cancel.isCancelled { _ = try? Runner.run(shell(cancelScript(job.id), Data(), 30)) }
+      if cancel.isCancelled { _ = try? Runner.run(shell(RemoteScripts.cancel(job.id), Data(), 30)) }
       observer.ended(job)
       throw error
     }
@@ -222,7 +105,7 @@ public enum Remote {
     }
     do {
       return try Runner.run(
-        shell(startScript(job.id), Data(script.utf8), .infinity),
+        shell(RemoteScripts.start(job.id), Data(script.utf8), .infinity),
         standardOutput: watch.standardOutput, standardError: watch.standardError,
         cancel: starting)
     } catch  where timedOut.load(ordering: .acquiring) && !cancel.isCancelled {
@@ -262,7 +145,7 @@ public enum Remote {
           let late = awakeSeconds() - began > timeout
           if (cancel.isCancelled || late) && awakeSeconds() >= retry {
             state.withLock { $0.stopped = $0.stopped ?? (late ? "Timed out" : "Cancelled") }
-            let result = try? Runner.run(shell(cancelScript(job.id), Data(), 30))
+            let result = try? Runner.run(shell(RemoteScripts.cancel(job.id), Data(), 30))
             switch result?.status {
             case 0: retry = .infinity
             case 3:
@@ -290,7 +173,7 @@ public enum Remote {
         // Each connection may be held for a sign-in of its own.
         let watch = SignInWatch(report: signIn)
         _ = try? Runner.run(
-          shell(followScript(job.id, offset: before), Data(), .infinity),
+          shell(RemoteScripts.follow(job.id, offset: before), Data(), .infinity),
           standardOutput: { data in
             watch.standardOutput(data)
             let shown = reader.withLock { $0.text.decode($0.stream.feed(data)) }
@@ -323,72 +206,5 @@ public enum Remote {
     case .lost: throw FleetError(stopped ?? "The rebuild ended without saying how it went")
     case .gone: throw FleetError("That rebuild is no longer on the machine")
     }
-  }
-}
-
-/// Splits what a follower prints into the log's bytes and the line that ends it.
-struct JobStream {
-  enum Ending: Equatable {
-    case exit(Int32)
-    case lost, gone
-  }
-  private let marker: [UInt8]
-  private var held: [UInt8] = []
-  private(set) var ending: Ending?
-  /// How many bytes of the log have been passed on, to resume from.
-  private(set) var offset = 0
-  init(id: String) { marker = Array("menagerie-job \(id) ".utf8) }
-  /// Returns the log bytes in `data`, holding back what may be the last line.
-  mutating func feed(_ data: Data) -> Data {
-    guard ending == nil else { return Data() }
-    held.append(contentsOf: data)
-    var keep = held.count
-    if let start = held.firstRange(of: marker)?.lowerBound {
-      keep = start
-      let rest = held[(start + marker.count)...]
-      if let end = rest.firstIndex(of: 10) {
-        let word = String(decoding: rest[..<end], as: UTF8.self)
-        if word.hasPrefix("exit "), let status = Int32(word.dropFirst(5)) {
-          ending = .exit(status)
-        } else {
-          ending = word == "gone" ? .gone : .lost
-        }
-      }
-    } else {
-      // The marker may have begun at the end of this chunk.
-      for length in stride(from: min(marker.count - 1, held.count), to: 0, by: -1)
-      where held.suffix(length).elementsEqual(marker.prefix(length)) {
-        keep = held.count - length
-        break
-      }
-    }
-    let log = Data(held[..<keep])
-    held.removeFirst(keep)
-    if ending != nil { held = [] }
-    offset += log.count
-    return log
-  }
-}
-
-/// Decodes UTF-8 that arrives in chunks, keeping a character split across two
-/// whole.
-struct UTF8Chunks {
-  private var tail = Data()
-  mutating func decode(_ data: Data) -> String {
-    var bytes = tail + data
-    tail = Data()
-    // An unfinished character is at most three bytes: a lead with too few
-    // continuation bytes after it.
-    for back in 1...3 where back <= bytes.count {
-      let byte = bytes[bytes.count - back]
-      if byte & 0xc0 == 0x80 { continue }
-      let length = byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : byte >= 0xc0 ? 2 : 1
-      if length > back {
-        tail = bytes.suffix(back)
-        bytes.removeLast(back)
-      }
-      break
-    }
-    return String(decoding: bytes, as: UTF8.self)
   }
 }

@@ -16,14 +16,7 @@ public struct RemoteScript: Sendable, Equatable {
   public var script: String
 }
 public enum Deployment {
-  public enum Action: Sendable, Equatable, Codable {
-    /// Push the checkout, then build and switch to its branch.
-    case sync
-    /// Switch back to a generation the machine already has, building nothing.
-    case rollback(to: UInt64)
-    /// Build and switch to an older commit of the branch.
-    case build(commit: String)
-  }
+  public typealias Action = RebuildAction
   /// This Mac's name up to the first dot, as the kernel has it. Unlike
   /// `ProcessInfo.hostName`, it asks no DNS server, which can take seconds.
   public static let hostname: String = {
@@ -102,15 +95,6 @@ public enum Deployment {
     url.fragment = attribute
     return url.string!
   }
-  /// Sets `$flake` to the checkout in the current directory at `rev`, a
-  /// commit hash or a shell expression that prints one.
-  static func remoteFlakeAssignment(rev: String) -> String {
-    #"""
-    cd -P . || exit 1
-    encoded=$(printf '%s' "$PWD" | od -An -v -tx1 | awk '{for(i=1;i<=NF;i++) if($i=="2f") printf "/"; else printf "%%%s",toupper($i)}') || exit 1
-    flake="git+file://$encoded?rev=\#(rev)" || exit 1
-    """#
-  }
   public static func plan(_ action: Action, fleet: Fleet, name: String) throws -> [DeploymentStep] {
     guard let machine = fleet.machines[name], let sync = machine.sync else {
       throw FleetError("No sync settings for \(name)")
@@ -126,22 +110,9 @@ public enum Deployment {
           pushBranch: fleet.branch))
     }
     let repo = sync.repo ?? "."
-    let attr = sync.flake ?? (sync.preset == .homeManager ? machine.ssh ?? name : name)
-    let ref = shellQuote("refs/heads/" + fleet.branch)
-    let pull = """
-      for marker in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD sequencer index.lock; do
-        test ! -e "$(git rev-parse --git-path "$marker")" || { echo "Git operation in progress: $marker"; exit 1; }
-      done
-      [ "$(git symbolic-ref --quiet HEAD)" = \(ref) ] || { echo 'Checkout is not on the configured branch'; exit 1; }
-      git fetch origin \(ref) || exit 1
-      git merge --ff-only FETCH_HEAD || exit 1
-      """
-    if case .build(let commit) = action, !Revision.isValid(commit) {
-      throw FleetError("\(commit) is not a commit hash")
-    }
-    if case .build = action, sync.preset == .custom {
-      throw FleetError("Custom commands build only the branch")
-    }
+    let attr = RebuildScript.attribute(sync: sync, machine: machine, name: name)
+    let pull = RebuildScript.pull(branch: fleet.branch)
+    try RebuildScript.check(action, preset: sync.preset)
     var builds = true
     if case .rollback = action { builds = false }
     if local && (sync.preset == .nixDarwin || sync.preset == .nixos) {
@@ -170,7 +141,7 @@ public enum Deployment {
           "/bin/sh",
           [
             "-c",
-            nixosGeneration(
+            RebuildScript.nixosGeneration(
               generation, sudo: "", nixEnv: "/run/current-system/sw/bin/nix-env"),
           ], timeout: rebuildTimeout)
       }
@@ -180,56 +151,17 @@ public enum Deployment {
           checkouts: builds ? [dir] : []))
       return steps
     }
-    var fragment = URLComponents()
-    fragment.fragment = attr
-    let target = "\"$flake\"" + shellQuote("#" + (fragment.percentEncodedFragment ?? ""))
-    let rebuild: String
-    switch (action, sync.preset) {
-    case (.sync, .nixDarwin), (.build, .nixDarwin):
-      rebuild = "sudo -n darwin-rebuild switch --flake " + target
-    case (.sync, .nixos), (.build, .nixos):
-      rebuild = "sudo -n nixos-rebuild switch --flake " + target
-    case (.sync, .homeManager), (.build, .homeManager):
-      rebuild = "home-manager switch --flake " + target
-    case (.sync, .custom), (.build, .custom): rebuild = "(\n" + (sync.command ?? "") + "\n)"
-    case (.rollback(let generation), .nixDarwin):
-      rebuild = "sudo -n darwin-rebuild --switch-generation \(generation)"
-    case (.rollback(let generation), .nixos):
-      rebuild = nixosGeneration(generation, sudo: "sudo -n ", nixEnv: "nix-env")
-    case (.rollback(let generation), .homeManager):
-      // A generation's own activation makes it current again.
-      rebuild = "\"$HOME\"/.local/state/nix/profiles/home-manager-\(generation)-link/activate"
-    case (.rollback, .custom): throw FleetError("Custom commands have no rollback")
-    }
-    var rev = "$(git rev-parse HEAD)"
-    if case .build(let commit) = action { rev = commit }
-    // A rollback switches generations and needs no checkout to stand in.
-    let script =
-      builds
-      ? "cd \(shellPath(repo)) || exit 1\n" + pull + "\n" + remoteFlakeAssignment(rev: rev)
-        + "\n" + rebuild
-      : rebuild
+    let script = try RebuildScript.remote(action, fleet: fleet, name: name)
     // On another machine the script runs on its own there, so it outlives
     // the connection and the app; on this Mac it runs under the app.
     let command = Command(
       local ? "/bin/sh" : "/usr/bin/true", local ? ["-lc", script] : [], timeout: rebuildTimeout)
     let remote = local ? nil : RemoteScript(ssh: machine.ssh!, script: script)
-    let label =
-      switch action {
-      case .sync: "Pull and switch \(name)"
-      case .rollback(let generation): "Switch \(name) back to generation \(generation)"
-      case .build(let commit): "Build and switch \(name) to \(commit.prefix(7))"
-      }
+    let label = RebuildScript.label(action, name: name)
     steps.append(
       DeploymentStep(
         label: label, command: command, checkouts: builds && local ? [expandHome(repo)] : [],
         remote: remote))
     return steps
-  }
-  /// Makes generation `number` of the NixOS system profile current again.
-  private static func nixosGeneration(_ number: UInt64, sudo: String, nixEnv: String) -> String {
-    let profile = "/nix/var/nix/profiles/system"
-    return "\(sudo)\(nixEnv) -p \(profile) --switch-generation \(number) || exit 1\n"
-      + "\(sudo)\(profile)/bin/switch-to-configuration switch"
   }
 }

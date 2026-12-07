@@ -25,7 +25,7 @@ import Testing
       "/bin/sh",
       [
         "-c",
-        Deployment.remoteFlakeAssignment(rev: "$(git rev-parse HEAD)") + "\nprintf '%s' \"$flake\"",
+        RebuildScript.flakeAssignment(rev: "$(git rev-parse HEAD)") + "\nprintf '%s' \"$flake\"",
       ],
       directory: path)
   ).checked()
