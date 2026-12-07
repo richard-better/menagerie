@@ -7,9 +7,17 @@ import syncLog from '../../../docs/screenshots/sync-log.png';
 import history from '../../../docs/screenshots/history.png';
 import trace from '../../../docs/screenshots/trace.png';
 import mark from '../../../assets/brand/menagerie-mark.svg?url';
+import versionFile from '../../../macos/VERSION?raw';
 
 const repository = 'https://github.com/richard-better/menagerie';
-const setup = repository + '#building-from-source';
+const version = versionFile.trim();
+// The release workflow publishes the version in macos/VERSION, so the site
+// built from the same commit names the file it published.
+const download = `${repository}/releases/latest/download/Menagerie-${version}.zip`;
+const install = [
+  { label: 'Homebrew', command: 'brew install --cask richard-better/tap/menagerie' },
+  { label: 'Agent', command: 'nix run github:richard-better/menagerie' },
+];
 const gallery = [
   { title: 'Fleet window', image: fleet, caption: 'Inspect a machine’s load, resources and services, and see how far behind it is.' },
   { title: 'Menu bar shortcuts', image: popover, caption: 'Sync a machine or open one of its services from the menu bar.' },
@@ -48,7 +56,24 @@ const features = [
             <p class="platform">Menagerie for macOS</p>
             <h1>Your personal fleet, from the menu bar.</h1>
             <p class="lede">Track the health, web services, and Nix configuration drift of your machines, with one-click rebuilds, rollbacks, and an embedded terminal.</p>
-            <a class="button" href={setup}>Build from source <span aria-hidden="true">↗</span></a>
+          </div>
+          <div class="stack">
+            <div class="stack__row">
+              <span class="stack__label">Download</span>
+              <span class="stack__value">Apple silicon, macOS 27 or later · {version}</span>
+              <a class="stack__action stack__action--primary" href={download} aria-label={`Download Menagerie ${version}`} title="Download">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8m0 0L4.75 7.25M8 10.5l3.25-3.25M3 13.5h10" /></svg>
+              </a>
+            </div>
+            {install.map(({ label, command }) => (
+              <div class="stack__row">
+                <span class="stack__label">{label}</span>
+                <span class="stack__value"><code title={command}>{command}</code></span>
+                <button type="button" class="stack__action" data-copy={command} aria-label={`Copy ${label} command`} title="Copy" hidden>
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" /></svg>
+                </button>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -67,6 +92,18 @@ const features = [
       </section>
     </main>
     <footer class="wrap"><span>Menagerie</span><a href={repository + '/blob/main/LICENSE'}>MIT license</a></footer>
+    <script>
+      // Copying needs a script; without one the commands stay selectable text.
+      for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+        button.hidden = false;
+        button.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(button.dataset.copy ?? '');
+          button.dataset.copied = '';
+          button.title = 'Copied';
+          setTimeout(() => { delete button.dataset.copied; button.title = 'Copy'; }, 1500);
+        });
+      }
+    </script>
   </body>
 </html>
 
@@ -83,11 +120,25 @@ const features = [
   .brand { display: inline-flex; align-items: center; gap: .6rem; margin-right: auto; font-size: 1.15rem; font-weight: 650; }
   .brand img { width: 2rem; filter: invert(1); }
   .button { display: inline-block; background: #f2f2f3; color: #18191b; padding: .65rem 1.15rem; border-radius: .5rem; font-weight: 550; }
-  .hero { padding-block: clamp(3rem, 6vw, 6rem) clamp(4rem, 8vw, 8rem); }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); align-items: end; gap: 3rem; padding-block: clamp(3rem, 6vw, 6rem) clamp(4rem, 8vw, 8rem); }
+  .stack { display: flex; flex-direction: column; border: 1px solid #f2f2f31a; border-radius: .8rem; background: #f2f2f306; overflow: hidden; }
+  .stack__row { display: grid; grid-template-columns: 6rem minmax(0, 1fr) 2.25rem; align-items: center; gap: 1rem; min-height: 3.25rem; padding: .4rem .5rem .4rem 1.1rem; }
+  .stack__row + .stack__row { border-top: 1px solid #f2f2f312; }
+  .stack__label { font-size: .85rem; font-weight: 560; }
+  .stack__value { min-width: 0; color: #8b8d93; font-size: .8rem; }
+  .stack__value code { display: block; overflow: hidden; color: #b9bbc0; font: .78rem ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; text-overflow: ellipsis; }
+  .stack__action { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; padding: 0; color: #f2f2f3; background: none; border: 1px solid #f2f2f324; border-radius: .55rem; cursor: pointer; transition: background-color .16s, border-color .16s; }
+  .stack__action[hidden] { display: none; }
+  .stack__action:hover { opacity: 1; background: #f2f2f30f; border-color: #f2f2f34d; }
+  .stack__action:focus-visible { outline: 3px solid #79a77e; outline-offset: 2px; }
+  .stack__action--primary { color: #18191b; background: #f2f2f3; border-color: #f2f2f3; }
+  .stack__action--primary:hover { background: #fff; border-color: #fff; }
+  .stack__action[data-copied] { color: #79a77e; border-color: #79a77e; }
+  .stack__action svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .platform { color: #b9bbc0; font-size: .85rem; margin: 0 0 1.5rem; }
   h1, h2 { margin: 0; font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; }
   h1 { font-size: clamp(3.5rem, 6.2vw, 6.25rem); line-height: .98; max-width: 11em; }
-  .lede { max-width: 34em; font-size: 1.13rem; color: #b9bbc0; margin: 1.5rem 0 2rem; }
+  .lede { max-width: 34em; font-size: 1.13rem; color: #b9bbc0; margin: 1.5rem 0 0; }
   .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem 2rem; padding-top: clamp(3rem, 5vw, 5rem); }
   figure { margin: 0; }
   .shot { display: grid; place-items: center; aspect-ratio: 1.8; background: #e6e7e9; border-radius: 1rem; padding: 1rem; }
@@ -98,7 +149,11 @@ const features = [
   h2 { font-size: 2.2rem; line-height: 1.1; }
   article p, figcaption p { color: #505258; margin: .5rem 0 0; }
   footer { justify-content: space-between; color: #505258; font-size: .875rem; padding-block: 2.5rem; }
+  @media (max-width: 64rem) {
+    .hero { grid-template-columns: 1fr; }
+  }
   @media (max-width: 48rem) {
+    .stack__row { grid-template-columns: 4.5rem minmax(0, 1fr) 2.25rem; gap: .75rem; }
     .gallery, .features { grid-template-columns: 1fr; }
     .features-link { display: none; }
   }
