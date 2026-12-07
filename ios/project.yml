@@ -10,6 +10,17 @@ packages:
   # The Mac app's package, for FleetKit: the fleet file and agent protocol.
   Menagerie:
     path: ../macos
+  # SSH to the fleet's machines, over Network.framework so the tailnet's VPN
+  # carries it.
+  swift-nio:
+    url: https://github.com/apple/swift-nio.git
+    from: 2.105.3
+  swift-nio-ssh:
+    url: https://github.com/apple/swift-nio-ssh.git
+    from: 0.15.3
+  swift-nio-transport-services:
+    url: https://github.com/apple/swift-nio-transport-services.git
+    from: 1.28.0
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -37,6 +48,12 @@ targets:
     dependencies:
       - package: Menagerie
         product: FleetKit
+      - package: swift-nio
+        product: NIOCore
+      - package: swift-nio-ssh
+        product: NIOSSH
+      - package: swift-nio-transport-services
+        product: NIOTransportServices
       - target: MenagerieWidget
     settings:
       base:
@@ -54,6 +71,19 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: me.richardb.menagerie-ios
             CFBundleURLSchemes: [menagerie]
+        # The fleet file can be dropped into the app's folder from Files or
+        # from a Mac's Finder.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # Agents and services answer plain HTTP on the tailnet: by bare host
+        # name, by IP address or by MagicDNS name.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
+        NSLocalNetworkUsageDescription: Menagerie reads your machines' agents and services.
   MenagerieWidget:
     type: app-extension
     platform: iOS
