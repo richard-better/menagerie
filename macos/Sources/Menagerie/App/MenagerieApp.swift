@@ -17,7 +17,8 @@ import SwiftUI
             live: model.observations[model.selected]?.report != nil,
             sequence: WindowTiming.shared.sequence))
     }
-    .defaultSize(width: 1000, height: 720)
+    // Wide enough for a 120-column terminal, which opens in this window.
+    .defaultSize(width: 940, height: 560)
     // A first launch has no fleet file, and a mark in the menu bar alone
     // would not say where to start.
     .defaultLaunchBehavior(

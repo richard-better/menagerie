@@ -2,7 +2,7 @@ import MenagerieCore
 import SwiftUI
 
 /// Memory, disk, battery and temperature as dot meters, in one column beside the
-/// load chart on wide windows or two columns under it otherwise.
+/// load chart on wide windows or in a row or two under it otherwise.
 struct ResourceGrid: View {
   struct Meter: Identifiable {
     var name: String
