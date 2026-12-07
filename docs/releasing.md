@@ -10,6 +10,10 @@ It runs on GitHub's `xcode-27` runner (macOS 27, Xcode 27.2). It refuses a versi
 
 The app has no updater of its own: Homebrew updates it with `brew upgrade --cask menagerie`.
 
+## Screenshots
+
+`docs/screenshots` holds the README's and the site's screenshots, each a whole window or the whole popover. Retake them for a release that changes what they show: build with `scripts/bundle`, run `scripts/gallery` (or `scripts/gallery --show-popover`), which opens a separate copy of the app on a made-up fleet, and capture each window with `screencapture -o -l <window id>`. Sync the home server to fill the sync log and its trace.
+
 ## Building a release locally
 
 `scripts/bundle --release` does the same on this Mac with the signing identity from the login keychain and the `menagerie` notarytool keychain profile (set `MENAGERIE_NOTARY_PROFILE` to use another). It writes to `target/release/`. Publish only from the workflow, so every release is built from a commit on `main`.

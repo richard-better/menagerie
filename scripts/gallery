@@ -1,0 +1,468 @@
+#!/usr/bin/env python3
+"""Run Menagerie against a made-up fleet, for the screenshots in docs/screenshots.
+
+    scripts/gallery                  # set up the fleet, start its agents, open the window
+    scripts/gallery --show-popover   # ...or open the popover instead
+
+It makes a disposable fleet under target/gallery: a configuration repository
+with a short history and a branch merged back, its origin, fake agents on
+loopback that report health, load and generations, and a machine whose sync
+runs a scripted rebuild that writes Nix's internal-json events, so the sync
+log and its trace look like a real one. The app is a copy of
+target/Menagerie.app (build it first with scripts/bundle) under its own bundle
+identifier, so the owner's running copy and its settings stay untouched.
+Quit with Control-C; it stops the agents and the gallery app.
+"""
+
+import hashlib
+import http.server
+import json
+import math
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DIR = ROOT / "target" / "gallery"
+APP = DIR / "Gallery.app"
+BUNDLE_ID = "me.richardb.menagerie.gallery"
+NOW = time.time()
+HOUR = 3600
+DAY = 24 * HOUR
+
+# The configuration history, oldest first: (message, age in seconds, branch).
+# The media branch is merged back into main.
+HISTORY = [
+    ("Start the fleet configuration", 30 * DAY, "main"),
+    ("Add the home server", 27 * DAY, "main"),
+    ("Join every machine to the tailnet", 24 * DAY, "main"),
+    ("Run the agent on every machine", 20 * DAY, "main"),
+    ("Share one set of SSH keys", 16 * DAY, "main"),
+    ("Collect garbage weekly", 12 * DAY, "main"),
+    ("Serve Grafana from the studio", 9 * DAY, "main"),
+    ("Add the studio workstation", 5 * DAY, "main"),
+    ("Register the greenhouse sensor", 4 * DAY, "main"),
+    ("Configure the media library", 3 * DAY + 5 * HOUR, "media"),
+    ("Enable hardware transcoding", 3 * DAY + 3 * HOUR, "media"),
+    ("Pin the home server's kernel", 3 * DAY, "main"),
+    ("Merge the media library", 2 * DAY - HOUR, "merge"),
+    ("Back up photos to the home server", 5 * HOUR, "main"),
+    ("Update nixpkgs", 40 * 60, "main"),
+]
+
+
+def git(*args, cwd, date=None):
+    env = dict(os.environ)
+    env.update(
+        GIT_AUTHOR_NAME="Menagerie",
+        GIT_AUTHOR_EMAIL="gallery@example.com",
+        GIT_COMMITTER_NAME="Menagerie",
+        GIT_COMMITTER_EMAIL="gallery@example.com",
+        GIT_CONFIG_GLOBAL="/dev/null",
+        GIT_CONFIG_NOSYSTEM="1",
+    )
+    if date is not None:
+        stamp = f"@{int(date)} +0000"
+        env.update(GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp)
+    return subprocess.run(
+        ["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def make_repos():
+    """The owner's checkout, its origin, and the home server's own checkout."""
+    origin, config, server = DIR / "origin.git", DIR / "config", DIR / "homeserver-config"
+    git("init", "--bare", "-b", "main", str(origin), cwd=DIR)
+    git("init", "-b", "main", str(config), cwd=DIR)
+    git("remote", "add", "origin", str(origin), cwd=config)
+    revs = []
+    for index, (message, age, branch) in enumerate(HISTORY):
+        when = NOW - age
+        if branch == "media" and revs and HISTORY[index - 1][2] != "media":
+            git("checkout", "-b", "media", cwd=config)
+        if branch == "main" and HISTORY[index - 1][2] == "media":
+            git("checkout", "main", cwd=config)
+        if branch == "merge":
+            git("merge", "--no-ff", "-m", message, "media", cwd=config, date=when)
+        else:
+            path = config / f"{index:02d}.nix"
+            path.write_text(f"# {message}\n{{ }}\n")
+            git("add", path.name, cwd=config)
+            git("commit", "-m", message, cwd=config, date=when)
+        revs.append(git("rev-parse", "HEAD", cwd=config))
+    git("branch", "-D", "media", cwd=config)
+    git("push", "-u", "origin", "main", cwd=config)
+    # The home server is one commit behind: its checkout stops before the last.
+    git("clone", "-b", "main", str(origin), str(server), cwd=DIR)
+    git("reset", "--hard", revs[-2], cwd=server)
+    # Relative, so its fetch in the sync log names no path on this Mac.
+    git("remote", "set-url", "origin", "../origin.git", cwd=server)
+    return revs
+
+
+def store_path(name):
+    """A store path for `name`, its hash in Nix's own alphabet."""
+    alphabet = "0123456789abcdfghijklmnpqrsvwxyz"
+    digest = hashlib.sha256(name.encode()).digest()
+    return "/nix/store/" + "".join(alphabet[b % 32] for b in digest[:32]) + "-" + name
+
+
+def rebuild_script():
+    """A home server rebuild as Nix tells it, timed to look like a real one."""
+    out = DIR / "rebuild"
+    lines = []
+
+    def nix(**event):
+        lines.append("printf '%s\\n' " + shell("@nix " + json.dumps(event, separators=(",", ":"))))
+
+    def say(text):
+        lines.append("printf '%s\\n' " + shell(text))
+
+    def wait(seconds):
+        lines.append(f"sleep {seconds}")
+
+    attr = "git+file:///home/me/config#nixosConfigurations.homeserver.config.system.build.toplevel"
+    cache = "https://cache.nixos.org"
+    say("building the system configuration...")
+    nix(
+        action="start",
+        id=1,
+        level=0,
+        parent=0,
+        text=f"evaluating derivation '{attr}'",
+        type=0,
+        fields=[],
+    )
+    wait(0.4)
+    nix(
+        action="start",
+        id=2,
+        level=3,
+        parent=0,
+        text="fetching github:NixOS/nixpkgs/5e2a59a",
+        type=0,
+        fields=[],
+    )
+    wait(2.1)
+    nix(action="stop", id=2)
+    wait(4.6)
+    nix(action="stop", id=1)
+    nix(action="start", id=3, level=4, parent=0, text="", type=102, fields=[])
+    for query in range(4, 10):
+        nix(action="start", id=query, level=5, parent=3, text="", type=109, fields=[])
+    wait(0.9)
+    for query in range(4, 10):
+        nix(action="stop", id=query)
+    downloads = ["jellyfin-10.11.2", "jellyfin-web-10.11.2", "ffmpeg-full-7.1.2", "linux-6.12.41"]
+    for offset, name in enumerate(downloads):
+        path = store_path(name)
+        nix(
+            action="start",
+            id=20 + offset,
+            level=4,
+            parent=3,
+            text=f"copying path '{path}' from '{cache}'",
+            type=108,
+            fields=[path, cache],
+        )
+        wait(0.5)
+    wait(1.8)
+    for offset in range(len(downloads)):
+        nix(action="stop", id=20 + offset)
+        wait(0.7)
+    builds = [
+        ("photo-backup-units", ["unpackPhase", "installPhase"], 1.6),
+        ("etc", ["buildPhase"], 1.1),
+        ("nixos-system-homeserver-26.05", ["buildPhase", "installPhase"], 2.4),
+    ]
+    for offset, (name, phases, seconds) in enumerate(builds):
+        build_id = 40 + offset
+        drv = store_path(name + ".drv")
+        nix(
+            action="start",
+            id=build_id,
+            level=3,
+            parent=3,
+            text=f"building '{drv}'",
+            type=105,
+            fields=[drv, "", 1, 1],
+        )
+        for phase in phases:
+            nix(action="result", id=build_id, type=104, fields=[phase])
+            wait(round(seconds / len(phases), 2))
+        nix(action="stop", id=build_id)
+    nix(action="stop", id=3)
+    for line, seconds in [
+        ("activating the configuration...", 0.5),
+        ("setting up /etc...", 0.4),
+        ("reloading user units for me...", 0.9),
+        ("restarting the following units: jellyfin.service", 0),
+        ("starting the following units: photo-backup.timer", 1.6),
+        ("restarting sysinit-reactivation.target", 0.5),
+    ]:
+        say(line)
+        if seconds:
+            wait(seconds)
+    out.write_text("#!/bin/sh\n" + "\n".join(lines) + "\n")
+    out.chmod(0o755)
+    return out
+
+
+def shell(text):
+    return "'" + text.replace("'", "'\"'\"'") + "'"
+
+
+def write_shell():
+    """A plain zsh for the terminal, which shows a short Git session at start,
+    so the screenshot carries none of the owner's own prompt or history."""
+    home = DIR / "shell"
+    home.mkdir()
+    prompt = "%F{green}me@homeserver%f %F{blue}~/config%f %F{yellow}main%f > "
+    commands = ["git status --short --branch", "git log --oneline --graph -12 origin/main"]
+    session = "".join(
+        f"print -P {shell(prompt)}{shell(command)}\n{command}\n" for command in commands
+    )
+    (home / ".zshrc").write_text(
+        f"unset HISTFILE\nexport GIT_PAGER=cat\nPROMPT={shell(prompt)}\nRPROMPT=\n" + session
+    )
+    return home
+
+
+def write_fleet(rebuild, ports):
+    def agent(name):
+        return f"http://127.0.0.1:{ports[name]}"
+
+    health = f"http://127.0.0.1:{ports['studio']}/ok"
+    fleet = f"""\
+version: 1
+repo: {DIR / "config"}
+branch: main
+machines:
+  studio:
+    role: Workstation
+    device: desktop
+    agent: {agent("studio")}
+    sync: {{ preset: nix-darwin, repo: {DIR / "config"} }}
+    services:
+      - {{ name: Grafana, url: "http://studio:3000", health: "{health}" }}
+  homeserver:
+    role: Media server
+    device: server
+    agent: {agent("homeserver")}
+    sync: {{ preset: custom, repo: {DIR / "homeserver-config"}, command: {rebuild} }}
+    services:
+      - {{ name: Jellyfin, icon: jellyfin, url: "http://homeserver:8096", health: "{health}" }}
+      - {{ name: Sonarr, icon: sonarr, url: "http://homeserver:8989", health: "{health}" }}
+      - {{ name: Radarr, icon: radarr, url: "http://homeserver:7878", health: "{health}" }}
+      - {{ name: qBittorrent, icon: qbittorrent, url: "http://homeserver:8080", health: "{health}" }}
+  greenhouse:
+    role: Sensors
+    device: raspberry-pi
+    agent: {agent("greenhouse")}
+    services:
+      - {{ name: Home Assistant, icon: home-assistant, url: "http://greenhouse:8123" }}
+"""
+    path = DIR / "fleet.yaml"
+    path.write_text(fleet)
+    return path
+
+
+# What each agent reports. `load` scales the working day and `job` is a
+# nightly job's extra load; memory is in GiB and disk in GB, used and total;
+# generations are (number, index into HISTORY), the running one last.
+MACHINES = {
+    "studio": dict(
+        host="studio",
+        os="macOS",
+        version="27.2",
+        uptime=3 * DAY + 4 * HOUR,
+        cpus=12,
+        load=3.2,
+        job=1.5,
+        memory=(21.4, 64),
+        disk=(612, 1000),
+        temperature=46,
+        battery=None,
+        generations=[(10, 6), (11, 7), (12, 8), (13, 12), (14, 14)],
+    ),
+    "homeserver": dict(
+        host="homeserver",
+        os="NixOS",
+        version="26.05",
+        uptime=12 * DAY,
+        cpus=8,
+        load=1.6,
+        job=2.6,
+        memory=(9.8, 32),
+        disk=(3100, 8000),
+        temperature=52,
+        battery=None,
+        generations=[(38, 3), (39, 5), (40, 8), (41, 11), (42, 12), (43, 13)],
+    ),
+}
+
+
+def status(name, revs):
+    machine = MACHINES[name]
+    now = int(time.time() * 1000)
+    base = machine["load"]
+
+    def load_at(at):
+        # A quiet night with one busy job, a working day, and some noise.
+        local = time.localtime(at / 1000)
+        hour = local.tm_hour + local.tm_min / 60
+        job = machine["job"] * math.exp(-(((hour - 3) / 0.6) ** 2))
+        day = 1.1 * math.exp(-(((hour - 15) / 4.5) ** 2))
+        noise = 0.18 * math.sin(at / 3_600_000 * 7.3) + 0.12 * math.sin(at / 3_600_000 * 23.9)
+        return round(max(0.05, base * (0.25 + day + noise) + job), 2)
+
+    history = [
+        {"at": now - minute * 60_000, "value": load_at(now - minute * 60_000)}
+        for minute in range(24 * 60, 0, -1)
+    ]
+    one = load_at(now)
+    gb, gib = 1_000_000_000, 1 << 30
+
+    def probe(value, every=5):
+        return {"value": value, "at": now, "every_s": every, "error": None}
+
+    generations = [
+        {"number": number, "rev": revs[index], "dirty": False}
+        for number, index in machine["generations"]
+    ]
+    running = generations[-1]
+    return {
+        "version": 1,
+        "host": machine["host"],
+        "agent": {"version": "0.1.0", "now": now},
+        "probes": {
+            "load": probe(
+                {
+                    "one": one,
+                    "five": round(one * 0.9, 2),
+                    "fifteen": round(one * 0.8, 2),
+                    "cpus": machine["cpus"],
+                }
+            ),
+            "memory": probe(
+                {
+                    "used_bytes": int(machine["memory"][0] * gib),
+                    "total_bytes": int(machine["memory"][1] * gib),
+                }
+            ),
+            "disk": probe(
+                {
+                    "used_bytes": int(machine["disk"][0] * gb),
+                    "total_bytes": int(machine["disk"][1] * gb),
+                },
+                60,
+            ),
+            "battery": probe(machine["battery"], 30),
+            "temperature": probe({"celsius": machine["temperature"]}, 10),
+            "revision": probe(
+                {
+                    "rev": running["rev"],
+                    "dirty": False,
+                    "generation": running["number"],
+                    "source": "configurationRevision",
+                    "generations": generations,
+                },
+                10,
+            ),
+            "system": probe(
+                {
+                    "os": machine["os"],
+                    "os_version": machine["version"],
+                    "uptime_s": machine["uptime"],
+                },
+                60,
+            ),
+        },
+        "load_history": history,
+    }
+
+
+def serve(name, port, revs):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/ok":
+                body = b"ok"
+            elif self.path == "/status" and name in MACHINES:
+                body = json.dumps(status(name, revs)).encode()
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def make_app():
+    source = ROOT / "target" / "Menagerie.app"
+    if not source.exists():
+        sys.exit("Build target/Menagerie.app first with scripts/bundle.")
+    shutil.copytree(source, APP, symlinks=True)
+    # Numbers and dates as the README's readers expect them. Passed as
+    # arguments instead, they keep the window from opening at launch.
+    subprocess.run(["defaults", "delete", BUNDLE_ID], capture_output=True)
+    for key, value in [("AppleLocale", ["en_GB"]), ("AppleLanguages", ["-array", "en-GB"])]:
+        subprocess.run(["defaults", "write", BUNDLE_ID, key, *value], check=True)
+    info_path = APP / "Contents" / "Info.plist"
+    info = plistlib.loads(info_path.read_bytes())
+    info["CFBundleIdentifier"] = BUNDLE_ID
+    info_path.write_bytes(plistlib.dumps(info))
+    identity = subprocess.run(
+        ["codesign", "-dvv", str(source)], capture_output=True, text=True
+    ).stderr
+    authority = next(
+        line.split("=", 1)[1] for line in identity.splitlines() if line.startswith("Authority=")
+    )
+    subprocess.run(
+        ["codesign", "--force", "--deep", "--options", "runtime", "--sign", authority, str(APP)],
+        check=True,
+        capture_output=True,
+    )
+
+
+# greenhouse's agent is never started, so it shows as offline.
+PORTS = {"studio": 19184, "homeserver": 19185, "greenhouse": 19186}
+
+
+def main():
+    shutil.rmtree(DIR, ignore_errors=True)
+    DIR.mkdir(parents=True)
+    revs = make_repos()
+    fleet = write_fleet(rebuild_script(), PORTS)
+    make_app()
+    for name in MACHINES:
+        serve(name, PORTS[name], revs)
+    env = dict(os.environ, MENAGERIE_FLEET=str(fleet), SHELL="/bin/zsh", ZDOTDIR=str(write_shell()))
+    app = subprocess.Popen(
+        [str(APP / "Contents" / "MacOS" / "Menagerie"), *(sys.argv[1:] or ["--show-window"])],
+        env=env,
+    )
+    print(f"Gallery app running as PID {app.pid}, fleet at {fleet}", flush=True)
+    try:
+        app.wait()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if app.poll() is None:
+            app.terminate()
+
+
+if __name__ == "__main__":
+    main()
