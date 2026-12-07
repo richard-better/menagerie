@@ -240,10 +240,20 @@ func overRealSSHAJobOutlivesItsConnectionAndCancels() async throws {
   await #expect(throws: (any Error).self) { try await first.value }
   let job = try #require(jobs.withLock { $0 }.first)
   let again = OutputBuffer()
+  let times = Mutex<[Date]>([])
   try await blocking {
-    try Remote.follow(job, shell: shell, timeout: 120, cancel: Cancellation()) { again.append($0) }
+    try Remote.follow(
+      job, shell: shell, timeout: 120, cancel: Cancellation(),
+      stamped: { line, time in
+        times.withLock { $0.append(time) }
+        again.append(line + "\n")
+      }
+    ) { again.append($0) }
   }.value
   #expect(again.text.hasPrefix("quote 'and' /") && again.text.hasSuffix("finished\n"))
+  // Whatever awk the machine has, each line carries a time near now.
+  #expect(times.withLock { $0.count } == 2)
+  #expect(times.withLock { $0 }.allSatisfy { abs($0.timeIntervalSinceNow) < 60 })
 
   let cancel = Cancellation()
   let stopped = OutputBuffer()

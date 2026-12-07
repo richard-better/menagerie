@@ -1,8 +1,10 @@
 import Foundation
 
 /// Reads a rebuild's log on another machine. A log that opens with
-/// `menagerie-timed 1` has each line after it written as `<seconds> <line>`,
-/// the time on that machine's clock; a log from before stamping is plain text.
+/// `menagerie-timed 1` has each line after it written as `<time> <line>`, the
+/// time on that machine's clock; a log from before stamping is plain text.
+/// awk's `srand` gives the time in whole seconds in most awks, but mawk gives
+/// it in nanoseconds, so a time too large for seconds is scaled down to them.
 public struct StampedLines: Sendable {
   public enum Piece: Equatable, Sendable {
     case text(String)
@@ -43,9 +45,18 @@ public struct StampedLines: Sendable {
     return mode == .stamped ? [Self.piece(Substring(pending))] : [.text(pending)]
   }
   private static func piece(_ line: Substring) -> Piece {
-    guard let space = line.firstIndex(of: " "), let seconds = TimeInterval(line[..<space]) else {
+    guard let space = line.firstIndex(of: " "), let stamp = Double(line[..<space]) else {
       return .text(line + "\n")
     }
-    return .line(String(line[line.index(after: space)...]), Date(timeIntervalSince1970: seconds))
+    let rest = String(line[line.index(after: space)...])
+    guard let time = time(stamp) else { return .text(rest + "\n") }
+    return .line(rest, time)
+  }
+  /// Seconds since 1970 between 2001 and 2286, from seconds or a thousand,
+  /// million or billion times finer; anything else is no time at all.
+  static func time(_ stamp: Double) -> Date? {
+    var seconds = stamp
+    while seconds >= 1e10 { seconds /= 1000 }
+    return seconds >= 1e9 ? Date(timeIntervalSince1970: seconds) : nil
   }
 }

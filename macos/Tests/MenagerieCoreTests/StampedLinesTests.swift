@@ -6,6 +6,14 @@ import Testing
 private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
 
+@Test func mawksNanosecondsReadAsTheSameTimeAndNonsenseAsNone() {
+  var stamped = StampedLines()
+  #expect(
+    stamped.feed("menagerie-timed 1\n1800000002500000000 mawk\n1800000003250 ms\n42 seed\n") == [
+      .line("mawk", at(2.5)), .line("ms", at(3.25)), .text("seed\n"),
+    ])
+}
+
 @Test func stampedLinesCarryTheMachinesTimeAndPlainLogsPassThrough() {
   var stamped = StampedLines()
   #expect(stamped.feed("menagerie-ti") == [])
