@@ -1,12 +1,12 @@
 # Releasing
 
-[`Release`](../.github/workflows/release.yml) publishes the version in `macos/VERSION`. Bump that file on `main`, push, then start the workflow from the Actions tab or with:
+[`Release`](../.github/workflows/release.yml) publishes the version in `macos/VERSION`. Bump that file on `main`, add a `## <version> - <date>` section to [`CHANGELOG.md`](../CHANGELOG.md), which becomes the release notes, push, then start the workflow from the Actions tab or with:
 
 ```sh
 gh workflow run release.yml --repo richard-better/menagerie
 ```
 
-It runs on GitHub's `xcode-27` runner (macOS 27, Xcode 27.2). It refuses a version that already has a release, runs the Swift tests and lint, imports the Developer ID certificate into a keychain of its own, and runs `scripts/bundle --release`. That signs the app, notarizes it with the App Store Connect API key, staples the ticket, and writes `Menagerie-<version>.zip` and `SHA256SUMS`. The workflow publishes them as the GitHub release `v<version>`, marked latest, with generated notes. It then starts [`richard-better/homebrew-tap`](https://github.com/richard-better/homebrew-tap)'s update workflow for the `menagerie` cask, which checks the ZIP against `SHA256SUMS` and moves the cask on. The tap also runs that update every day, so without `HOMEBREW_TAP_TOKEN` the cask follows within a day.
+It runs on GitHub's `xcode-27` runner (macOS 27, Xcode 27.2). It refuses a version that already has a release, runs the Swift tests and lint, imports the Developer ID certificate into a keychain of its own, and runs `scripts/bundle --release`. That signs the app, notarizes it with the App Store Connect API key, staples the ticket, and writes `Menagerie-<version>.zip` and `SHA256SUMS`. The workflow publishes them as the GitHub release `v<version>`, marked latest, with the changelog's section for that version as its notes; it refuses a version the changelog has no section for. It then starts [`richard-better/homebrew-tap`](https://github.com/richard-better/homebrew-tap)'s update workflow for the `menagerie` cask, which checks the ZIP against `SHA256SUMS` and moves the cask on. The tap also runs that update every day, so without `HOMEBREW_TAP_TOKEN` the cask follows within a day.
 
 The app has no updater of its own: Homebrew updates it with `brew upgrade --cask menagerie`.
 

@@ -1,0 +1,30 @@
+# Changelog
+
+What changed in each release of the Mac app. The agent is unchanged since 0.1.0.
+
+## 0.2.0 - 2026-12-07
+
+### Added
+
+- **Sync trace.** A sync's log can switch to its trace from Log/Trace in the toolbar: how long it spent evaluating, checking binary caches, building and activating, then every step, build and download as a bar on one timeline. Work that takes a large share of a long sync has its time in amber, and a running sync's bars grow as it runs.
+- **Build times in the history.** Each finished sync's trace is kept with the generation it built, the newest 20 per machine. A generation's badge says how long building it took, and Show Build Trace in a commit's menu opens that build's trace.
+- **Rebuilds log Nix's events.** `darwin-rebuild`, `nixos-rebuild` and `home-manager` run with `--log-format internal-json`, which gives the trace its detail. The log still reads as Nix would have printed it.
+- **Times from the machine.** A rebuild on another machine writes each log line with that machine's time, so a trace is right even when the log is followed later, after a dropped connection or a relaunch.
+- **Waiting for Tailscale.** A sync held by Tailscale SSH in check mode waits for you to sign in instead of failing. The sync log's toolbar offers Sign In to Tailscale, then Sync Again once the sign-in page is open.
+- **Fleet actions with one machine.** A window with one machine has no device column, so Refresh and Edit Fleet File sit in its toolbar instead.
+
+### Changed
+
+- The fleet window opens at 940x560, wide enough for a 120-column terminal. The meters sit under the load chart unless the window is wide.
+- The popover keeps a line under a machine only for a sync that failed, not one that succeeded or was cancelled.
+- Hovering a service icon in the popover shows the service's name. Tooltips did not appear, because the popover opens without activating the app.
+- The popover's row highlights follow its rounded corners.
+
+### Fixed
+
+- Only the connection's own banner can supply the Sign In to Tailscale link. Before, a build that printed Tailscale's prompt could put a link of its own behind the button.
+- A trace from a machine whose awk is mawk, as on Debian, has the right times.
+
+## 0.1.0 - 2026-11-30
+
+The first release: the native Swift menu bar app for macOS 27, with fleet health and drift, one-click sync and rollback, detached remote rebuilds, the commit graph, and the embedded Ghostty terminal.
