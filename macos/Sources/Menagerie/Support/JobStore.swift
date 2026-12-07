@@ -12,6 +12,8 @@ final class JobStore: Sendable {
     var machine: String
     var action: Deployment.Action
     var job: RemoteJob
+    /// The generation the machine ran as the rebuild started.
+    var generationBefore: UInt64?
   }
   private let url: URL?
   private let records: Mutex<[Record]>

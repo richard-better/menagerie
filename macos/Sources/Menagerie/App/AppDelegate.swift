@@ -3,7 +3,7 @@ import MenagerieCore
 import SwiftUI
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
-  let model = Model(store: .standard)
+  let model = Model(store: .standard, traces: .standard)
   private var item: NSStatusItem!
   private let popover = NSPopover()
   private var terminating = false

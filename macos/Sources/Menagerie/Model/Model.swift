@@ -32,6 +32,15 @@ import Observation
   /// its history, its terminal, or its sync's log. Nil shows the fleet.
   var focus: Focus?
   enum Focus: Equatable { case history, terminal, sync }
+  /// The traces of finished jobs, oldest first.
+  private(set) var traceRecords: [TraceStore.Record] = []
+  /// The newest trace of a successful build that made `generation` on `name`.
+  func buildTrace(_ name: String, generation: UInt64) -> TraceStore.Record? {
+    traceRecords.last {
+      $0.fleet == fleetPath && $0.machine == name && $0.generation == generation
+        && $0.failure == nil
+    }
+  }
   /// Machines whose terminal is in a window of its own rather than the panel.
   var detachedTerminals: Set<String> = []
   /// The commit a machine reports it was built from, while its report is fresh.
@@ -197,13 +206,16 @@ import Observation
   let fleetPath: String
   private let notifications: DeploymentNotifications
   private let store: JobStore
+  private let traceStore: TraceStore
   init(
     path: String = Fleet.path, notifications: DeploymentNotifications = .shared,
-    store: JobStore = JobStore()
+    store: JobStore = JobStore(), traces: TraceStore = TraceStore()
   ) {
     fleetPath = path
     self.notifications = notifications
     self.store = store
+    traceStore = traces
+    traceRecords = traces.records
   }
   private var started = false
   private var polling = false
@@ -396,9 +408,12 @@ import Observation
     let store = store
     let fleet = fleetPath
     let action = job.action
+    let before = job.generationBefore
     return Remote.Observer(
       began: { remote in
-        store.add(JobStore.Record(fleet: fleet, machine: name, action: action, job: remote))
+        store.add(
+          JobStore.Record(
+            fleet: fleet, machine: name, action: action, job: remote, generationBefore: before))
         Task { @MainActor in job.remote = remote }
       },
       ended: { remote in
@@ -411,6 +426,7 @@ import Observation
     let logUpdates = Task {
       while job.running {
         job.text = job.output.text
+        job.trace = job.output.trace
         if job.signIn != job.output.signIn { job.signIn = job.output.signIn }
         try? await Task.sleep(for: .milliseconds(200))
       }
@@ -426,7 +442,9 @@ import Observation
     job.running = false
     logUpdates.cancel()
     job.signIn = nil
+    job.output.finish()
     job.text = job.output.text
+    job.trace = job.output.trace
     // A job left running as the app quits has not finished.
     guard !job.cancel.isLeaving else { return }
     await notifications.completed(machine: name, action: job.action, failure: failure)
@@ -450,6 +468,7 @@ import Observation
     resolvingCheckout = true
     selected = name
     let job = Job(action: action)
+    job.generationBefore = runningGeneration(name)
     jobs[name] = job
     let observer = observer(name, job)
     let run =
@@ -458,7 +477,7 @@ import Observation
         try await Task.detached {
           try Deployment.run(
             steps, cancel: cancellation, remote: observer, signIn: { buffer.signIn = $0 },
-            output: { buffer.append($0) })
+            stamped: { buffer.append(line: $0, at: $1) }, output: { buffer.append($0) })
         }.value
       }
     return Task {
@@ -474,7 +493,25 @@ import Observation
       }
       mutatingCheckouts.subtract(paths)
       await poll()
+      keepTrace(name, job)
     }
+  }
+  /// Saves a finished job's trace, with the generation a successful build
+  /// made: a new one the poll after it has just reported. A build that made
+  /// none, or that started before the machine reported a generation, names none.
+  private func keepTrace(_ name: String, _ job: Job) {
+    guard !job.cancel.isLeaving, !job.running, let start = job.trace.start else { return }
+    let failure = job.result == "Succeeded" ? nil : job.result
+    var generation = failure == nil ? runningGeneration(name) : nil
+    if case .rollback = job.action { generation = nil }
+    if job.generationBefore == nil || generation == job.generationBefore { generation = nil }
+    traceStore.add(
+      TraceStore.Record(
+        id: UUID(), fleet: fleetPath, machine: name, action: job.action, failure: failure,
+        generation: generation, start: start,
+        duration: job.trace.duration(at: start)),
+      trace: job.trace)
+    traceRecords = traceStore.records
   }
   /// The record of a rebuild on `name` that can still be followed: the machine
   /// is in the fleet, at the destination the rebuild was started on.
@@ -502,7 +539,7 @@ import Observation
         try Remote.follow(
           remote, shell: Remote.ssh(remote.ssh), timeout: Deployment.rebuildTimeout,
           cancel: cancellation, observer: observer, signIn: { buffer.signIn = $0 },
-          output: { buffer.append($0) })
+          stamped: { buffer.append(line: $0, at: $1) }, output: { buffer.append($0) })
       }.value
     }
   /// Shows a rebuild already running on another machine as that machine's job.
@@ -510,6 +547,7 @@ import Observation
     let name = record.machine
     let job = Job(action: record.action)
     job.remote = record.job
+    job.generationBefore = record.generationBefore
     job.append("▸ Following the \(record.action.noun) already running on \(name)\n")
     jobs[name] = job
     let observer = observer(name, job)
@@ -517,6 +555,7 @@ import Observation
     return Task {
       await track(name, job) { try await following(record.job, job.cancel, job.output, observer) }
       await poll()
+      keepTrace(name, job)
     }
   }
   func loadChanges() {
