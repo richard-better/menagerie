@@ -6,11 +6,13 @@ Menagerie tracks each machine's health, services, and how far its Nix configurat
 
 | Fleet window | Menu bar shortcuts |
 | --- | --- |
-| [![Fleet window](docs/screenshots/fleet.png)](docs/screenshots/fleet.png)<br>Inspect the selected machine and its services. | [![Menu bar shortcuts](docs/screenshots/popover.png)](docs/screenshots/popover.png)<br>Open a service directly from its machine’s row. |
-| **Embedded terminal** | **Sync log** |
-| [![Embedded terminal](docs/screenshots/terminal.png)](docs/screenshots/terminal.png)<br>Run Git commands in the machine’s configuration checkout. | [![Sync log](docs/screenshots/sync-log.png)](docs/screenshots/sync-log.png)<br>Follow the push, pull, and rebuild output. |
-| **Commit tree** | **Load history** |
-| [![Commit tree](docs/screenshots/history.png)](docs/screenshots/history.png)<br>Trace branches and merges in the configuration history. | [![Load history](docs/screenshots/load.png)](docs/screenshots/load.png)<br>Switch between one hour and 24 hours of CPU load. |
+| [![Fleet window](docs/screenshots/fleet.png)](docs/screenshots/fleet.png)<br>Inspect a machine's load, resources and services, and see how far behind it is. | [![Menu bar shortcuts](docs/screenshots/popover.png)](docs/screenshots/popover.png)<br>Sync a machine or open one of its services from the menu bar. |
+| **Sync log** | **Sync trace** |
+| [![Sync log](docs/screenshots/sync-log.png)](docs/screenshots/sync-log.png)<br>Follow the push, pull and rebuild as it runs. | [![Sync trace](docs/screenshots/trace.png)](docs/screenshots/trace.png)<br>See where a sync's time went: evaluation, downloads, builds and activation. |
+| **Commit graph** | **Embedded terminal** |
+| [![Commit graph](docs/screenshots/history.png)](docs/screenshots/history.png)<br>See which commit each machine runs, and roll back to a generation. | [![Embedded terminal](docs/screenshots/terminal.png)](docs/screenshots/terminal.png)<br>Run Git commands in the machine's configuration checkout. |
+
+The screenshots show a made-up fleet that `scripts/gallery` sets up.
 
 ## Highlights
 

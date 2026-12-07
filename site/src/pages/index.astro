@@ -2,21 +2,21 @@
 import '@fontsource/instrument-serif/latin-400.css';
 import fleet from '../../../docs/screenshots/fleet.png';
 import popover from '../../../docs/screenshots/popover.png';
-import load from '../../../docs/screenshots/load.png';
 import terminal from '../../../docs/screenshots/terminal.png';
 import syncLog from '../../../docs/screenshots/sync-log.png';
 import history from '../../../docs/screenshots/history.png';
+import trace from '../../../docs/screenshots/trace.png';
 import mark from '../../../assets/brand/menagerie-mark.svg?url';
 
 const repository = 'https://github.com/richard-better/menagerie';
 const setup = repository + '#building-from-source';
 const gallery = [
-  { title: 'Fleet window', image: fleet, caption: 'Inspect the selected machine and its services.' },
-  { title: 'Menu bar shortcuts', image: popover, caption: 'Open a service directly from its machine’s row.' },
+  { title: 'Fleet window', image: fleet, caption: 'Inspect a machine’s load, resources and services, and see how far behind it is.' },
+  { title: 'Menu bar shortcuts', image: popover, caption: 'Sync a machine or open one of its services from the menu bar.' },
+  { title: 'Sync log', image: syncLog, caption: 'Follow the push, pull and rebuild as it runs.' },
+  { title: 'Sync trace', image: trace, caption: 'See where a sync’s time went: evaluation, downloads, builds and activation.' },
+  { title: 'Commit graph', image: history, caption: 'See which commit each machine runs, and roll back to a generation.' },
   { title: 'Embedded terminal', image: terminal, caption: 'Run Git commands in the machine’s configuration checkout.' },
-  { title: 'Sync log', image: syncLog, caption: 'Follow the push, pull, and rebuild output.' },
-  { title: 'Commit tree', image: history, caption: 'Trace branches and merges in the configuration history.' },
-  { title: 'Load history', image: load, caption: 'Switch between one hour and 24 hours of CPU load.' },
 ];
 const features = [
   ['Sync and roll back', 'Rebuild machines with nix-darwin, NixOS, Home Manager, or a custom command. Roll back to a previous generation directly from the commit graph.'],
