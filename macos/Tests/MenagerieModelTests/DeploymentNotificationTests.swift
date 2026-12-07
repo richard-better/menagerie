@@ -56,7 +56,7 @@ func deploymentCompletionNotifiesForSyncAndRollback(fails: Bool) async throws {
   #expect(requests == 1)
 }
 
-@MainActor @Test func aSyncHeldByTailscaleKeepsItsSignInLink() async throws {
+@MainActor @Test func aSyncHeldByTailscaleOffersItsSignInLinkWhileItWaits() async throws {
   let repo = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
   defer { try? FileManager.default.removeItem(at: repo) }
@@ -66,9 +66,19 @@ func deploymentCompletionNotifiesForSyncAndRollback(fails: Bool) async throws {
   model.fleet = try Fleet.parse(
     "version: 1\nmachines: {test: {agent: 'http://localhost:9184', sync: {preset: nix-darwin, repo: '\(repo.path)'}}}"
   )
-  let link = try #require(URL(string: "https://login.tailscale.com/a/abc123"))
-  await model.deploy("test", action: .sync, run: { _, _, _ in throw SignInRequired(url: link) })?
-    .value
-  #expect(model.jobs["test"]?.signIn == link)
-  #expect(model.jobs["test"]?.result?.hasPrefix("Tailscale needs you to sign in") == true)
+  let signedIn = Cancellation()
+  let task = model.deploy("test", action: .sync) { _, _, buffer in
+    buffer.append(
+      "# Tailscale SSH requires an additional check.\n# To authenticate, visit: https://login.tailscale.com/a/abc123\n"
+    )
+    while !signedIn.isCancelled { try await Task.sleep(for: .milliseconds(20)) }
+    buffer.append("switched\n")
+  }
+  while model.jobs["test"]?.signIn == nil { try await Task.sleep(for: .milliseconds(20)) }
+  #expect(model.jobs["test"]?.signIn?.absoluteString == "https://login.tailscale.com/a/abc123")
+  #expect(model.jobs["test"]?.running == true)
+  signedIn.cancel()
+  await task?.value
+  #expect(model.jobs["test"]?.signIn == nil)
+  #expect(model.jobs["test"]?.result == "Succeeded")
 }

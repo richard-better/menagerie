@@ -74,22 +74,12 @@ public enum Deployment {
           timeout: rebuildTimeout, cancel: cancel, observer: remote, output: output)
         continue
       }
-      let watch = SignInWatch()
-      let stepCancel = Cancellation(parent: cancel)
-      do {
-        let watched: @Sendable (String) -> Void = { chunk in
-          output(chunk)
-          if watch.scan(chunk) != nil { stepCancel.cancel() }
-        }
-        let result =
-          try step.administrator
-          ? Administrator.run(step.command, cancel: stepCancel, output: watched)
-          : Runner.run(step.command, cancel: stepCancel, output: watched)
-        _ = try result.checked()
-      } catch {
-        if let url = watch.url { throw SignInRequired(url: url) }
-        throw error
-      }
+      // Tailscale may hold the connection for a sign-in; the step waits for it.
+      let result =
+        try step.administrator
+        ? Administrator.run(step.command, cancel: cancel, output: output)
+        : Runner.run(step.command, cancel: cancel, output: output)
+      _ = try result.checked()
     }
   }
   public static func flakeURL(

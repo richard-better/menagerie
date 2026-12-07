@@ -156,13 +156,9 @@ public enum Remote {
     guard job.isValid else { throw FleetError("Invalid job id") }
     var job = job
     observer.began(job)
-    let watch = SignInWatch()
-    let starting = Cancellation(parent: cancel)
     let result: CommandResult
     do {
-      result = try Runner.run(shell(startScript(job.id), Data(script.utf8), 60), cancel: starting) {
-        if watch.scan($0) != nil { starting.cancel() }
-      }
+      result = try start(job, script: script, shell: shell, cancel: cancel)
     } catch {
       // Leaving mid-start, the job may or may not be running: its record
       // stays, and the next launch finds out.
@@ -170,7 +166,6 @@ public enum Remote {
       // A start the user cancelled may still have gone through.
       if cancel.isCancelled { _ = try? Runner.run(shell(cancelScript(job.id), Data(), 30)) }
       observer.ended(job)
-      if let url = watch.url { throw SignInRequired(url: url) }
       throw error
     }
     if result.status == 4,
@@ -191,6 +186,44 @@ public enum Remote {
       job, shell: shell, timeout: timeout, cancel: cancel, observer: observer, output: output)
   }
 
+  /// Runs the start script. It has a minute, and a connection Tailscale holds
+  /// for a sign-in has as long as Tailscale holds it, 30 minutes, on top.
+  private static func start(
+    _ job: RemoteJob, script: String, shell: Shell, cancel: Cancellation
+  ) throws -> CommandResult {
+    let deadline = Mutex(awakeSeconds() + 60)
+    let watch = SignInWatch()
+    let starting = Cancellation(parent: cancel)
+    let timedOut = Atomic(false)
+    let done = Atomic(false)
+    let watcherDone = DispatchSemaphore(value: 0)
+    // Cancellation is a flag to poll, and the connection below blocks.
+    Thread.detachNewThread {
+      defer { watcherDone.signal() }
+      while !done.load(ordering: .acquiring) {
+        if awakeSeconds() > deadline.withLock({ $0 }) {
+          timedOut.store(true, ordering: .releasing)
+          starting.cancel()
+          return
+        }
+        usleep(100_000)
+      }
+    }
+    defer {
+      done.store(true, ordering: .releasing)
+      watcherDone.wait()
+    }
+    do {
+      return try Runner.run(
+        shell(startScript(job.id), Data(script.utf8), .infinity), cancel: starting
+      ) {
+        if watch.scan($0) != nil { deadline.withLock { $0 = awakeSeconds() + 60 + 1800 } }
+      }
+    } catch  where timedOut.load(ordering: .acquiring) && !cancel.isCancelled {
+      throw FleetError("Starting the rebuild timed out")
+    }
+  }
+
   private struct Following {
     var connection: Cancellation?
     var finished = false
@@ -206,7 +239,6 @@ public enum Remote {
   ) throws {
     guard job.isValid else { throw FleetError("Invalid job id") }
     let state = Mutex(Following())
-    let watch = SignInWatch()
     let watcherDone = DispatchSemaphore(value: 0)
     let ending: JobStream.Ending? = {
       // Cancellation is a flag to poll, and the connection below blocks: this
@@ -254,10 +286,10 @@ public enum Remote {
             let shown = reader.withLock { $0.text.decode($0.stream.feed(data)) }
             if !shown.isEmpty { output(shown) }
           }, cancel: connection
-        ) { if watch.scan($0) != nil { connection.cancel() } }
+        )
         let stream = reader.withLock { $0.stream }
         if let ending = stream.ending { return ending }
-        if watch.url != nil || cancel.isLeaving { return nil }
+        if cancel.isLeaving { return nil }
         // The connection ended first; the job carries on without it.
         failures = stream.offset > before ? 1 : failures + 1
         if failures > 60 { return nil }
@@ -268,7 +300,6 @@ public enum Remote {
     }()
     let stopped = state.withLock { $0.stopped }
     guard let ending else {
-      if let url = watch.url { throw SignInRequired(url: url) }
       throw FleetError(
         cancel.isLeaving
           ? "Left running on the machine"

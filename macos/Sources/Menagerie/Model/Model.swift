@@ -411,6 +411,7 @@ import Observation
     let logUpdates = Task {
       while job.running {
         job.text = job.output.text
+        if job.signIn != job.output.signIn { job.signIn = job.output.signIn }
         try? await Task.sleep(for: .milliseconds(200))
       }
     }
@@ -421,10 +422,10 @@ import Observation
     } catch {
       failure = String(describing: error)
       job.result = failure
-      job.signIn = (error as? SignInRequired)?.url
     }
     job.running = false
     logUpdates.cancel()
+    job.signIn = nil
     job.text = job.output.text
     // A job left running as the app quits has not finished.
     guard !job.cancel.isLeaving else { return }

@@ -218,7 +218,13 @@ public func shellPath(_ path: String) -> String {
 /// A job's log, bounded, as the text to show.
 public final class OutputBuffer: Sendable {
   private let storage = Mutex(LogText())
+  private let watch = SignInWatch()
   public init() {}
-  public func append(_ chunk: String) { storage.withLock { $0.append(chunk) } }
+  public func append(_ chunk: String) {
+    storage.withLock { $0.append(chunk) }
+    watch.scan(chunk)
+  }
+  /// Where to sign in while Tailscale holds a connection for a check.
+  public var signIn: URL? { watch.url }
   public var text: String { storage.withLock { $0.text } }
 }

@@ -8,7 +8,6 @@ struct MachineToolbar: ToolbarContent {
   @Bindable var model: Model
   var openTerminal: () -> Void
   var openTerminalWindow: () -> Void
-  @Environment(\.openURL) private var openURL
   var body: some ToolbarContent {
     if let focus = model.focus {
       ToolbarItem(placement: .navigation) {
@@ -18,26 +17,13 @@ struct MachineToolbar: ToolbarContent {
           .keyboardShortcut(focus == .terminal ? nil : .cancelAction)
       }
       if focus == .sync, let job = model.jobs[model.selected] {
-        if let signIn = job.signIn, !job.running {
+        if let signIn = job.signIn {
           ToolbarItem(placement: .primaryAction) {
-            // Signing in happens in the browser; the job then runs again from here.
-            if job.signInOpened {
-              Button("\(job.action.title) Again", systemImage: "arrow.trianglehead.2.clockwise") {
-                model.deploy(model.selected, action: job.action)
-              }
-              .labelStyle(.titleAndIcon).buttonStyle(.glassProminent).tint(Palette.tint)
-              .help("Run this \(job.action.noun) again now that you have signed in")
-              .contextMenu {
-                Button("Open Sign-In Page Again") { openURL(signIn) }
-              }
-            } else {
-              Button("Sign In to Tailscale", systemImage: "person.badge.key") {
-                openURL(signIn)
-                job.signInOpened = true
-              }
-              .labelStyle(.titleAndIcon).buttonStyle(.glassProminent).tint(Palette.tint)
-              .help("Tailscale holds this \(job.action.noun) until you sign in in the browser")
+            Link(destination: signIn) {
+              Label("Sign In to Tailscale", systemImage: "person.badge.key")
             }
+            .labelStyle(.titleAndIcon).buttonStyle(.glassProminent).tint(Palette.tint)
+            .help("Tailscale holds this \(job.action.noun) until you sign in; then it carries on")
           }
         }
         if job.running {
