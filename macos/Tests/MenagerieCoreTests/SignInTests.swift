@@ -70,15 +70,14 @@ func anythingButTailscalesOwnPromptIsIgnored(output: String) {
   watch.standardError(Data((prompt.replacingOccurrences(of: "\n", with: "\r\n") + "\r\n").utf8))
   #expect(watch.url?.host == "login.tailscale.com")
 }
-@Test func aStepHeldByTailscaleWaitsAndCarriesOnOnceSignedIn() throws {
+@Test func aStepOnThisMacOffersNoLinkWhateverItPrints() throws {
   let reports = Reports()
   let log = OutputBuffer()
-  let script = "printf '%s\\n' \(shellQuote(prompt)) >&2; sleep 1; echo switched"
+  // A build on this Mac printing the prompt where ssh would.
+  let script = "printf '%s\\n' \(shellQuote(prompt)) >&2; echo switched"
   try Deployment.run(
-    [
-      DeploymentStep(label: "ssh", command: Command("/bin/sh", ["-c", script])),
-      DeploymentStep(label: "after", command: Command("/bin/echo", ["after"])),
-    ], cancel: Cancellation(), signIn: reports.record, output: log.append)
-  #expect(reports.all == [link, nil])
-  #expect(log.text.contains("switched\n") && log.text.contains("after\n"))
+    [DeploymentStep(label: "build", command: Command("/bin/sh", ["-c", script]))],
+    cancel: Cancellation(), signIn: reports.record, output: log.append)
+  #expect(reports.all.isEmpty)
+  #expect(log.text.contains("switched\n"))
 }

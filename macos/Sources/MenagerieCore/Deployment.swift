@@ -79,18 +79,14 @@ public enum Deployment {
           output: output)
         continue
       }
-      if step.administrator {
-        _ = try Administrator.run(step.command, cancel: cancel, output: output).checked()
-        continue
-      }
-      // Tailscale may hold a connection the step makes for a sign-in; the
-      // step waits for it.
-      let watch = SignInWatch(report: signIn)
-      defer { watch.finish() }
-      _ = try Runner.run(
-        step.command, standardOutput: watch.standardOutput, standardError: watch.standardError,
-        cancel: cancel, output: output
-      ).checked()
+      // A step on this Mac runs the build itself, which may print anything, so
+      // no sign-in link is taken from it: only another machine's connection,
+      // above, can be held by Tailscale.
+      let result =
+        try step.administrator
+        ? Administrator.run(step.command, cancel: cancel, output: output)
+        : Runner.run(step.command, cancel: cancel, output: output)
+      _ = try result.checked()
     }
   }
   public static func flakeURL(

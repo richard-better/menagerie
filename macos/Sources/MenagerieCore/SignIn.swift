@@ -7,10 +7,13 @@ import Synchronization
 /// that prompt so the app can offer the link while it waits.
 ///
 /// The link opens a sign-in that approves a connection, so only the
-/// connection's own banner may supply it: ssh prints banners on standard
-/// error, before authentication ends and so before the command on the machine
-/// can print anything. Anything the command prints, such as a build's log,
-/// could carry the same words with a link of its own, and is never read.
+/// connection's own banner may supply it. Anything a build prints could carry
+/// the same words with a link of its own. So a watch goes only on connections
+/// to another machine whose command is Menagerie's own script, which runs the
+/// build in a session of its own with its output in a file there: the build
+/// cannot reach the connection's standard error, where ssh prints banners.
+/// And a banner comes before authentication ends, so the watch stops at the
+/// connection's first standard output.
 public final class SignInWatch: Sendable {
   private struct State {
     var tail = ""
