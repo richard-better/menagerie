@@ -42,6 +42,17 @@ struct MachineToolbar: ToolbarContent {
         }
         .sharedBackgroundVisibility(.hidden)
       }
+      // With one machine the window has no device column, so the column's
+      // fleet actions join the machine's, in a capsule of their own.
+      if model.fleet?.machines.count == 1 {
+        ToolbarItemGroup(placement: .primaryAction) {
+          Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
+            .help("Check the fleet again now")
+          Button("Edit Fleet File", systemImage: "list.bullet.rectangle", action: model.editFleet)
+            .help("Edit the fleet file")
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+      }
       ToolbarItemGroup(placement: .primaryAction) {
         Button("Terminal", systemImage: "terminal", action: openTerminal)
           .disabled(!model.canOpenTerminal)
