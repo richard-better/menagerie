@@ -213,17 +213,24 @@ public enum Runner {
       .checked()
   }
 }
-/// A job's log, bounded, as the text to show.
+/// A job's log, bounded, as the text to show, and the trace it gives.
 public final class OutputBuffer: Sendable {
-  private let storage = Mutex(LogText())
+  private let storage = Mutex(JobLog())
   private let pendingSignIn = Mutex(URL?.none)
   public init() {}
   public func append(_ chunk: String) { storage.withLock { $0.append(chunk) } }
+  /// A line the machine that wrote it said when it wrote.
+  public func append(line: String, at time: Date) {
+    storage.withLock { $0.append(line: line, at: time) }
+  }
+  /// Ends the trace as the job ends.
+  public func finish() { storage.withLock { $0.finish() } }
+  public var trace: Trace { storage.withLock { $0.trace } }
   /// Where to sign in while Tailscale holds a connection for a check, as the
   /// connection reports it; never read from the log, which the machine writes.
   public var signIn: URL? {
     get { pendingSignIn.withLock { $0 } }
     set { pendingSignIn.withLock { $0 = newValue } }
   }
-  public var text: String { storage.withLock { $0.text } }
+  public var text: String { storage.withLock { $0.text.text } }
 }
