@@ -39,6 +39,8 @@ Deployment tests cover cancellation of hanging steps, SIGTERM-resistant children
 
 `RemoteJobTests.swift` runs the start, follow and cancel scripts for real, in `/bin/sh` and `/bin/dash` on this Mac with a temporary state directory: a job runs to its end, is left and followed again from the start of its log, is cancelled with its children, a second start follows the one already running, and a dropped connection resumes at the byte it reached. `RemoteJobResumeTests.swift` covers the app's side: the record on disk, following again at launch, and quitting without a notification.
 
+Each line of the log is stamped with the machine's time by awk, and `theMachineTimesEachLineAndDropsNixProgress` checks it in both shells; this Mac's awk reads pipes a line at a time, but mawk, as on Debian, does only with `-W interactive`, which the start script asks for.
+
 Those run locally, without SSH or a login shell in front. After changing the scripts, also run them on a real machine: `MENAGERIE_TEST_SSH=me@server swift test --package-path macos --filter overRealSSH`. It runs `echo` and `sleep` there, leaves and follows a job, cancels another, and checks nothing of it is left running.
 
 ## Tests intentionally not retained
