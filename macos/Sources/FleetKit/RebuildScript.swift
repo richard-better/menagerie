@@ -64,11 +64,14 @@ public enum RebuildScript {
     let rebuild: String
     switch (action, sync.preset) {
     case (.sync, .nixDarwin), (.build, .nixDarwin):
-      rebuild = "sudo -n darwin-rebuild switch --flake " + target
+      rebuild = "sudo -n darwin-rebuild switch \(traced) --flake " + target
     case (.sync, .nixos), (.build, .nixos):
-      rebuild = "sudo -n nixos-rebuild switch --flake " + target
+      rebuild = "sudo -n nixos-rebuild switch \(traced) --flake " + target
     case (.sync, .homeManager), (.build, .homeManager):
-      rebuild = "home-manager switch --flake " + target
+      // Home Manager does not say it is building, as the others do.
+      rebuild =
+        "echo 'Building the home configuration...'\n"
+        + "home-manager switch \(traced) --flake " + target
     case (.sync, .custom), (.build, .custom): rebuild = "(\n" + (sync.command ?? "") + "\n)"
     case (.rollback(let generation), .nixDarwin):
       rebuild = "sudo -n darwin-rebuild --switch-generation \(generation)"
@@ -86,9 +89,13 @@ public enum RebuildScript {
     case .build(let commit): rev = commit
     case .sync: break
     }
-    return "cd \(shellPath(sync.repo ?? ".")) || exit 1\n" + pull(branch: fleet.branch) + "\n"
-      + flakeAssignment(rev: rev) + "\n" + rebuild
+    // The pull gets a section of its own in the trace.
+    return "cd \(shellPath(sync.repo ?? ".")) || exit 1\necho 'Pulling the checkout...'\n"
+      + pull(branch: fleet.branch) + "\n" + flakeAssignment(rev: rev) + "\n" + rebuild
   }
+  /// Has a rebuild log Nix's events, which give a trace its evaluation, builds
+  /// and downloads; `JobLog` shows them as Nix would have printed them.
+  public static let traced = "--log-format internal-json"
   /// Sets `$flake` to the checkout in the current directory at `rev`, a
   /// commit hash or a shell expression that prints one.
   public static func flakeAssignment(rev: String) -> String {

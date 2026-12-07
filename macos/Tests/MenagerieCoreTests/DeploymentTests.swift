@@ -83,6 +83,29 @@ func cancellationKillsTheWholePlanAndNeverRunsTheNextStep(script: String) async 
     #expect(!script.contains("git fetch") && !script.contains("cd "))
   }
 }
+@Test func rebuildsLogNixsEventsForTheTrace() throws {
+  let fleet = try Fleet.parse(
+    """
+    version: 1
+    machines:
+      local: { agent: 'http://localhost:9184', sync: {preset: nix-darwin} }
+      darwin: { ssh: me@darwin, sync: {preset: nix-darwin} }
+      nixos: { ssh: me@nixos, sync: {preset: nixos} }
+      home: { ssh: me@home, sync: {preset: home-manager} }
+    """)
+  let local = try Deployment.plan(.sync, fleet: fleet, name: "local")
+  #expect(local.last?.command.arguments.prefix(3) == ["switch", "--log-format", "internal-json"])
+  for (name, rebuild) in [
+    ("darwin", "sudo -n darwin-rebuild switch --log-format internal-json --flake "),
+    ("nixos", "sudo -n nixos-rebuild switch --log-format internal-json --flake "),
+    ("home", "home-manager switch --log-format internal-json --flake "),
+  ] {
+    let script = try Deployment.plan(.sync, fleet: fleet, name: name).last?.remote?.script ?? ""
+    #expect(script.contains(rebuild))
+    // The pull gets a section of its own in the trace.
+    #expect(script.contains("echo 'Pulling the checkout...'\n"))
+  }
+}
 @Test func checkoutDiagnosticsAndExactBranchChecks() throws {
   let repo = try Repository()
   defer { repo.remove() }

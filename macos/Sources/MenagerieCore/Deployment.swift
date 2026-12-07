@@ -134,7 +134,9 @@ public enum Deployment {
         var commit: String?
         if case .build(let hash) = action { commit = hash }
         let url = flakeURL(path: dir, branch: fleet.branch, attribute: attr, rev: commit)
-        command = Command(program, ["switch", "--flake", url], timeout: rebuildTimeout)
+        command = Command(
+          program, ["switch", "--log-format", "internal-json", "--flake", url],
+          timeout: rebuildTimeout)
       case .rollback(let generation) where sync.preset == .nixDarwin:
         command = Command(
           program, ["--switch-generation", String(generation)], timeout: rebuildTimeout)
