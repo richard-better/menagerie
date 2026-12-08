@@ -106,6 +106,42 @@ impl Disk {
     }
 }
 
+/// The header `POST /disk/scan` needs, which a web page cannot send.
+pub const SCAN_HEADER: &str = "x-menagerie-scan";
+
+/// Whether a request names the agent by a host no public domain can stand in
+/// for: an address, `localhost`, a name with no dot (as a tailnet's short
+/// names), or a name under a domain kept off the public internet. A web page
+/// that points its own domain at the agent, to read it as its own origin,
+/// names that domain instead.
+pub fn private_host(headers: &axum::http::HeaderMap) -> bool {
+    let Some(host) = headers.get(axum::http::header::HOST) else {
+        // Browsers always send one.
+        return true;
+    };
+    let Ok(host) = host.to_str() else {
+        return false;
+    };
+    if host.starts_with('[') {
+        return true;
+    }
+    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    name.parse::<std::net::IpAddr>().is_ok()
+        || name == "localhost"
+        || !name.contains('.')
+        || [
+            ".localhost",
+            ".ts.net",
+            ".local",
+            ".lan",
+            ".home.arpa",
+            ".internal",
+        ]
+        .iter()
+        .any(|domain| name.ends_with(domain))
+}
+
 /// Runs a scan in a process of its own and waits for its summary.
 fn run_scan(progress: &Progress) -> Result<DiskScan, String> {
     let exe = std::env::current_exe().map_err(|e| format!("could not find the agent: {e}"))?;
@@ -355,6 +391,34 @@ mod tests {
     fn write(path: &Path, bytes: usize) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, vec![1u8; bytes]).unwrap();
+    }
+
+    #[test]
+    fn answers_only_hosts_a_web_page_cannot_claim() {
+        let allowed = |host: &str| {
+            let mut headers = axum::http::HeaderMap::new();
+            headers.insert(axum::http::header::HOST, host.parse().unwrap());
+            private_host(&headers)
+        };
+        for host in [
+            "127.0.0.1:9184",
+            "[::1]:9184",
+            "100.64.0.12:9184",
+            "localhost:9184",
+            "home-server:9184",
+            "studio.tail1234.ts.net:9184",
+            "studio.local.",
+        ] {
+            assert!(allowed(host), "{host}");
+        }
+        for host in [
+            "evil.example:9184",
+            "127.0.0.1.evil.example",
+            "ts.net.evil.example",
+        ] {
+            assert!(!allowed(host), "{host}");
+        }
+        assert!(private_host(&axum::http::HeaderMap::new()));
     }
 
     #[test]

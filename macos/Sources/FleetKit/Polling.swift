@@ -26,12 +26,14 @@ public enum Poller {
     case service(String, String)
   }
   static func get(
-    _ url: String, method: String = "GET", limit: Int = 2 * 1024 * 1024, session: URLSession
+    _ url: String, method: String = "GET", headers: [String: String] = [:],
+    limit: Int = 2 * 1024 * 1024, session: URLSession
   ) async throws -> (Data, HTTPURLResponse) {
     guard let url = URL(string: url) else { throw FleetError("Invalid URL") }
     var request = URLRequest(
       url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
     request.httpMethod = method
+    for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
     // Incremental reads bound untrusted agent responses before decoding.
     let (bytes, response) = try await session.bytes(for: request)
     defer { bytes.task.cancel() }

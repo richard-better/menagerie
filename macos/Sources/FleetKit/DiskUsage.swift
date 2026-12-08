@@ -121,8 +121,10 @@ public enum DiskClient {
   ) async throws -> DiskReport {
     let base = agent.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     do {
+      // The agent starts a scan only for a request a web page could not send.
       let (data, _) = try await Poller.get(
-        base + path, method: method, limit: limit, session: session)
+        base + path, method: method, headers: ["X-Menagerie-Scan": "1"], limit: limit,
+        session: session)
       return try JSONDecoder().decode(DiskReport.self, from: data)
     } catch let error as FleetError where error.status == 404 || error.status == 405 {
       throw FleetError("This machine’s agent is too old to scan its disk. Update menagerie-agent.")

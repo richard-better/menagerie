@@ -19,7 +19,7 @@ use std::net::SocketAddr;
 use anyhow::Context;
 use axum::Router;
 use axum::extract::State;
-use axum::http::header;
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Json};
 use axum::routing::{get, post};
 
@@ -102,12 +102,25 @@ async fn index() -> &'static str {
     "menagerie-agent: GET /status (JSON), /metrics (Prometheus), or /disk (JSON; POST /disk/scan to scan)\n"
 }
 
-async fn disk_report(State(disk): State<Disk>) -> impl IntoResponse {
-    Json(disk.report())
+async fn disk_report(State(disk): State<Disk>, headers: HeaderMap) -> axum::response::Response {
+    if !disk::private_host(&headers) {
+        return refuse();
+    }
+    Json(disk.report()).into_response()
 }
 
-async fn disk_scan(State(disk): State<Disk>) -> impl IntoResponse {
-    Json(disk.scan())
+async fn disk_scan(State(disk): State<Disk>, headers: HeaderMap) -> axum::response::Response {
+    // A header of our own: a page in a browser can only send it after a
+    // CORS preflight, which the agent never answers.
+    if !disk::private_host(&headers) || !headers.contains_key(disk::SCAN_HEADER) {
+        return refuse();
+    }
+    Json(disk.scan()).into_response()
+}
+
+/// What fills the disk names files, so `/disk` does not answer a web page.
+fn refuse() -> axum::response::Response {
+    (StatusCode::FORBIDDEN, "not from a web page\n").into_response()
 }
 
 async fn status(State(shared): State<Shared>) -> impl IntoResponse {
