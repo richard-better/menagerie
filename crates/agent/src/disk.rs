@@ -109,8 +109,16 @@ impl Disk {
 /// The header `POST /disk/scan` needs, which a web page cannot send.
 pub const SCAN_HEADER: &str = "x-menagerie-scan";
 
+/// Whether a request comes from a web page: browsers mark every request a
+/// page makes with these, and the app's requests carry none.
+pub fn from_browser(headers: &axum::http::HeaderMap) -> bool {
+    ["sec-fetch-site", "sec-fetch-mode", "origin"]
+        .iter()
+        .any(|name| headers.contains_key(*name))
+}
+
 /// Whether a request names the agent by a host no public domain can stand in
-/// for: an address, `localhost`, a name with no dot (as a tailnet's short
+/// for, for browsers too old to say they are one: an address, `localhost`, a name with no dot (as a tailnet's short
 /// names), or a name under a domain kept off the public internet. A web page
 /// that points its own domain at the agent, to read it as its own origin,
 /// names that domain instead.
@@ -419,6 +427,14 @@ mod tests {
             assert!(!allowed(host), "{host}");
         }
         assert!(private_host(&axum::http::HeaderMap::new()));
+    }
+
+    #[test]
+    fn knows_a_web_page_by_what_browsers_send() {
+        let mut headers = axum::http::HeaderMap::new();
+        assert!(!from_browser(&headers));
+        headers.insert("sec-fetch-site", "same-origin".parse().unwrap());
+        assert!(from_browser(&headers));
     }
 
     #[test]

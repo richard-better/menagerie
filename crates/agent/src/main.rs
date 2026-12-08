@@ -103,7 +103,7 @@ async fn index() -> &'static str {
 }
 
 async fn disk_report(State(disk): State<Disk>, headers: HeaderMap) -> axum::response::Response {
-    if !disk::private_host(&headers) {
+    if disk::from_browser(&headers) || !disk::private_host(&headers) {
         return refuse();
     }
     Json(disk.report()).into_response()
@@ -112,7 +112,10 @@ async fn disk_report(State(disk): State<Disk>, headers: HeaderMap) -> axum::resp
 async fn disk_scan(State(disk): State<Disk>, headers: HeaderMap) -> axum::response::Response {
     // A header of our own: a page in a browser can only send it after a
     // CORS preflight, which the agent never answers.
-    if !disk::private_host(&headers) || !headers.contains_key(disk::SCAN_HEADER) {
+    if disk::from_browser(&headers)
+        || !disk::private_host(&headers)
+        || !headers.contains_key(disk::SCAN_HEADER)
+    {
         return refuse();
     }
     Json(disk.scan()).into_response()
