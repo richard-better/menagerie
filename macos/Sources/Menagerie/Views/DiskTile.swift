@@ -1,11 +1,12 @@
 import MenagerieCore
 import SwiftUI
 
-/// One entry of a folder in its treemap: named while there is room, and a
-/// folder shows its own biggest entries inside it. A folder that was broken
-/// down opens on click.
+/// One entry of a folder in its treemap, in its kind of data's colour: named
+/// while there is room, and a folder shows its own biggest entries inside it.
+/// A folder that was broken down opens on click.
 struct DiskTile: View {
   var node: DiskNode
+  var category: DiskCategory
   /// Its share of the folder it is in.
   var share: Double
   var open: (() -> Void)?
@@ -32,8 +33,12 @@ struct DiskTile: View {
         }
       }
     }
-    .background(fill, in: shape)
+    .background {
+      shape.fill(Palette.panel)
+      shape.fill(Palette.disk(category).opacity(node.kind == .rest ? 0.12 : 0.3))
+    }
     .overlay {
+      shape.strokeBorder(Palette.disk(category).opacity(0.7), lineWidth: 1)
       shape.strokeBorder(Palette.tint, lineWidth: 2).opacity(hovering && open != nil ? 1 : 0)
     }
     .contentShape(shape)
@@ -47,26 +52,21 @@ struct DiskTile: View {
     .accessibilityAddTraits(open == nil ? [] : .isButton)
     .accessibilityAction { open?() }
   }
-  /// The folder's own entries, drawn without names or hit areas.
+  /// The folder's own entries, each in its kind's colour, without names or
+  /// hit areas.
   private var inside: some View {
     Canvas { context, size in
       let frames = Treemap.layout(
         node.children.map { Double($0.bytes) }, in: CGRect(origin: .zero, size: size))
       for (child, frame) in zip(node.children, frames)
       where frame.width > 2 && frame.height > 2 {
+        let kind = DiskCategory.of(child, in: category)
         context.fill(
           Path(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2),
-          with: .color(Palette.ink.opacity(child.kind == .directory ? 0.1 : 0.05)))
+          with: .color(Palette.disk(kind).opacity(child.kind == .rest ? 0.2 : 0.6)))
       }
     }
     .allowsHitTesting(false)
-  }
-  private var fill: Color {
-    switch node.kind {
-    case .directory: Palette.raised
-    case .file: Palette.track
-    case .rest: Palette.track.opacity(0.5)
-    }
   }
   private var title: String {
     node.kind == .rest
@@ -74,6 +74,6 @@ struct DiskTile: View {
   }
   private var help: String {
     let percent = share.formatted(.percent.precision(.fractionLength(share < 0.01 ? 1 : 0)))
-    return "\(title): \(bytesText(node.bytes)), \(percent) of the folder"
+    return "\(title): \(bytesText(node.bytes)), \(percent) of the folder · \(category.label)"
   }
 }

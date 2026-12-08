@@ -1,4 +1,5 @@
 import AppKit
+import MenagerieCore
 import SwiftUI
 
 extension NSColor {
@@ -44,6 +45,25 @@ enum Palette {
     Color(light: 0x6a4a99, dark: 0xb79be0), Color(light: 0x2a7a75, dark: 0x76c7c0),
     Color(light: 0x9a3f57, dark: 0xe293a8), Color(light: 0x6b5d3a, dark: 0xc4b48c),
   ]
+}
+extension Palette {
+  /// A kind of data in a disk's treemap, as its colour, in hues apart from the
+  /// amber of attention and the green of health.
+  static func disk(_ category: DiskCategory) -> Color {
+    switch category {
+    case .code: Color(light: 0x2f6fbf, dark: 0x6fa8f0)
+    case .agentScratch: Color(light: 0xc4553a, dark: 0xf28f72)
+    case .toolchain: Color(light: 0x1f8a80, dark: 0x5fd0c4)
+    case .synced: Color(light: 0x1f86b0, dark: 0x6cc9ef)
+    case .git: Color(light: 0xb03a63, dark: 0xef8aab)
+    case .media: Color(light: 0x7b4fc0, dark: 0xb999f0)
+    case .documents: Color(light: 0x7a6a2e, dark: 0xcdb977)
+    case .cache: Color(light: 0x9a6a4a, dark: 0xd8a47e)
+    case .apps: Color(light: 0x9c3f9c, dark: 0xdc8ad8)
+    case .system: Color(light: 0x4f6a96, dark: 0x96acd6)
+    case .other: muted
+    }
+  }
 }
 /// Shared spacing and sizes, so every surface keeps the same rhythm.
 enum Metrics {

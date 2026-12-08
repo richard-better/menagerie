@@ -1,11 +1,16 @@
 import MenagerieCore
 import SwiftUI
 
-/// A folder's entries as a treemap, each tile's area its share of the folder.
+/// A folder's entries as a treemap, each tile's area its share of the folder
+/// and its colour its kind of data. While a scan runs, its tiles move as the
+/// folders fill, and none opens.
 struct DiskMap: View {
   var node: DiskNode
-  /// Opens the child folder of that name.
-  var open: (String) -> Void
+  /// The kind of the folder on show, which its entries take unless they name
+  /// their own.
+  var category: DiskCategory
+  /// Opens the child folder of that name; nil while a scan runs.
+  var open: ((String) -> Void)?
   static let gap: CGFloat = 2
   var body: some View {
     if node.children.isEmpty {
@@ -24,15 +29,19 @@ struct DiskMap: View {
           ForEach(Array(zip(node.children, frames)), id: \.0.id) { child, frame in
             if frame.width > Self.gap * 2, frame.height > Self.gap * 2 {
               DiskTile(
-                node: child, share: total > 0 ? Double(child.bytes) / total : 0,
-                open: child.kind == .directory && !child.children.isEmpty
-                  ? { open(child.name) } : nil
+                node: child, category: DiskCategory.of(child, in: category),
+                share: total > 0 ? Double(child.bytes) / total : 0,
+                open: open.flatMap { open in
+                  child.kind == .directory && !child.children.isEmpty
+                    ? { open(child.name) } : nil
+                }
               )
               .frame(width: frame.width - Self.gap, height: frame.height - Self.gap)
               .offset(x: frame.minX, y: frame.minY)
             }
           }
         }
+        .animation(.smooth(duration: 0.8), value: frames)
       }
       .id(node.name)
       .transition(.opacity)

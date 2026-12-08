@@ -5,6 +5,9 @@ public struct DiskReport: Decodable, Sendable {
   public struct Progress: Decodable, Sendable {
     public var started: Int64
     public var files, bytes: UInt64
+    /// The biggest folders measured so far, a few deep, each one's size
+    /// growing until the scan is done. Older agents send none.
+    public var tree: DiskNode?
   }
   /// The agent's clock when it answered.
   public var now: Int64

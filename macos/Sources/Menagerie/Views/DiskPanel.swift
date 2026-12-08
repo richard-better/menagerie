@@ -2,7 +2,8 @@ import MenagerieCore
 import SwiftUI
 
 /// What fills the selected machine's disk: a treemap of its biggest entries,
-/// with crumbs above it back to the disk. Clicking a folder opens it.
+/// coloured by kind of data, with crumbs above it back to the disk. Clicking a
+/// folder opens it. A first scan draws what it has measured as it runs.
 struct DiskPanel: View {
   var model: Model
   var body: some View {
@@ -11,13 +12,35 @@ struct DiskPanel: View {
     Group {
       if let scan = state?.report?.last {
         let path = scan.tree.reachable(state?.path ?? [])
+        let (folder, category) = Self.folder(path, in: scan.tree)
         VStack(alignment: .leading, spacing: 12) {
-          DiskCrumbs(root: scan.root, path: path) { model.disks[name]?.path = $0 }
-          notes(scan, state)
-          DiskMap(node: scan.tree.descendant(path) ?? scan.tree) {
-            model.disks[name]?.path = path + [$0]
+          HStack(alignment: .firstTextBaseline) {
+            DiskCrumbs(root: scan.root, path: path) { model.disks[name]?.path = $0 }
+            Spacer(minLength: 16)
+            DiskLegend(node: folder, category: category)
           }
-          .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+          notes(scan, state)
+          DiskMap(node: folder, category: category) { model.disks[name]?.path = path + [$0] }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+        }
+        .padding(.bottom, Metrics.panelPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      } else if let progress = state?.report?.scanning, let tree = progress.tree,
+        !tree.children.isEmpty
+      {
+        VStack(alignment: .leading, spacing: 12) {
+          HStack(alignment: .firstTextBaseline) {
+            Text(tree.name).fontWeight(.semibold).lineLimit(1)
+            Spacer(minLength: 16)
+            DiskLegend(node: tree, category: .other)
+          }
+          HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text("Scanning… \(Self.progressText(progress)) so far. Folders grow until it’s done.")
+              .foregroundStyle(Palette.muted)
+          }
+          DiskMap(node: tree, category: .other, open: nil)
+            .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
         }
         .padding(.bottom, Metrics.panelPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -67,6 +90,19 @@ struct DiskPanel: View {
         }
       }
     }
+  }
+  /// The folder at `path` and its kind of data, which its entries take unless
+  /// they name their own. The disk itself is of no one kind.
+  static func folder(_ path: [String], in tree: DiskNode) -> (DiskNode, DiskCategory) {
+    var node = tree
+    var category = DiskCategory.other
+    for name in path {
+      guard let child = node.children.first(where: { $0.kind == .directory && $0.name == name })
+      else { break }
+      category = DiskCategory.of(child, in: category)
+      node = child
+    }
+    return (node, category)
   }
   static let fullDiskAccess = URL(
     string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
