@@ -478,6 +478,7 @@ dependencies = [
  "axum",
  "disktree-scanner",
  "menagerie-protocol",
+ "serde",
  "serde_json",
  "starship-battery",
  "sysinfo",

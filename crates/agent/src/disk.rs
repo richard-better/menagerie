@@ -3,11 +3,13 @@
 //! A scan runs only when asked, one at a time, in a process of its own: the
 //! agent runs itself with `--scan-disk`. The walk holds every entry while it
 //! runs, about 50 bytes each, and an allocator keeps much of that once freed;
-//! when the process ends it all goes back. The process reports its progress
-//! on stderr as `<files> <bytes>` lines and prints a summary of the biggest
-//! entries on stdout, which is all the agent keeps.
+//! when the process ends it all goes back. Every second the process writes its
+//! progress on stderr as a JSON line, with a summary of what it has measured
+//! so far, three folders deep, for the app to draw while the walk runs. At the
+//! end it prints a summary of the biggest entries on stdout, which is all the
+//! agent keeps.
 
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -17,9 +19,10 @@ use std::time::{Duration, Instant};
 
 use disktree_scanner::walk::walk_parallel;
 use disktree_scanner::{
-    Metric, NodeId, NodeKind, ScanOptions, TreeArena, WalkConfig, WalkProgress,
+    DirTallyHook, Metric, NodeKind, ScanOptions, TreeArena, WalkConfig, WalkProgress,
 };
 use menagerie_protocol::{DiskNode, DiskNodeKind, DiskReport, DiskScan, Millis, ScanProgress};
+use serde::{Deserialize, Serialize};
 
 use crate::probes;
 use crate::snapshot::now_ms;
@@ -30,9 +33,14 @@ const NODE_BUDGET: usize = 10_000;
 const MAX_CHILDREN: usize = 200;
 /// An entry smaller than this share of its directory goes into the rest.
 const MIN_SHARE: u64 = 1000;
+/// The most entries a summary of a scan under way holds: one goes out every
+/// second while the app follows the scan.
+const LIVE_BUDGET: usize = 2_000;
+/// How many folders deep a scan under way measures each folder.
+const LIVE_DEPTH: usize = 3;
 /// A scan still running after this long is stopped: something holds it.
 const TIME_LIMIT: Duration = Duration::from_secs(60 * 60);
-const PROGRESS_EVERY: Duration = Duration::from_millis(500);
+const PROGRESS_EVERY: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Default)]
 pub struct Disk(Arc<Mutex<State>>);
@@ -53,6 +61,15 @@ struct Running {
 struct Progress {
     files: AtomicU64,
     bytes: AtomicU64,
+    tree: Mutex<Option<DiskNode>>,
+}
+
+/// What the scan process writes on stderr every second.
+#[derive(Serialize, Deserialize)]
+struct ProgressLine {
+    files: u64,
+    bytes: u64,
+    tree: Option<DiskNode>,
 }
 
 impl Disk {
@@ -64,6 +81,12 @@ impl Disk {
                 started: running.started,
                 files: running.progress.files.load(Ordering::Relaxed),
                 bytes: running.progress.bytes.load(Ordering::Relaxed),
+                tree: running
+                    .progress
+                    .tree
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone(),
             }),
             last: state.last.clone(),
             error: state.error.clone(),
@@ -172,12 +195,13 @@ fn run_scan(progress: &Progress) -> Result<DiskScan, String> {
         let lines = scope.spawn(|| {
             let mut last = None;
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                match parse_progress(&line) {
-                    Some((files, bytes)) => {
-                        progress.files.store(files, Ordering::Relaxed);
-                        progress.bytes.store(bytes, Ordering::Relaxed);
+                match serde_json::from_str::<ProgressLine>(&line) {
+                    Ok(line) => {
+                        progress.files.store(line.files, Ordering::Relaxed);
+                        progress.bytes.store(line.bytes, Ordering::Relaxed);
+                        *progress.tree.lock().unwrap_or_else(|e| e.into_inner()) = line.tree;
                     }
-                    None => last = Some(line),
+                    Err(_) => last = Some(line),
                 }
             }
             last
@@ -210,39 +234,52 @@ fn run_scan(progress: &Progress) -> Result<DiskScan, String> {
         .map_err(|e| format!("could not read the scan: {e}"))?
 }
 
-fn parse_progress(line: &str) -> Option<(u64, u64)> {
-    let (files, bytes) = line.split_once(' ')?;
-    Some((files.parse().ok()?, bytes.parse().ok()?))
-}
-
 /// `--scan-disk`: scans the disk, reporting progress on stderr, and prints the
 /// summary, or why there is none, on stdout.
 pub fn scan_in_this_process() -> anyhow::Result<()> {
     let progress = Arc::new(WalkProgress::default());
+    let live = Arc::new(Live::default());
     let done = Arc::new(AtomicBool::new(false));
     let reporter = {
-        let (progress, done) = (progress.clone(), done.clone());
+        let (progress, live, done) = (progress.clone(), live.clone(), done.clone());
         std::thread::spawn(move || {
             while !done.load(Ordering::Relaxed) {
-                let files = progress.files.load(Ordering::Relaxed);
-                let bytes = progress.allocated_bytes.load(Ordering::Relaxed);
-                if writeln!(std::io::stderr(), "{files} {bytes}").is_err() {
+                let line = ProgressLine {
+                    files: progress.files.load(Ordering::Relaxed),
+                    bytes: progress.allocated_bytes.load(Ordering::Relaxed),
+                    tree: live.summary(),
+                };
+                let Ok(line) = serde_json::to_string(&line) else {
+                    break;
+                };
+                if writeln!(std::io::stderr(), "{line}").is_err() {
                     break;
                 }
                 std::thread::sleep(PROGRESS_EVERY);
             }
         })
     };
-    let result = scan(progress);
+    let result = scan(progress, &live);
     done.store(true, Ordering::Relaxed);
     let _ = reporter.join();
     serde_json::to_writer(std::io::stdout().lock(), &result)?;
     Ok(())
 }
 
-fn scan(progress: Arc<WalkProgress>) -> Result<DiskScan, String> {
+fn scan(progress: Arc<WalkProgress>, live: &Arc<Live>) -> Result<DiskScan, String> {
     let started = now_ms();
     let (root, _) = probes::disk_at()?;
+    // The walk names folders under the root as it resolves it.
+    let walked_root = root.canonicalize().unwrap_or_else(|_| root.clone());
+    live.start(root.display().to_string());
+    let tally: DirTallyHook = {
+        let live = live.clone();
+        Arc::new(move |path, bytes, _, files| {
+            if let Ok(relative) = path.strip_prefix(&walked_root) {
+                live.add(relative, bytes, files);
+            }
+        })
+    };
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let excluded = privacy_guarded(&root, home.as_deref());
     let options = ScanOptions::default();
@@ -255,7 +292,7 @@ fn scan(progress: Arc<WalkProgress>) -> Result<DiskScan, String> {
             pause_gate: None,
             skip_oracle: None,
             on_dir_start: None,
-            on_dir_tally: None,
+            on_dir_tally: Some(tally),
             on_dir_complete: None,
             excluded: excluded.iter().map(|(walked, _)| walked.clone()).collect(),
         },
@@ -269,7 +306,7 @@ fn scan(progress: Arc<WalkProgress>) -> Result<DiskScan, String> {
         files: outcome.stats.files,
         unreadable: progress.errors.load(Ordering::Relaxed),
         excluded: excluded.into_iter().map(|(_, shown)| shown).collect(),
-        tree: summarize(&outcome.arena, root.display().to_string()),
+        tree: summarize_arena(&outcome.arena, root.display().to_string()),
     })
 }
 
@@ -299,15 +336,152 @@ fn privacy_guarded(root: &Path, home: Option<&Path>) -> Vec<(PathBuf, String)> {
     vec![(walked, home.display().to_string())]
 }
 
-/// The scan as a tree of its biggest entries: directories are broken down
+/// What a scan under way has measured, folder by folder, `LIVE_DEPTH` deep:
+/// the walk reports each folder's own files as it lists them, and each counts
+/// toward its folders above. A folder's size grows until the walk is done.
+#[derive(Default)]
+struct Live {
+    root: Mutex<String>,
+    folders: Mutex<HashMap<PathBuf, Measured>>,
+}
+
+#[derive(Default, Clone, Copy)]
+struct Measured {
+    /// Everything under the folder measured so far.
+    bytes: u64,
+    /// Its own files, or for a folder `LIVE_DEPTH` deep, everything under it.
+    own_bytes: u64,
+    own_files: u64,
+}
+
+impl Live {
+    fn start(&self, root: String) {
+        *self.root.lock().unwrap_or_else(|e| e.into_inner()) = root;
+    }
+
+    /// Counts the files of the folder at `relative`, under the root.
+    fn add(&self, relative: &Path, bytes: u64, files: u64) {
+        let parts: Vec<_> = relative.components().collect();
+        let deep = parts.len().min(LIVE_DEPTH);
+        let mut folders = self.folders.lock().unwrap_or_else(|e| e.into_inner());
+        let mut key = PathBuf::new();
+        folders.entry(key.clone()).or_default().bytes += bytes;
+        for part in &parts[..deep] {
+            key.push(part);
+            folders.entry(key.clone()).or_default().bytes += bytes;
+        }
+        let own = folders.entry(key).or_default();
+        own.own_bytes += bytes;
+        own.own_files += files;
+    }
+
+    /// The biggest folders measured so far, or `None` before any.
+    fn summary(&self) -> Option<DiskNode> {
+        let folders = self
+            .folders
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let root = folders.get(Path::new(""))?;
+        let mut children: HashMap<&Path, Vec<(&Path, u64)>> = HashMap::new();
+        for (path, measured) in &folders {
+            if let Some(parent) = path.parent() {
+                children
+                    .entry(parent)
+                    .or_default()
+                    .push((path, measured.bytes));
+            }
+        }
+        for list in children.values_mut() {
+            list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        }
+        let name = self.root.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        Some(summarize(
+            Path::new(""),
+            name,
+            root.bytes,
+            LIVE_BUDGET,
+            |path| {
+                let list = children.get(path).map(Vec::as_slice).unwrap_or_default();
+                let own = folders.get(*path).copied().unwrap_or_default();
+                (
+                    list.iter()
+                        .map(|&(child, bytes)| Entry {
+                            key: child,
+                            name: child
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default(),
+                            bytes,
+                            kind: DiskNodeKind::Directory,
+                            broken_down: children.contains_key(child),
+                        })
+                        .collect(),
+                    (own.own_bytes, own.own_files),
+                )
+            },
+        ))
+    }
+}
+
+/// One entry of a directory, for `summarize`.
+struct Entry<K> {
+    key: K,
+    name: String,
+    bytes: u64,
+    kind: DiskNodeKind,
+    /// It is a directory with entries of its own to break down.
+    broken_down: bool,
+}
+
+/// The finished scan as a tree of its biggest entries.
+fn summarize_arena(arena: &TreeArena, root_name: String) -> DiskNode {
+    let root = arena.root();
+    summarize(
+        root,
+        root_name,
+        arena.node(root).value(Metric::Bytes),
+        NODE_BUDGET,
+        |&id| {
+            let entries = arena
+                .child_entries(id)
+                .map(|(child, node, name)| {
+                    let directory = node.kind() == NodeKind::Directory;
+                    Entry {
+                        key: child,
+                        name: name.to_owned(),
+                        bytes: node.value(Metric::Bytes),
+                        kind: if directory {
+                            DiskNodeKind::Directory
+                        } else {
+                            DiskNodeKind::File
+                        },
+                        broken_down: directory && arena.child_count(child) > 0,
+                    }
+                })
+                .collect();
+            (entries, (0, 0))
+        },
+    )
+}
+
+/// A tree of the biggest entries under `root`: directories are broken down
 /// biggest first, each into its entries of at least `1 / MIN_SHARE` of it, at
-/// most `MAX_CHILDREN`, and one rest, until the tree holds `NODE_BUDGET`.
-fn summarize(arena: &TreeArena, root_name: String) -> DiskNode {
-    struct Entry {
+/// most `MAX_CHILDREN`, and one rest, until the tree holds `budget`.
+/// `entries` lists a directory's entries, biggest first, and what it holds
+/// that they leave out, as bytes and a count, which goes into its rest.
+fn summarize<K: Ord>(
+    root: K,
+    root_name: String,
+    root_bytes: u64,
+    budget: usize,
+    mut entries: impl FnMut(&K) -> (Vec<Entry<K>>, (u64, u64)),
+) -> DiskNode {
+    struct Built {
         node: DiskNode,
         children: Vec<usize>,
     }
-    let entry = |name: String, bytes, kind| Entry {
+    let built = |name: String, bytes, kind| Built {
         node: DiskNode {
             name,
             bytes,
@@ -317,60 +491,53 @@ fn summarize(arena: &TreeArena, root_name: String) -> DiskNode {
         },
         children: Vec::new(),
     };
-    let root = arena.root();
-    let root_bytes = arena.node(root).value(Metric::Bytes);
-    let mut entries = vec![entry(root_name, root_bytes, DiskNodeKind::Directory)];
-    // Directories still to break down, biggest first: (bytes, entry, node).
-    let mut queue: BinaryHeap<(u64, usize, NodeId)> = BinaryHeap::new();
+    let mut nodes = vec![built(root_name, root_bytes, DiskNodeKind::Directory)];
+    // Directories still to break down, biggest first: (bytes, node, key).
+    let mut queue: BinaryHeap<(u64, usize, K)> = BinaryHeap::new();
     queue.push((root_bytes, 0, root));
-    while let Some((bytes, index, id)) = queue.pop() {
-        let room = NODE_BUDGET.saturating_sub(entries.len());
+    while let Some((bytes, index, key)) = queue.pop() {
+        let room = budget.saturating_sub(nodes.len());
         if room < 2 {
             break;
         }
         let limit = MAX_CHILDREN.min(room - 1);
         let floor = (bytes / MIN_SHARE).max(1);
-        let mut rest = (0u64, 0u64);
-        for (child, node, name) in arena.child_entries(id) {
-            let child_bytes = node.value(Metric::Bytes);
-            if entries[index].children.len() >= limit || child_bytes < floor {
-                rest.0 += child_bytes;
-                rest.1 += 1;
+        let (list, (mut rest_bytes, mut rest_count)) = entries(&key);
+        for entry in list {
+            if nodes[index].children.len() >= limit || entry.bytes < floor {
+                rest_bytes += entry.bytes;
+                rest_count += 1;
                 continue;
             }
-            let kind = match node.kind() {
-                NodeKind::Directory => DiskNodeKind::Directory,
-                _ => DiskNodeKind::File,
-            };
-            if kind == DiskNodeKind::Directory && arena.child_count(child) > 0 {
-                queue.push((child_bytes, entries.len(), child));
+            if entry.broken_down {
+                queue.push((entry.bytes, nodes.len(), entry.key));
             }
-            let next = entries.len();
-            entries[index].children.push(next);
-            entries.push(entry(name.to_owned(), child_bytes, kind));
+            let next = nodes.len();
+            nodes[index].children.push(next);
+            nodes.push(built(entry.name, entry.bytes, entry.kind));
         }
-        if rest.0 > 0 {
-            let mut other = entry(String::new(), rest.0, DiskNodeKind::Rest);
-            other.node.count = rest.1;
-            let next = entries.len();
-            entries[index].children.push(next);
-            entries.push(other);
+        if rest_bytes > 0 {
+            let mut rest = built(String::new(), rest_bytes, DiskNodeKind::Rest);
+            rest.node.count = rest_count;
+            let next = nodes.len();
+            nodes[index].children.push(next);
+            nodes.push(rest);
         }
     }
-    // Entries come after their directory, so building from the end has each
+    // Nodes come after their directory, so building from the end has each
     // directory's children ready when it is reached.
-    let mut built: Vec<Option<DiskNode>> = Vec::with_capacity(entries.len());
-    built.resize_with(entries.len(), || None);
-    for (index, entry) in entries.into_iter().enumerate().rev() {
-        let mut node = entry.node;
-        node.children = entry
+    let mut done: Vec<Option<DiskNode>> = Vec::with_capacity(nodes.len());
+    done.resize_with(nodes.len(), || None);
+    for (index, node) in nodes.into_iter().enumerate().rev() {
+        let mut tree = node.node;
+        tree.children = node
             .children
             .iter()
-            .filter_map(|&child| built[child].take())
+            .filter_map(|&child| done[child].take())
             .collect();
-        built[index] = Some(node);
+        done[index] = Some(tree);
     }
-    built[0].take().expect("the root is always built")
+    done[0].take().expect("the root is always built")
 }
 
 #[cfg(test)]
@@ -447,7 +614,7 @@ mod tests {
             write(&root.join(format!("big/{n}.txt")), 10);
         }
         write(&root.join("medium.bin"), 1 << 20);
-        let tree = summarize(&walk(&root, Vec::new()), "/".into());
+        let tree = summarize_arena(&walk(&root, Vec::new()), "/".into());
         let names: Vec<_> = tree.children.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["big", "medium.bin"]);
         assert_eq!(tree.children[1].kind, DiskNodeKind::File);
@@ -469,6 +636,36 @@ mod tests {
     }
 
     #[test]
+    fn measures_folders_while_the_walk_runs() {
+        let live = Live::default();
+        assert!(live.summary().is_none());
+        live.start("/".into());
+        live.add(Path::new(""), 1, 1);
+        live.add(Path::new("a"), 10, 2);
+        live.add(Path::new("a/b"), 100, 3);
+        // Deeper than LIVE_DEPTH counts toward the folder at that depth.
+        live.add(Path::new("a/b/c/d/e"), 1000, 4);
+        live.add(Path::new("z"), 500, 1);
+        let tree = live.summary().unwrap();
+        assert_eq!((tree.name.as_str(), tree.bytes), ("/", 1611));
+        let names: Vec<_> = tree
+            .children
+            .iter()
+            .map(|c| (c.name.as_str(), c.bytes))
+            .collect();
+        assert_eq!(names, [("a", 1110), ("z", 500), ("", 1)]);
+        let b = &tree.children[0].children[0];
+        assert_eq!((b.name.as_str(), b.bytes), ("b", 1100));
+        let c = &b.children[0];
+        assert_eq!((c.name.as_str(), c.bytes, c.children.len()), ("c", 1000, 0));
+        // A folder's own files are its rest.
+        assert_eq!(
+            (b.children[1].kind, b.children[1].count),
+            (DiskNodeKind::Rest, 3)
+        );
+    }
+
+    #[test]
     fn stops_at_the_budget() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
@@ -477,7 +674,7 @@ mod tests {
                 write(&root.join(format!("{d}/{f}.bin")), 4096);
             }
         }
-        let tree = summarize(&walk(&root, Vec::new()), "/".into());
+        let tree = summarize_arena(&walk(&root, Vec::new()), "/".into());
         fn count(node: &DiskNode) -> usize {
             1 + node.children.iter().map(count).sum::<usize>()
         }
@@ -491,7 +688,7 @@ mod tests {
         let root = temp.path().canonicalize().unwrap();
         write(&root.join("Desktop/secret.bin"), 1 << 20);
         write(&root.join("kept.bin"), 1 << 20);
-        let tree = summarize(&walk(&root, vec![root.join("Desktop")]), "/".into());
+        let tree = summarize_arena(&walk(&root, vec![root.join("Desktop")]), "/".into());
         let names: Vec<_> = tree.children.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["kept.bin"]);
     }

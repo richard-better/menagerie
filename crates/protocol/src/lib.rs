@@ -204,13 +204,17 @@ pub struct DiskReport {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScanProgress {
     pub started: Millis,
     /// Files counted so far.
     pub files: u64,
     /// Bytes counted so far.
     pub bytes: u64,
+    /// The biggest folders measured so far, a few deep: each one's size grows
+    /// until the scan is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree: Option<DiskNode>,
 }
 
 /// One finished scan of a disk, summarized as a tree of its biggest entries.
