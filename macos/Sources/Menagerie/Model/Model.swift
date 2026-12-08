@@ -33,7 +33,7 @@ import Observation
   /// one. Nil shows the fleet.
   var focus: Focus?
   enum Focus: Equatable {
-    case history, terminal, sync
+    case history, terminal, sync, disk
     case trace(TraceStore.Record.ID)
   }
   /// The sync in focus shows its trace rather than its log.
@@ -56,6 +56,10 @@ import Observation
     openedTrace = (record, trace)
     focus = .trace(id)
   }
+  /// Each machine's disk scan, as far as the window has followed it.
+  var disks: [String: DiskState] = [:]
+  /// Follows the selected machine's disk scan while its disk is in focus.
+  @ObservationIgnored var diskFollower: Task<Void, Never>?
   /// Machines whose terminal is in a window of its own rather than the panel.
   var detachedTerminals: Set<String> = []
   /// The commit a machine reports it was built from, while its report is fresh.

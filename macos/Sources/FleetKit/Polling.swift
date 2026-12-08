@@ -25,21 +25,25 @@ public enum Poller {
     case agent(String, LiveReport)
     case service(String, String)
   }
-  private static func get(_ url: String, session: URLSession) async throws -> (
-    Data, HTTPURLResponse
-  ) {
+  static func get(
+    _ url: String, method: String = "GET", limit: Int = 2 * 1024 * 1024, session: URLSession
+  ) async throws -> (Data, HTTPURLResponse) {
     guard let url = URL(string: url) else { throw FleetError("Invalid URL") }
     var request = URLRequest(
       url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
-    request.httpMethod = "GET"
+    request.httpMethod = method
     // Incremental reads bound untrusted agent responses before decoding.
     let (bytes, response) = try await session.bytes(for: request)
     defer { bytes.task.cancel() }
-    guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode)
-    else { throw FleetError("HTTP request failed") }
+    guard let response = response as? HTTPURLResponse else {
+      throw FleetError("HTTP request failed")
+    }
+    guard (200..<300).contains(response.statusCode) else {
+      throw FleetError("HTTP request failed", status: response.statusCode)
+    }
     var data = Data()
     for try await byte in bytes {
-      guard data.count < 2 * 1024 * 1024 else { throw FleetError("Agent response exceeds limit") }
+      guard data.count < limit else { throw FleetError("Agent response exceeds limit") }
       data.append(byte)
     }
     return (data, response)

@@ -50,6 +50,10 @@ public func usageText(_ usage: Usage, memory: Bool, locale: Locale = .current) -
   return
     "\(Int64(clamping: usage.usedBytes).formatted(style)) of \(Int64(clamping: usage.totalBytes).formatted(style))"
 }
+/// A size on disk, such as "12.3 GB".
+public func bytesText(_ bytes: UInt64, locale: Locale = .current) -> String {
+  Int64(clamping: bytes).formatted(ByteCountFormatStyle(style: .file).locale(locale))
+}
 /// A temperature in the units the person's locale uses.
 public func temperatureText(celsius: Double) -> String {
   Measurement(value: celsius, unit: UnitTemperature.celsius).formatted(

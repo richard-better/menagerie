@@ -1,6 +1,12 @@
 # Changelog
 
-What changed in each release of the Mac app. The agent is unchanged since 0.1.0.
+What changed in each release of the Mac app and its agent.
+
+## Unreleased
+
+### Added
+
+- **Disk usage.** The Disk meter opens a treemap of what fills the disk, which the machine's agent scans with disktree's parallel walker. Folders open on click, with crumbs back up, and Scan Again in the toolbar scans afresh. It needs the agent from this release: `/disk` and `/disk/scan`. On a Mac, the agent leaves the home folder out unless it has Full Disk Access.
 
 ## 0.2.0 - 2026-12-07
 

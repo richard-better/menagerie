@@ -6,6 +6,7 @@ import SwiftUI
 /// under it, or two rows when four do not fit.
 struct MachineVitals: View {
   var report: AgentStatus
+  var showDisk: () -> Void
   var body: some View {
     ViewThatFits(in: .horizontal) {
       HStack(alignment: .top, spacing: 40) {
@@ -13,7 +14,7 @@ struct MachineVitals: View {
         // Its minimum keeps the window's default size, wide enough for a
         // 120-column terminal, on the stacked layout.
         LoadSection(report: report, chartHeight: 150).frame(minWidth: 620)
-        ResourceGrid(report: report, columns: 1).frame(width: 300)
+        ResourceGrid(report: report, columns: 1, showDisk: showDisk).frame(width: 300)
       }
       stacked(columns: 4).frame(minWidth: 760)
       stacked(columns: 2)
@@ -22,7 +23,7 @@ struct MachineVitals: View {
   private func stacked(columns: Int) -> some View {
     VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
       LoadSection(report: report, chartHeight: 120)
-      ResourceGrid(report: report, columns: columns)
+      ResourceGrid(report: report, columns: columns, showDisk: showDisk)
     }
   }
 }

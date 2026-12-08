@@ -32,6 +32,13 @@ struct MachineToolbar: ToolbarContent {
           .help("Show the log, or where the time went")
         }
       }
+      if focus == .disk {
+        ToolbarItem(placement: .primaryAction) {
+          Button("Scan Again", systemImage: "arrow.clockwise", action: model.scanDisk)
+            .disabled(model.disks[model.selected]?.report?.scanning != nil)
+            .help("Scan \(model.selected)’s disk again")
+        }
+      }
       if focus == .sync, let job = model.jobs[model.selected] {
         if let signIn = job.signIn {
           ToolbarItem(placement: .primaryAction) {

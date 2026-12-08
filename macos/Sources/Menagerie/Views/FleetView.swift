@@ -107,6 +107,8 @@ struct FleetView: View {
       } else {
         SyncLog(job: model.jobs[model.selected]).transition(.opacity)
       }
+    case .disk:
+      DiskPanel(model: model).padding(.horizontal, Self.titleInset).transition(.opacity)
     case .trace(let id):
       if let opened = model.openedTrace, opened.record.id == id {
         TraceView(trace: opened.trace).id(id).transition(.opacity)
@@ -126,6 +128,7 @@ struct FleetView: View {
   private var title: String {
     switch model.focus {
     case .history: "History"
+    case .disk: "Disk"
     case .terminal: "Terminal"
     case .sync: model.jobs[model.selected]?.action.title ?? "Sync"
     case .trace: model.openedTrace?.record.action.title ?? "Trace"
@@ -139,6 +142,11 @@ struct FleetView: View {
     if case .trace = model.focus, let record = model.openedTrace?.record {
       return traceSubtitle(record)
     }
+    if model.focus == .disk, let report = model.disks[model.selected]?.report,
+      let scan = report.last
+    {
+      return diskSubtitle(scan, report: report)
+    }
     if model.focus != nil { return model.selected }
     guard let machine = model.fleet?.machines[model.selected] else { return "" }
     return machineToolbarSubtitle(machine, report: model.detailsReport(model.selected))
@@ -150,6 +158,17 @@ struct FleetView: View {
     parts.append(record.start.formatted(date: .abbreviated, time: .shortened))
     if record.failure != nil { parts.append("failed") }
     return parts.joined(separator: " · ")
+  }
+  /// Which scan is on show: the machine, what it found, and when.
+  private func diskSubtitle(_ scan: DiskScan, report: DiskReport) -> String {
+    // By the agent's clock, which need not match this Mac's.
+    let age = TimeInterval(report.now - scan.finished) / 1000
+    let finished = Date().addingTimeInterval(-max(age, 0))
+    return [
+      model.selected,
+      "\(bytesText(scan.tree.bytes)) in \(scan.files.formatted()) files",
+      "scanned \(finished.formatted(.relative(presentation: .named)))",
+    ].joined(separator: " · ")
   }
   /// The terminal in focus, or its own window when it already has one.
   private func openTerminal() {

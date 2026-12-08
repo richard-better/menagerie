@@ -3,7 +3,12 @@ import Yams
 
 public struct FleetError: Error, CustomStringConvertible, Sendable {
   public let description: String
-  public init(_ description: String) { self.description = description }
+  /// The HTTP status of a response outside 2xx.
+  public var status: Int?
+  public init(_ description: String, status: Int? = nil) {
+    self.description = description
+    self.status = status
+  }
 }
 
 public struct Service: Decodable, Equatable, Sendable {

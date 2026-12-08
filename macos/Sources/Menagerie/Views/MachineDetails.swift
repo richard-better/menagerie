@@ -24,7 +24,7 @@ struct MachineDetails: View {
             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
         if let report {
-          MachineVitals(report: report)
+          MachineVitals(report: report, showDisk: model.showDisk)
         } else {
           ContentUnavailableView(
             "No Agent Report", systemImage: "network.slash",

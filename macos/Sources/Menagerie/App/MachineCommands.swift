@@ -25,6 +25,9 @@ struct MachineCommands: Commands {
       Button("Show History") { model.focus = .history }
         .keyboardShortcut("y")
         .disabled(model.focus == .history)
+      Button("Show Disk Usage", action: model.showDisk)
+        .keyboardShortcut("d", modifiers: [.command, .shift])
+        .disabled(model.focus == .disk || !model.canShowDisk)
       Button("Back") { model.focus = nil }
         .keyboardShortcut("[")
         .disabled(model.focus == nil)
