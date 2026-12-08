@@ -1,12 +1,14 @@
 //! menagerie-agent: reports this machine's health and configuration
-//! revision over HTTP. Read-only: it never runs anything on request.
+//! revision over HTTP. Read-only: it changes nothing on request, and the only
+//! work a request starts is a scan of the disk, one at a time.
 //!
-//!     menagerie-agent [--listen ADDR]   serve /status and /metrics
+//!     menagerie-agent [--listen ADDR]   serve /status, /metrics and /disk
 //!     menagerie-agent --once            print one /status as JSON and exit
 //!
 //! ADDR defaults to 127.0.0.1:9184 (or $MENAGERIE_AGENT_LISTEN). Publish it
 //! with `tailscale serve`, or listen on the machine's Tailscale address.
 
+mod disk;
 mod metrics;
 mod probes;
 mod revision;
@@ -19,8 +21,9 @@ use axum::Router;
 use axum::extract::State;
 use axum::http::header;
 use axum::response::{IntoResponse, Json};
-use axum::routing::get;
+use axum::routing::{get, post};
 
+use disk::Disk;
 use snapshot::{Prober, Shared};
 
 const DEFAULT_LISTEN: &str = "127.0.0.1:9184";
@@ -33,6 +36,8 @@ fn main() -> anyhow::Result<()> {
         match arg.as_str() {
             "--listen" => listen = Some(args.next().context("--listen needs an address")?),
             "--once" => once = true,
+            // A scan of the disk for `/disk`, run by the agent itself.
+            "--scan-disk" => return disk::scan_in_this_process(),
             "--version" => {
                 println!("menagerie-agent {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
@@ -68,7 +73,13 @@ fn main() -> anyhow::Result<()> {
         .route("/", get(index))
         .route("/status", get(status))
         .route("/metrics", get(metrics_text))
-        .with_state(shared);
+        .with_state(shared)
+        .merge(
+            Router::new()
+                .route("/disk", get(disk_report))
+                .route("/disk/scan", post(disk_scan))
+                .with_state(Disk::default()),
+        );
 
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -88,7 +99,15 @@ fn main() -> anyhow::Result<()> {
 }
 
 async fn index() -> &'static str {
-    "menagerie-agent: GET /status (JSON) or /metrics (Prometheus)\n"
+    "menagerie-agent: GET /status (JSON), /metrics (Prometheus), or /disk (JSON; POST /disk/scan to scan)\n"
+}
+
+async fn disk_report(State(disk): State<Disk>) -> impl IntoResponse {
+    Json(disk.report())
+}
+
+async fn disk_scan(State(disk): State<Disk>) -> impl IntoResponse {
+    Json(disk.scan())
 }
 
 async fn status(State(shared): State<Shared>) -> impl IntoResponse {

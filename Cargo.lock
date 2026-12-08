@@ -476,6 +476,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "disktree-scanner",
  "menagerie-protocol",
  "serde_json",
  "starship-battery",

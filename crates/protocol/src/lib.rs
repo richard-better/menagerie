@@ -190,6 +190,79 @@ pub struct SystemInfo {
     pub uptime_s: u64,
 }
 
+/// What an agent reports at `GET /disk`, and answers `POST /disk/scan` with:
+/// what fills the disk its `disk` probe measures.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiskReport {
+    /// The agent's clock when it answered.
+    pub now: Millis,
+    /// The scan under way, if one is.
+    pub scanning: Option<ScanProgress>,
+    /// The last scan that finished. Kept while a new one runs or after one fails.
+    pub last: Option<DiskScan>,
+    /// Why the latest scan failed, if it did.
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ScanProgress {
+    pub started: Millis,
+    /// Files counted so far.
+    pub files: u64,
+    /// Bytes counted so far.
+    pub bytes: u64,
+}
+
+/// One finished scan of a disk, summarized as a tree of its biggest entries.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiskScan {
+    /// The directory scanned: the disk's mount point.
+    pub root: String,
+    pub started: Millis,
+    pub finished: Millis,
+    /// The disk's used and total space when the scan finished.
+    pub disk: Option<Usage>,
+    pub files: u64,
+    /// Entries the scan could not read, such as another user's folders.
+    pub unreadable: u64,
+    /// Folders left out on purpose, as full paths: on macOS, those it would
+    /// take a privacy prompt to read.
+    #[serde(default)]
+    pub excluded: Vec<String>,
+    /// The root, named by its path. Directories hold their biggest entries;
+    /// the rest of a directory is one `Rest` entry, and a directory with no
+    /// children was not broken down further.
+    pub tree: DiskNode,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiskNode {
+    pub name: String,
+    /// Allocated bytes, each hard-linked file counted once.
+    pub bytes: u64,
+    pub kind: DiskNodeKind,
+    /// How many entries a `Rest` stands for.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub count: u64,
+    /// Biggest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<DiskNode>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DiskNodeKind {
+    Directory,
+    /// A file, a symbolic link, or any other entry that is not a directory.
+    File,
+    /// A directory's smaller entries, together.
+    Rest,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,5 +301,23 @@ mod tests {
         });
         let status: Status = serde_json::from_value(json).unwrap();
         assert!(status.load_history.is_empty());
+    }
+
+    #[test]
+    fn disk_nodes_leave_out_what_they_do_not_have() {
+        let file = DiskNode {
+            name: "a".into(),
+            bytes: 1,
+            kind: DiskNodeKind::File,
+            count: 0,
+            children: Vec::new(),
+        };
+        assert_eq!(
+            serde_json::to_value(&file).unwrap(),
+            serde_json::json!({ "name": "a", "bytes": 1, "kind": "file" })
+        );
+        let rest = serde_json::json!({ "name": "", "bytes": 9, "kind": "rest", "count": 3 });
+        let rest: DiskNode = serde_json::from_value(rest).unwrap();
+        assert_eq!((rest.kind, rest.count), (DiskNodeKind::Rest, 3));
     }
 }

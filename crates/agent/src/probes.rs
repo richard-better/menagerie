@@ -1,6 +1,8 @@
 //! The individual measurements. Each returns its value or a short reason it
 //! could not be read; scheduling and caching live in `snapshot`.
 
+use std::path::PathBuf;
+
 use menagerie_protocol::{Battery, Load, SystemInfo, Temperature, Usage};
 use sysinfo::{Components, Disks, System};
 
@@ -34,6 +36,11 @@ pub fn memory(system: &mut System) -> Result<Usage, String> {
 /// preferred when it is mounted. In a container, `/` is an overlay, so the
 /// variable names a mount on the real disk, such as an add-on's `/data`.
 pub fn disk() -> Result<Usage, String> {
+    disk_at().map(|(_, usage)| usage)
+}
+
+/// The mount point of the disk `disk` measures, and its usage.
+pub fn disk_at() -> Result<(PathBuf, Usage), String> {
     let disks = Disks::new_with_refreshed_list().map_err(|e| e.to_string())?;
     let pick = |mount: &str| {
         disks
@@ -48,10 +55,13 @@ pub fn disk() -> Result<Usage, String> {
             .ok_or("no disk mounted at /")?,
     };
     let total = disk.total_space();
-    Ok(Usage {
-        used_bytes: total.saturating_sub(disk.available_space()),
-        total_bytes: total,
-    })
+    Ok((
+        disk.mount_point().to_owned(),
+        Usage {
+            used_bytes: total.saturating_sub(disk.available_space()),
+            total_bytes: total,
+        },
+    ))
 }
 
 /// `Ok(None)` when the machine has no battery.
