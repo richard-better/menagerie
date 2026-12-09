@@ -23,12 +23,8 @@ struct DiskPanel: View {
         let path = scan.tree.reachable(state?.path ?? [])
         let shown = Self.folder(path, in: scan.tree)
         VStack(alignment: .leading, spacing: 10) {
-          DiskCrumbs(root: scan.root, path: path) { model.disks[name]?.path = $0 }
-          HStack(alignment: .firstTextBaseline) {
-            Text(
-              "\(bytesText(shown.node.bytes)) · \(scan.files.formatted(.number.notation(.compactName))) files scanned"
-            )
-            .font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
+          HStack(alignment: .center) {
+            DiskCrumbs(root: scan.root, path: path) { model.disks[name]?.path = $0 }
             Spacer(minLength: 16)
             if style == .treemap {
               DiskLegend(node: shown.node, category: shown.category, reclaim: shown.reclaim)
@@ -47,16 +43,16 @@ struct DiskPanel: View {
       {
         let shown = Self.folder([], in: tree)
         VStack(alignment: .leading, spacing: 10) {
-          Text(tree.name).fontWeight(.semibold).lineLimit(1)
-          HStack(alignment: .firstTextBaseline) {
-            HStack(spacing: 6) {
-              ProgressView().controlSize(.mini)
-              Text("Scanning… \(Self.progressText(progress)) so far. Folders grow until it’s done.")
-            }
-            .font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
+          HStack(alignment: .center) {
+            Text(tree.name).fontWeight(.semibold).lineLimit(1)
             Spacer(minLength: 16)
             if style == .treemap { DiskLegend(node: tree, category: .other) }
             picker
+          }
+          HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text("Scanning… \(Self.progressText(progress)) so far")
+              .monospacedDigit().foregroundStyle(Palette.muted)
           }
           explorer(tree, path: [], shown: shown, disk: nil, open: nil)
         }

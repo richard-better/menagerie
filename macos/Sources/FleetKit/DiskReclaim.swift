@@ -6,18 +6,18 @@
 public enum DiskReclaim: String, Sendable {
   case regenerable, syncHistory, packageStore, buildOutput, reinstallable, sandboxLayers
   case snapshots, trash, temporary
-  /// The reason, as Worth a Look says it.
+  /// The reason, as the side panel says it.
   public var label: String {
     switch self {
-    case .regenerable: "regenerable"
-    case .syncHistory: "sync history"
+    case .regenerable: "cache"
+    case .syncHistory: "old synced versions"
     case .packageStore: "package store"
     case .buildOutput: "build output"
-    case .reinstallable: "reinstallable"
+    case .reinstallable: "installed packages"
     case .sandboxLayers: "sandbox layers"
     case .snapshots: "snapshots"
     case .trash: "trash"
-    case .temporary: "temporary"
+    case .temporary: "temporary files"
     }
   }
   /// Whether an entry named `name`, in a folder of kind `parent`, can go.
@@ -53,7 +53,7 @@ public enum DiskReclaim: String, Sendable {
   /// The `limit` biggest folders under `root` that can go, biggest first. Only
   /// the topmost counts, since what is inside one goes with it, so their total
   /// is space that exists once.
-  public static func worthALook(_ root: DiskNode, limit: Int = 6) -> [Finding] {
+  public static func biggest(_ root: DiskNode, limit: Int = 6) -> [Finding] {
     var found: [Finding] = []
     func visit(_ node: DiskNode, _ category: DiskCategory, _ path: [String]) {
       for child in node.children where child.kind == .directory && child.bytes >= smallest {

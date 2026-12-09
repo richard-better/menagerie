@@ -6,7 +6,7 @@ What changed in each release of the Mac app and its agent.
 
 ### Added
 
-- **Disk usage.** The Disk meter opens a treemap of what fills the disk, which the machine's agent scans with disktree's parallel walker. It draws four levels at once, after disktree: each folder named above its own entries, tiles coloured by kind of data and hatched where the space can go, and beside the map the entry under the pointer, the biggest folders worth a look, and the free space. A switch shows the folder as rings instead, after DaisyDisk. A first scan draws what it has measured every second until it is done. Folders open on click, with crumbs back up, and Scan Again in the toolbar scans afresh. It needs the agent from this release: `/disk` and `/disk/scan`. On a Mac, the agent leaves the home folder out unless it has Full Disk Access.
+- **Disk usage.** The Disk meter opens a treemap of what fills the disk, which the machine's agent scans with disktree's parallel walker. It draws four levels at once, after disktree: each folder named above its own entries, tiles coloured by kind of data and hatched where the space can go, and beside the map the entry under the pointer, the biggest folders that can go, and the free space. A switch shows the folder as rings instead, after DaisyDisk. A first scan draws what it has measured every second until it is done. Folders open on click, with crumbs back up, and Scan Again in the toolbar scans afresh. It needs the agent from this release: `/disk` and `/disk/scan`. On a Mac, the agent leaves the home folder out unless it has Full Disk Access.
 
 ## 0.2.0 - 2026-12-07
 

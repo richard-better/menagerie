@@ -1,13 +1,12 @@
 import MenagerieCore
 import SwiftUI
 
-/// Beside the treemap, after disktree's: the entry under the pointer, else the
-/// folder on show; the biggest folders that could go; and the disk's free
-/// space.
+/// Beside the treemap: the entry under the pointer, else the folder on show;
+/// the biggest folders that can go; and the disk's free space.
 struct DiskInspector: View {
   /// The entry described, with its path from the scan's root.
   var entry: Entry
-  /// The scan's whole tree, for shares and Worth a Look.
+  /// The scan's whole tree, for shares and what can go.
   var tree: DiskNode
   var disk: Usage?
   /// Opens a folder at a path from the scan's root; nil while a scan runs.
@@ -24,7 +23,7 @@ struct DiskInspector: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 24) {
           selection
-          worthALook
+          canGo
         }
         .padding(16)
       }
@@ -39,7 +38,6 @@ struct DiskInspector: View {
     let node = entry.node
     let share = tree.bytes == 0 ? 0 : Double(node.bytes) / Double(tree.bytes)
     return VStack(alignment: .leading, spacing: 10) {
-      Self.heading("Selection")
       HStack(spacing: 8) {
         RoundedRectangle(cornerRadius: 1.5).fill(Palette.diskAccent(entry.category))
           .frame(width: 3, height: 20)
@@ -58,19 +56,16 @@ struct DiskInspector: View {
               .frame(width: max(4, geometry.size.width * share))
           }
         }
-      Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 8) {
-        GridRow {
-          Self.fact(
-            "Of scan", share.formatted(.percent.precision(.fractionLength(share < 0.1 ? 1 : 0))))
-          Self.fact("Kind", entry.category.label)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(
+          "\(share.formatted(.percent.precision(.fractionLength(share < 0.1 ? 1 : 0)))) of the scan · \(entry.category.label)"
+        )
+        if node.kind == .rest {
+          Text("\(node.count.formatted()) entries, each too small to show")
         }
-        if node.kind == .rest || entry.reclaim != nil {
-          GridRow {
-            if node.kind == .rest { Self.fact("Entries", node.count.formatted()) }
-            if let reclaim = entry.reclaim { Self.fact("Can go", reclaim.label.capitalized) }
-          }
-        }
+        if let reclaim = entry.reclaim { Text("Can go: \(reclaim.label)") }
       }
+      .font(.callout).foregroundStyle(Palette.muted)
     }
   }
   private var title: String {
@@ -79,12 +74,12 @@ struct DiskInspector: View {
     default: entry.path.last ?? entry.node.name
     }
   }
-  @ViewBuilder private var worthALook: some View {
-    let found = DiskReclaim.worthALook(tree)
+  @ViewBuilder private var canGo: some View {
+    let found = DiskReclaim.biggest(tree)
     if let biggest = found.first?.bytes {
       VStack(alignment: .leading, spacing: 10) {
         HStack {
-          Self.heading("Worth a look")
+          Text("Can go").font(.headline)
           Spacer()
           Text(bytesText(found.reduce(0) { $0 + $1.bytes })).font(.caption).monospacedDigit()
             .foregroundStyle(Palette.muted)
@@ -129,7 +124,6 @@ struct DiskInspector: View {
   }
   private func space(_ disk: Usage) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      Self.heading("Disk")
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Self.amount(disk.totalBytes - min(disk.usedBytes, disk.totalBytes), size: 28)
         Text("free").foregroundStyle(Palette.muted)
@@ -146,17 +140,6 @@ struct DiskInspector: View {
         Text("\(bytesText(disk.totalBytes)) total")
       }
       .font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
-    }
-  }
-  private static func heading(_ text: String) -> some View {
-    Text(text.uppercased()).font(.caption.weight(.medium)).kerning(0.6)
-      .foregroundStyle(Palette.muted)
-  }
-  private static func fact(_ label: String, _ value: String) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(label.uppercased()).font(.caption2.weight(.medium)).kerning(0.5)
-        .foregroundStyle(Palette.muted)
-      Text(value).lineLimit(1)
     }
   }
   /// A size set large, its unit small beside it.

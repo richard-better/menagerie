@@ -136,7 +136,7 @@ private func file(_ name: String, _ bytes: UInt64) -> DiskNode {
   #expect(tiles.allSatisfy { $0.header == nil })
 }
 
-@Test func worthALookListsTheTopmostFoldersThatCanGo() {
+@Test func biggestListsTheTopmostFoldersThatCanGo() {
   let gib: UInt64 = 1 << 30
   let root = dir(
     "home",
@@ -146,12 +146,12 @@ private func file(_ name: String, _ bytes: UInt64) -> DiskNode {
       dir("Documents", [dir("tmp", [file("small", 1024)])]),
       dir("Library", [dir("Caches", [file("z", 3 * gib)])]),
     ])
-  let found = DiskReclaim.worthALook(root)
+  let found = DiskReclaim.biggest(root)
   #expect(
     found.map(\.path) == [[".cache"], ["Library", "Caches"], ["src", "site", "node_modules"]])
   #expect(found.map(\.bytes) == [5 * gib, 3 * gib, 2 * gib])
   #expect(found.map(\.reason) == [.regenerable, .regenerable, .reinstallable])
-  #expect(DiskReclaim.worthALook(root, limit: 1).count == 1)
+  #expect(DiskReclaim.biggest(root, limit: 1).count == 1)
 }
 
 extension CGRect {
