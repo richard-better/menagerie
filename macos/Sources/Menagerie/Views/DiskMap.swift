@@ -5,9 +5,12 @@ import SwiftUI
 /// tile's area its share, its colour its kind of data, a hatch over what can
 /// go, and each folder with room named in a band above its own entries.
 /// Hovering names a tile; clicking opens the folder under the pointer, unless a
-/// scan is still running.
+/// scan is still running. Tiles move to a live scan's new sizes, and an opened
+/// folder's entries grow out of its tile.
 struct DiskMap: View {
   var node: DiskNode
+  /// Where the folder on show is, from the scan's root.
+  var base: [String]
   /// The kind of the folder on show, which its entries take unless they name
   /// their own, and why it can go, if it can.
   var category: DiskCategory
@@ -15,7 +18,9 @@ struct DiskMap: View {
   @Binding var hovered: DiskMosaic.Tile?
   /// Opens the folder at a path from the one on show; nil while a scan runs.
   var open: (([String]) -> Void)?
-  @State private var cache = Cache()
+  @State private var tween = DiskTween<DiskMosaic.Tile>()
+  @State private var moving = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     if node.children.isEmpty {
       ContentUnavailableView(
@@ -26,30 +31,44 @@ struct DiskMap: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
       GeometryReader { geometry in
-        let tiles = cache.tiles(node, category, reclaim, geometry.size)
-        DiskMosaicCanvas(tiles: tiles, key: cache.key).equatable()
-          .overlay(alignment: .topLeading) {
-            if let hovered {
-              Rectangle().strokeBorder(Palette.ink.opacity(0.6), lineWidth: 1)
-                .frame(width: hovered.rect.width, height: hovered.rect.height)
-                .offset(x: hovered.rect.minX, y: hovered.rect.minY)
-                .allowsHitTesting(false)
-            }
+        let tiles = layout(geometry.size)
+        TimelineView(.animation(paused: !moving)) { timeline in
+          let settled = tween.settled(at: timeline.date)
+          DiskMosaicCanvas(
+            drawn: tween.frame(at: timeline.date).map(\.1),
+            stamp: settled
+              ? [tween.generation]
+              : [tween.generation, Int(timeline.date.timeIntervalSinceReferenceDate * 1000)]
+          )
+          .equatable()
+        }
+        .task(id: tween.generation) {
+          moving = true
+          try? await Task.sleep(for: .seconds(DiskTween<DiskMosaic.Tile>.duration + 0.05))
+          if !Task.isCancelled { moving = false }
+        }
+        .overlay(alignment: .topLeading) {
+          if let hovered {
+            Rectangle().strokeBorder(Palette.ink.opacity(0.6), lineWidth: 1)
+              .frame(width: hovered.rect.width, height: hovered.rect.height)
+              .offset(x: hovered.rect.minX, y: hovered.rect.minY)
+              .allowsHitTesting(false)
           }
-          .contentShape(Rectangle())
-          .onContinuousHover { phase in
-            switch phase {
-            case .active(let point): hovered = DiskMosaic.tile(at: point, in: tiles)
-            case .ended: hovered = nil
-            }
+        }
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+          switch phase {
+          case .active(let point): hovered = DiskMosaic.tile(at: point, in: tiles)
+          case .ended: hovered = nil
           }
-          .onTapGesture { point in
-            guard let open, let path = Self.opening(at: point, in: tiles) else { return }
-            hovered = nil
-            open(path)
-          }
-          .pointerStyle(
-            open != nil && hovered.map { $0.opens || $0.depth > 0 } == true ? .link : nil)
+        }
+        .onTapGesture { point in
+          guard let open, let path = Self.opening(at: point, in: tiles) else { return }
+          hovered = nil
+          open(path)
+        }
+        .pointerStyle(
+          open != nil && hovered.map { $0.opens || $0.depth > 0 } == true ? .link : nil)
       }
       .background(Palette.background)
       .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -62,34 +81,22 @@ struct DiskMap: View {
         .joined(separator: "; "))
     }
   }
+  /// The tiles for `size`, moving there from what is drawn. Reduced motion
+  /// keeps them still.
+  private func layout(_ size: CGSize) -> [DiskMosaic.Tile] {
+    let content: [AnyHashable] = [
+      base, node.name, node.bytes, node.children.count, category.rawValue,
+    ]
+    tween.update(content: content, size: size, animated: !reduceMotion) {
+      DiskMosaic.layout(
+        node, category: category, reclaim: reclaim, in: CGRect(origin: .zero, size: size)
+      ).map { (DiskTweenKey.of(base + $0.path, rest: $0.node.kind == .rest), $0) }
+    }
+    return tween.targets
+  }
   /// The deepest folder the scan broke down under `point`: what a click opens.
   static func opening(at point: CGPoint, in tiles: [DiskMosaic.Tile]) -> [String]? {
     tiles.last { $0.opens && $0.rect.contains(point) }?.path
-  }
-  /// The last layout, kept while only the pointer moves.
-  @MainActor final class Cache {
-    private(set) var key = Key()
-    private var last: [DiskMosaic.Tile] = []
-    struct Key: Equatable {
-      var size = CGSize.zero
-      var name = ""
-      var bytes: UInt64 = 0
-      var count = 0
-      var category = DiskCategory.other
-    }
-    func tiles(
-      _ node: DiskNode, _ category: DiskCategory, _ reclaim: DiskReclaim?, _ size: CGSize
-    ) -> [DiskMosaic.Tile] {
-      let key = Key(
-        size: size, name: node.name, bytes: node.bytes, count: node.children.count,
-        category: category)
-      if key != self.key {
-        self.key = key
-        last = DiskMosaic.layout(
-          node, category: category, reclaim: reclaim, in: CGRect(origin: .zero, size: size))
-      }
-      return last
-    }
   }
 }
 
@@ -97,13 +104,23 @@ struct DiskMap: View {
 /// names, each clipped to its own tile. Painted rather than one view a tile, as
 /// thousands of views would spend the frame in layout.
 struct DiskMosaicCanvas: View, Equatable {
-  var tiles: [DiskMosaic.Tile]
-  var key: DiskMap.Cache.Key
-  nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+  var drawn: [DiskTween<DiskMosaic.Tile>.Drawn]
+  /// Which frame this is: the layout's generation, and the moment while it
+  /// moves, so the pointer moving alone paints nothing.
+  var stamp: [Int]
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.stamp == rhs.stamp }
   var body: some View {
     Canvas { context, _ in
-      for tile in tiles { paint(tile, in: &context) }
-      for tile in tiles { label(tile, in: &context) }
+      for each in drawn where each.opacity > 0 {
+        var faded = context
+        faded.opacity = each.opacity
+        paint(each.item, in: &faded)
+      }
+      for each in drawn where each.opacity > 0.3 {
+        var faded = context
+        faded.opacity = each.opacity
+        label(each.item, in: &faded)
+      }
     }
   }
   private func paint(_ tile: DiskMosaic.Tile, in context: inout GraphicsContext) {

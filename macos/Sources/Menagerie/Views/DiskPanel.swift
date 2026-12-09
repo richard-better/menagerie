@@ -11,6 +11,7 @@ struct DiskPanel: View {
   @State private var hovered: DiskMosaic.Tile?
   @State private var hoveredArc: DiskRings.Arc?
   @AppStorage("diskStyle") private var style = Style.treemap
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   enum Style: String {
     case treemap, rings
   }
@@ -114,15 +115,20 @@ struct DiskPanel: View {
         switch style {
         case .treemap:
           DiskMap(
-            node: shown.node, category: shown.category, reclaim: shown.reclaim,
-            hovered: $hovered, open: open.map { open in { open(path + $0) } })
+            node: shown.node, base: path, category: shown.category, reclaim: shown.reclaim,
+            hovered: $hovered, open: open.map { open in { open(path + $0) } }
+          )
+          .transition(.opacity)
         case .rings:
           DiskSunburst(
-            node: shown.node, category: shown.category, reclaim: shown.reclaim,
+            node: shown.node, base: path, category: shown.category, reclaim: shown.reclaim,
             hovered: $hoveredArc, open: open.map { open in { open(path + $0) } },
-            up: path.isEmpty ? nil : open.map { open in { open(Array(path.dropLast())) } })
+            up: path.isEmpty ? nil : open.map { open in { open(Array(path.dropLast())) } }
+          )
+          .transition(.opacity)
         }
       }
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: style)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       DiskInspector(entry: entry, tree: tree, disk: disk, open: open)
     }

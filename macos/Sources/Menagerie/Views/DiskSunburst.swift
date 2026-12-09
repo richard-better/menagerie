@@ -5,9 +5,12 @@ import SwiftUI
 /// deeper, each arc's sweep its share, and its colour where it sits around the
 /// circle, paler further out, so a folder and what is in it share a hue.
 /// Hovering names an arc; clicking opens the folder under the pointer, and
-/// clicking the middle goes back up.
+/// clicking the middle goes back up. Arcs sweep to a live scan's new sizes, and
+/// an opened folder spreads round the circle.
 struct DiskSunburst: View {
   var node: DiskNode
+  /// Where the folder on show is, from the scan's root.
+  var base: [String]
   var category: DiskCategory
   var reclaim: DiskReclaim?
   @Binding var hovered: DiskRings.Arc?
@@ -16,13 +19,35 @@ struct DiskSunburst: View {
   /// Goes up a folder; nil at the top.
   var up: (() -> Void)?
   static let rings = 5
+  @State private var tween = DiskTween<Drawn>()
+  @State private var moving = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// An arc as drawn, its place free to move between rings.
+  struct Drawn {
+    var arc: DiskRings.Arc
+    var start, end, ring: Double
+  }
   var body: some View {
     GeometryReader { geometry in
-      let arcs = DiskRings.layout(
-        node, category: category, reclaim: reclaim, depth: Self.rings)
+      let arcs = layout(geometry.size)
       let shape = Geometry(size: geometry.size)
       ZStack {
-        DiskRingsCanvas(arcs: arcs, shape: shape, hovered: hovered.map(Self.key))
+        TimelineView(.animation(paused: !moving)) { timeline in
+          let settled = tween.settled(at: timeline.date)
+          DiskRingsCanvas(
+            drawn: tween.frame(at: timeline.date), shape: shape,
+            hovered: hovered.map { DiskTweenKey.of(base + $0.path, rest: $0.node.kind == .rest) },
+            stamp: settled
+              ? [tween.generation]
+              : [tween.generation, Int(timeline.date.timeIntervalSinceReferenceDate * 1000)]
+          )
+          .equatable()
+        }
+        .task(id: tween.generation) {
+          moving = true
+          try? await Task.sleep(for: .seconds(DiskTween<Drawn>.duration + 0.05))
+          if !Task.isCancelled { moving = false }
+        }
         middle(shape)
       }
       .contentShape(Rectangle())
@@ -54,6 +79,22 @@ struct DiskSunburst: View {
       }
       .joined(separator: "; "))
   }
+  /// The arcs, moving there from what is drawn. Reduced motion keeps them
+  /// still.
+  private func layout(_ size: CGSize) -> [DiskRings.Arc] {
+    let content: [AnyHashable] = [
+      base, node.name, node.bytes, node.children.count, category.rawValue,
+    ]
+    tween.update(content: content, size: size, animated: !reduceMotion) {
+      DiskRings.layout(node, category: category, reclaim: reclaim, depth: Self.rings).map {
+        (
+          DiskTweenKey.of(base + $0.path, rest: $0.node.kind == .rest),
+          Drawn(arc: $0, start: $0.start, end: $0.end, ring: Double($0.depth))
+        )
+      }
+    }
+    return tween.targets.map(\.arc)
+  }
   /// The total in the middle, or the hovered arc's.
   private func middle(_ shape: Geometry) -> some View {
     let name = hovered.map { $0.node.kind == .rest ? "Smaller items" : $0.node.name } ?? node.name
@@ -71,9 +112,6 @@ struct DiskSunburst: View {
     .frame(width: shape.inner * 1.7)
     .position(shape.center)
     .allowsHitTesting(false)
-  }
-  static func key(_ arc: DiskRings.Arc) -> String {
-    "\(arc.depth)/\(arc.path.joined(separator: "/"))/\(arc.node.kind == .rest)"
   }
   /// Where the rings sit in the view.
   struct Geometry: Equatable {
@@ -100,8 +138,8 @@ struct DiskSunburst: View {
       if turn < 0 { turn += 1 }
       return DiskRings.arc(ring: Int((radius - inner) / ring), turn: turn, in: arcs)
     }
-    func path(_ arc: DiskRings.Arc) -> Path {
-      let from = inner + CGFloat(arc.depth) * ring + 1
+    func path(_ arc: Drawn) -> Path {
+      let from = inner + CGFloat(arc.ring) * ring + 1
       let to = from + ring - 1
       let start = Angle.radians(arc.start * 2 * .pi - .pi / 2)
       let end = Angle.radians(arc.end * 2 * .pi - .pi / 2)
@@ -115,18 +153,28 @@ struct DiskSunburst: View {
 }
 
 /// The arcs painted, each in the hue of where it sits, the hovered one lit.
-struct DiskRingsCanvas: View {
-  var arcs: [DiskRings.Arc]
+struct DiskRingsCanvas: View, Equatable {
+  /// Each arc keyed by its path from the scan's root.
+  var drawn: [(String, DiskTween<DiskSunburst.Drawn>.Drawn)]
   var shape: DiskSunburst.Geometry
   var hovered: String?
+  /// Which frame this is: the layout's generation, and the moment while it
+  /// moves.
+  var stamp: [Int]
   @Environment(\.colorScheme) private var scheme
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.stamp == rhs.stamp && lhs.hovered == rhs.hovered && lhs.shape == rhs.shape
+  }
   var body: some View {
     Canvas { context, _ in
-      for arc in arcs {
+      for (key, each) in drawn where each.opacity > 0 && each.item.ring > -0.99 {
+        let arc = each.item
         let path = shape.path(arc)
-        let lit = hovered == DiskSunburst.key(arc)
-        context.fill(path, with: .color(colour(arc, lit: lit)))
-        context.stroke(path, with: .color(Palette.panel), lineWidth: 1)
+        let lit = hovered == key
+        var faded = context
+        faded.opacity = each.opacity
+        faded.fill(path, with: .color(colour(arc, lit: lit)))
+        faded.stroke(path, with: .color(Palette.panel), lineWidth: 1)
       }
       let middle = Path(
         ellipseIn: CGRect(
@@ -135,15 +183,16 @@ struct DiskRingsCanvas: View {
       context.fill(middle, with: .color(Palette.raised))
     }
   }
-  private func colour(_ arc: DiskRings.Arc, lit: Bool) -> Color {
+  private func colour(_ drawn: DiskSunburst.Drawn, lit: Bool) -> Color {
+    let arc = drawn.arc
     if arc.node.kind == .rest
       || arc.node.kind == .file && arc.depth > 0 && arc.end - arc.start < 0.01
     {
       return Palette.muted.opacity(lit ? 0.7 : 0.35)
     }
-    let middle = (arc.start + arc.end) / 2
+    let middle = (drawn.start + drawn.end) / 2
     let hue = (0.42 + middle * 0.78).truncatingRemainder(dividingBy: 1)
-    let depth = Double(arc.depth)
+    let depth = max(drawn.ring, 0)
     let dark = scheme == .dark
     let saturation = (dark ? 0.62 : 0.55) - 0.08 * depth
     let brightness = min((dark ? 0.82 : 0.86) + 0.035 * depth + (lit ? 0.12 : 0), 1)
