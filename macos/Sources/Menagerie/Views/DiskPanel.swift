@@ -21,7 +21,7 @@ struct DiskPanel: View {
     Group {
       if let scan = state?.report?.last {
         let path = scan.tree.reachable(state?.path ?? [])
-        let shown = Self.folder(path, in: scan.tree)
+        let shown = DiskFolder(path, in: scan.tree)
         VStack(alignment: .leading, spacing: 10) {
           HStack(alignment: .center) {
             DiskCrumbs(root: scan.root, path: path) { model.disks[name]?.path = $0 }
@@ -41,7 +41,7 @@ struct DiskPanel: View {
       } else if let progress = state?.report?.scanning, let tree = progress.tree,
         !tree.children.isEmpty
       {
-        let shown = Self.folder([], in: tree)
+        let shown = DiskFolder([], in: tree)
         VStack(alignment: .leading, spacing: 10) {
           HStack(alignment: .center) {
             Text(tree.name).fontWeight(.semibold).lineLimit(1)
@@ -51,7 +51,7 @@ struct DiskPanel: View {
           }
           HStack(spacing: 8) {
             ProgressView().controlSize(.small)
-            Text("Scanning… \(Self.progressText(progress)) so far")
+            Text("Scanning… \(diskProgressText(progress)) so far")
               .monospacedDigit().foregroundStyle(Palette.muted)
           }
           explorer(tree, path: [], shown: shown, disk: nil, open: nil)
@@ -62,7 +62,7 @@ struct DiskPanel: View {
         ProgressView {
           VStack {
             Text("Scanning the disk…")
-            Text(Self.progressText(progress)).monospacedDigit().foregroundStyle(Palette.muted)
+            Text(diskProgressText(progress)).monospacedDigit().foregroundStyle(Palette.muted)
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -91,20 +91,20 @@ struct DiskPanel: View {
   /// The treemap of the folder on show, and beside it the entry under the
   /// pointer, else that folder.
   private func explorer(
-    _ tree: DiskNode, path: [String], shown: Shown, disk: Usage?, open: (([String]) -> Void)?
+    _ tree: DiskNode, path: [String], shown: DiskFolder, disk: Usage?, open: (([String]) -> Void)?
   ) -> some View {
     let arc = style == .rings ? hoveredArc : nil
     let tile = style == .treemap ? hovered : nil
     let entry =
       arc.map {
-        DiskInspector.Entry(
+        DiskEntrySummary.Entry(
           path: path + $0.path, node: $0.node, category: $0.category, reclaim: $0.reclaim)
       }
       ?? tile.map {
-        DiskInspector.Entry(
+        DiskEntrySummary.Entry(
           path: path + $0.path, node: $0.node, category: $0.category, reclaim: $0.reclaim)
       }
-      ?? DiskInspector.Entry(
+      ?? DiskEntrySummary.Entry(
         path: path, node: shown.node, category: shown.category, reclaim: shown.reclaim)
     return HStack(alignment: .top, spacing: 12) {
       Group {
@@ -135,7 +135,7 @@ struct DiskPanel: View {
     if let progress = state?.report?.scanning {
       HStack(spacing: 8) {
         ProgressView().controlSize(.small)
-        Text("Scanning again… \(Self.progressText(progress))").foregroundStyle(Palette.muted)
+        Text("Scanning again… \(diskProgressText(progress))").foregroundStyle(Palette.muted)
       }
     }
     if let error = state?.error ?? state?.report?.error {
@@ -157,29 +157,6 @@ struct DiskPanel: View {
       }
     }
   }
-  /// A folder on show, its kind of data, which its entries take unless they
-  /// name their own, and why it can go, if it can.
-  struct Shown {
-    var node: DiskNode
-    var category = DiskCategory.other
-    var reclaim: DiskReclaim?
-  }
-  /// The folder at `path`. The disk itself is of no one kind.
-  static func folder(_ path: [String], in tree: DiskNode) -> Shown {
-    var shown = Shown(node: tree)
-    for name in path {
-      guard
-        let child = shown.node.children.first(where: { $0.kind == .directory && $0.name == name })
-      else { break }
-      shown.reclaim = shown.reclaim ?? DiskReclaim.of(child, in: shown.category)
-      shown.category = DiskCategory.of(child, in: shown.category)
-      shown.node = child
-    }
-    return shown
-  }
   static let fullDiskAccess = URL(
     string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
-  static func progressText(_ progress: DiskReport.Progress) -> String {
-    "\(progress.files.formatted()) files, \(bytesText(progress.bytes))"
-  }
 }

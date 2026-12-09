@@ -1,5 +1,5 @@
 import CoreGraphics
-import MenagerieCore
+import FleetKit
 
 /// Something a disk view draws that can move between two layouts: a treemap's
 /// tile, or an arc of the rings.

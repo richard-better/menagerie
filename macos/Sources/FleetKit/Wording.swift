@@ -54,6 +54,22 @@ public func usageText(_ usage: Usage, memory: Bool, locale: Locale = .current) -
 public func bytesText(_ bytes: UInt64, locale: Locale = .current) -> String {
   Int64(clamping: bytes).formatted(ByteCountFormatStyle(style: .file).locale(locale))
 }
+/// How far a disk scan has got, such as "1,204,331 files, 160 GB".
+public func diskProgressText(_ progress: DiskReport.Progress) -> String {
+  "\(progress.files.formatted()) files, \(bytesText(progress.bytes))"
+}
+/// What a finished disk scan found and when, such as "209.9 GB in 3,104,220
+/// files · scanned 2 minutes ago".
+public func diskScanText(_ scan: DiskScan, report: DiskReport) -> String {
+  "\(bytesText(scan.tree.bytes)) in \(scan.files.formatted()) files · \(diskScannedText(scan, report: report))"
+}
+/// When a disk scan finished, such as "scanned 2 minutes ago", by the agent's
+/// clock, which need not match this device's.
+public func diskScannedText(_ scan: DiskScan, report: DiskReport) -> String {
+  let age = TimeInterval(report.now - scan.finished) / 1000
+  let finished = Date().addingTimeInterval(-max(age, 0))
+  return "scanned \(finished.formatted(.relative(presentation: .named)))"
+}
 /// A temperature in the units the person's locale uses.
 public func temperatureText(celsius: Double) -> String {
   Measurement(value: celsius, unit: UnitTemperature.celsius).formatted(

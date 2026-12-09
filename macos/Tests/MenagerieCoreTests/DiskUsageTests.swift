@@ -154,6 +154,18 @@ private func file(_ name: String, _ bytes: UInt64) -> DiskNode {
   #expect(DiskReclaim.biggest(root, limit: 1).count == 1)
 }
 
+@Test func aFolderTakesItsKindAndWhyItCanGoFromAbove() {
+  let root = dir(
+    "/", [dir("src", [dir("site", [dir("node_modules", [dir("react", [file("a", 1)])])])])])
+  let folder = DiskFolder(["src", "site", "node_modules", "react"], in: root)
+  #expect(folder.node.name == "react")
+  #expect(folder.category == .cache)
+  #expect(folder.reclaim == .reinstallable)
+  let gone = DiskFolder(["src", "gone"], in: root)
+  #expect(gone.node.name == "src")
+  #expect(DiskFolder([], in: root).category == .other)
+}
+
 extension CGRect {
   fileprivate var center: CGPoint { CGPoint(x: midX, y: midY) }
 }

@@ -1,11 +1,11 @@
-import MenagerieCore
+import FleetKit
 import SwiftUI
 
 /// A folder's entries as a treemap four levels deep, after disktree's: each
 /// tile's area its share, its colour its kind of data, a hatch over what can
 /// go, and each folder with room named in a band above its own entries.
 /// Hovering names a tile; clicking opens the folder under the pointer, unless a
-/// scan is still running. Tiles move to a live scan's new sizes, and an opened
+/// scan is still running. On iPhone a tap names a tile and a second opens it. Tiles move to a live scan's new sizes, and an opened
 /// folder's entries grow out of its tile.
 struct DiskMap: View {
   var node: DiskNode
@@ -48,27 +48,42 @@ struct DiskMap: View {
           if !Task.isCancelled { moving = false }
         }
         .overlay(alignment: .topLeading) {
-          if let hovered {
+          if let lit = hovered.flatMap({ Self.same($0, in: tiles) }) {
             Rectangle().strokeBorder(Palette.ink.opacity(0.6), lineWidth: 1)
-              .frame(width: hovered.rect.width, height: hovered.rect.height)
-              .offset(x: hovered.rect.minX, y: hovered.rect.minY)
+              .frame(width: lit.rect.width, height: lit.rect.height)
+              .offset(x: lit.rect.minX, y: lit.rect.minY)
               .allowsHitTesting(false)
           }
         }
         .contentShape(Rectangle())
-        .onContinuousHover { phase in
-          switch phase {
-          case .active(let point): hovered = DiskMosaic.tile(at: point, in: tiles)
-          case .ended: hovered = nil
+        #if os(macOS)
+          .onContinuousHover { phase in
+            switch phase {
+            case .active(let point): hovered = DiskMosaic.tile(at: point, in: tiles)
+            case .ended: hovered = nil
+            }
           }
-        }
-        .onTapGesture { point in
-          guard let open, let path = Self.opening(at: point, in: tiles) else { return }
-          hovered = nil
-          open(path)
-        }
-        .pointerStyle(
-          open != nil && hovered.map { $0.opens || $0.depth > 0 } == true ? .link : nil)
+          .onTapGesture { point in
+            guard let open, let path = Self.opening(at: point, in: tiles) else { return }
+            hovered = nil
+            open(path)
+          }
+          .pointerStyle(
+            open != nil && hovered.map { $0.opens || $0.depth > 0 } == true ? .link : nil)
+        #else
+          // No pointer to name a tile, so a tap picks it and a second opens it.
+          .onTapGesture { point in
+            let tile = DiskMosaic.tile(at: point, in: tiles)
+            if let tile, let hovered, Self.same(hovered, in: [tile]) != nil, let open,
+              let path = Self.opening(at: point, in: tiles)
+            {
+              self.hovered = nil
+              open(path)
+            } else {
+              hovered = tile
+            }
+          }
+        #endif
       }
       .background(Palette.background)
       .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -93,6 +108,11 @@ struct DiskMap: View {
       ).map { (DiskTweenKey.of(base + $0.path, rest: $0.node.kind == .rest), $0) }
     }
     return tween.targets
+  }
+  /// `tile` as it is laid out now, if it still is: a live scan moves tiles
+  /// under one picked earlier.
+  static func same(_ tile: DiskMosaic.Tile, in tiles: [DiskMosaic.Tile]) -> DiskMosaic.Tile? {
+    tiles.first { $0.path == tile.path && $0.node.kind == tile.node.kind }
   }
   /// The deepest folder the scan broke down under `point`: what a click opens.
   static func opening(at point: CGPoint, in tiles: [DiskMosaic.Tile]) -> [String]? {

@@ -145,7 +145,7 @@ struct FleetView: View {
     if model.focus == .disk, let report = model.disks[model.selected]?.report,
       let scan = report.last
     {
-      return diskSubtitle(scan, report: report)
+      return "\(model.selected) · \(diskScanText(scan, report: report))"
     }
     if model.focus != nil { return model.selected }
     guard let machine = model.fleet?.machines[model.selected] else { return "" }
@@ -158,17 +158,6 @@ struct FleetView: View {
     parts.append(record.start.formatted(date: .abbreviated, time: .shortened))
     if record.failure != nil { parts.append("failed") }
     return parts.joined(separator: " · ")
-  }
-  /// Which scan is on show: the machine, what it found, and when.
-  private func diskSubtitle(_ scan: DiskScan, report: DiskReport) -> String {
-    // By the agent's clock, which need not match this Mac's.
-    let age = TimeInterval(report.now - scan.finished) / 1000
-    let finished = Date().addingTimeInterval(-max(age, 0))
-    return [
-      model.selected,
-      "\(bytesText(scan.tree.bytes)) in \(scan.files.formatted()) files",
-      "scanned \(finished.formatted(.relative(presentation: .named)))",
-    ].joined(separator: " · ")
   }
   /// The terminal in focus, or its own window when it already has one.
   private func openTerminal() {

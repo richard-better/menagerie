@@ -1,11 +1,12 @@
-import MenagerieCore
+import FleetKit
 import SwiftUI
 
 /// A folder as rings around its total, after DaisyDisk: each ring one level
 /// deeper, each arc's sweep its share, and its colour where it sits around the
 /// circle, paler further out, so a folder and what is in it share a hue.
 /// Hovering names an arc; clicking opens the folder under the pointer, and
-/// clicking the middle goes back up. Arcs sweep to a live scan's new sizes, and
+/// clicking the middle goes back up. On iPhone a tap names an arc and a second
+/// opens it. Arcs sweep to a live scan's new sizes, and
 /// an opened folder spreads round the circle.
 struct DiskSunburst: View {
   var node: DiskNode
@@ -18,7 +19,7 @@ struct DiskSunburst: View {
   var open: (([String]) -> Void)?
   /// Goes up a folder; nil at the top.
   var up: (() -> Void)?
-  static let rings = 5
+  nonisolated static let rings = 5
   @State private var tween = DiskTween<Drawn>()
   @State private var moving = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -51,25 +52,39 @@ struct DiskSunburst: View {
         middle(shape)
       }
       .contentShape(Rectangle())
-      .onContinuousHover { phase in
-        switch phase {
-        case .active(let point): hovered = shape.arc(at: point, in: arcs)
-        case .ended: hovered = nil
-        }
-      }
-      .onTapGesture { point in
-        if shape.inMiddle(point) {
-          up?()
-        } else if let open, let arc = shape.arc(at: point, in: arcs) {
-          let path = arc.opens ? arc.path : Array(arc.path.dropLast())
-          if !path.isEmpty {
-            hovered = nil
-            open(path)
+      #if os(macOS)
+        .onContinuousHover { phase in
+          switch phase {
+          case .active(let point): hovered = shape.arc(at: point, in: arcs)
+          case .ended: hovered = nil
           }
         }
-      }
-      .pointerStyle(
-        open != nil && hovered.map { $0.opens || $0.depth > 0 } == true ? .link : nil)
+        .onTapGesture { point in
+          if shape.inMiddle(point) {
+            up?()
+          } else if let arc = shape.arc(at: point, in: arcs) {
+            open(arc)
+          }
+        }
+        .pointerStyle(
+          open != nil && hovered.map { $0.opens || $0.depth > 0 } == true ? .link : nil)
+      #else
+        // No pointer to name an arc, so a tap picks it and a second opens it.
+        .onTapGesture { point in
+          if shape.inMiddle(point) {
+            hovered = nil
+            up?()
+          } else if let arc = shape.arc(at: point, in: arcs) {
+            if let hovered, hovered.path == arc.path, hovered.node.kind == arc.node.kind {
+              open(arc)
+            } else {
+              hovered = arc
+            }
+          } else {
+            hovered = nil
+          }
+        }
+      #endif
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Rings of \(node.name)")
@@ -78,6 +93,15 @@ struct DiskSunburst: View {
         "\($0.kind == .rest ? "the rest" : $0.name), \(bytesText($0.bytes))"
       }
       .joined(separator: "; "))
+  }
+  /// Opens the folder `arc` is, or the one it is in.
+  private func open(_ arc: DiskRings.Arc) {
+    guard let open else { return }
+    let path = arc.opens ? arc.path : Array(arc.path.dropLast())
+    if !path.isEmpty {
+      hovered = nil
+      open(path)
+    }
   }
   /// The arcs, moving there from what is drawn. Reduced motion keeps them
   /// still.

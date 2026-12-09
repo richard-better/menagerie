@@ -1,4 +1,4 @@
-import MenagerieCore
+import FleetKit
 import SwiftUI
 
 /// What the colours on show mean: the kinds of data drawn, biggest first, and
@@ -7,9 +7,12 @@ struct DiskLegend: View {
   var node: DiskNode
   var category: DiskCategory
   var reclaim: DiskReclaim?
+  /// How the swatches sit: in a row beside the Mac's crumbs, wrapping under an
+  /// iPhone's treemap.
+  var layout = AnyLayout(HStackLayout(spacing: 12))
   var body: some View {
     let (kinds, hatched) = shown
-    HStack(spacing: 12) {
+    layout {
       if hatched {
         HStack(spacing: 5) {
           Canvas { context, size in
