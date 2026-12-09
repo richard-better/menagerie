@@ -2,12 +2,18 @@ import MenagerieCore
 import SwiftUI
 
 /// What fills the selected machine's disk: a treemap of its biggest entries,
-/// coloured by kind of data, with crumbs above it back to the disk and, beside
-/// it, the entry under the pointer and what could go. Clicking a folder opens
-/// it. A first scan draws what it has measured as it runs.
+/// coloured by kind of data, or rings around their total, with crumbs above it
+/// back to the disk and, beside it, the entry under the pointer and what could
+/// go. Clicking a folder opens it. A first scan draws what it has measured as
+/// it runs.
 struct DiskPanel: View {
   var model: Model
   @State private var hovered: DiskMosaic.Tile?
+  @State private var hoveredArc: DiskRings.Arc?
+  @AppStorage("diskStyle") private var style = Style.treemap
+  enum Style: String {
+    case treemap, rings
+  }
   var body: some View {
     let name = model.selected
     let state = model.disks[name]
@@ -23,7 +29,10 @@ struct DiskPanel: View {
             )
             .font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
             Spacer(minLength: 16)
-            DiskLegend(node: shown.node, category: shown.category, reclaim: shown.reclaim)
+            if style == .treemap {
+              DiskLegend(node: shown.node, category: shown.category, reclaim: shown.reclaim)
+            }
+            picker
           }
           notes(scan, state)
           explorer(scan.tree, path: path, shown: shown, disk: scan.disk) {
@@ -45,7 +54,8 @@ struct DiskPanel: View {
             }
             .font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
             Spacer(minLength: 16)
-            DiskLegend(node: tree, category: .other)
+            if style == .treemap { DiskLegend(node: tree, category: .other) }
+            picker
           }
           explorer(tree, path: [], shown: shown, disk: nil, open: nil)
         }
@@ -69,25 +79,50 @@ struct DiskPanel: View {
         ProgressView("Asking \(name)…").frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
-    .onChange(of: state?.path ?? []) { hovered = nil }
+    .onChange(of: state?.path ?? []) {
+      hovered = nil
+      hoveredArc = nil
+    }
+  }
+  private var picker: some View {
+    Picker("Style", selection: $style) {
+      Image(systemName: "square.grid.2x2").tag(Style.treemap).help("Treemap")
+      Image(systemName: "circle.circle").tag(Style.rings).help("Rings")
+    }
+    .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small)
   }
   /// The treemap of the folder on show, and beside it the entry under the
   /// pointer, else that folder.
   private func explorer(
     _ tree: DiskNode, path: [String], shown: Shown, disk: Usage?, open: (([String]) -> Void)?
   ) -> some View {
+    let arc = style == .rings ? hoveredArc : nil
+    let tile = style == .treemap ? hovered : nil
     let entry =
-      hovered.map {
+      arc.map {
+        DiskInspector.Entry(
+          path: path + $0.path, node: $0.node, category: $0.category, reclaim: $0.reclaim)
+      }
+      ?? tile.map {
         DiskInspector.Entry(
           path: path + $0.path, node: $0.node, category: $0.category, reclaim: $0.reclaim)
       }
       ?? DiskInspector.Entry(
         path: path, node: shown.node, category: shown.category, reclaim: shown.reclaim)
     return HStack(alignment: .top, spacing: 12) {
-      DiskMap(
-        node: shown.node, category: shown.category, reclaim: shown.reclaim, hovered: $hovered,
-        open: open.map { open in { open(path + $0) } }
-      )
+      Group {
+        switch style {
+        case .treemap:
+          DiskMap(
+            node: shown.node, category: shown.category, reclaim: shown.reclaim,
+            hovered: $hovered, open: open.map { open in { open(path + $0) } })
+        case .rings:
+          DiskSunburst(
+            node: shown.node, category: shown.category, reclaim: shown.reclaim,
+            hovered: $hoveredArc, open: open.map { open in { open(path + $0) } },
+            up: path.isEmpty ? nil : open.map { open in { open(Array(path.dropLast())) } })
+        }
+      }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       DiskInspector(entry: entry, tree: tree, disk: disk, open: open)
     }
