@@ -1,17 +1,21 @@
 import MenagerieCore
 import SwiftUI
 
-/// A folder's entries as a treemap, each tile's area its share of the folder
-/// and its colour its kind of data. While a scan runs, its tiles move as the
-/// folders fill, and none opens.
+/// A folder's entries as a treemap four levels deep, after disktree's: each
+/// tile's area its share, its colour its kind of data, a hatch over what can
+/// go, and each folder with room named in a band above its own entries.
+/// Hovering names a tile; clicking opens the folder under the pointer, unless a
+/// scan is still running.
 struct DiskMap: View {
   var node: DiskNode
   /// The kind of the folder on show, which its entries take unless they name
-  /// their own.
+  /// their own, and why it can go, if it can.
   var category: DiskCategory
-  /// Opens the child folder of that name; nil while a scan runs.
-  var open: ((String) -> Void)?
-  static let gap: CGFloat = 2
+  var reclaim: DiskReclaim?
+  @Binding var hovered: DiskMosaic.Tile?
+  /// Opens the folder at a path from the one on show; nil while a scan runs.
+  var open: (([String]) -> Void)?
+  @State private var cache = Cache()
   var body: some View {
     if node.children.isEmpty {
       ContentUnavailableView(
@@ -22,29 +26,147 @@ struct DiskMap: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
       GeometryReader { geometry in
-        let frames = Treemap.layout(
-          node.children.map { Double($0.bytes) }, in: CGRect(origin: .zero, size: geometry.size))
-        let total = Double(node.children.reduce(0) { $0 + $1.bytes })
-        ZStack(alignment: .topLeading) {
-          ForEach(Array(zip(node.children, frames)), id: \.0.id) { child, frame in
-            if frame.width > Self.gap * 2, frame.height > Self.gap * 2 {
-              DiskTile(
-                node: child, category: DiskCategory.of(child, in: category),
-                share: total > 0 ? Double(child.bytes) / total : 0,
-                open: open.flatMap { open in
-                  child.kind == .directory && !child.children.isEmpty
-                    ? { open(child.name) } : nil
-                }
-              )
-              .frame(width: frame.width - Self.gap, height: frame.height - Self.gap)
-              .offset(x: frame.minX, y: frame.minY)
+        let tiles = cache.tiles(node, category, reclaim, geometry.size)
+        DiskMosaicCanvas(tiles: tiles, key: cache.key).equatable()
+          .overlay(alignment: .topLeading) {
+            if let hovered {
+              Rectangle().strokeBorder(Palette.ink.opacity(0.6), lineWidth: 1)
+                .frame(width: hovered.rect.width, height: hovered.rect.height)
+                .offset(x: hovered.rect.minX, y: hovered.rect.minY)
+                .allowsHitTesting(false)
             }
           }
-        }
-        .animation(.smooth(duration: 0.8), value: frames)
+          .contentShape(Rectangle())
+          .onContinuousHover { phase in
+            switch phase {
+            case .active(let point): hovered = DiskMosaic.tile(at: point, in: tiles)
+            case .ended: hovered = nil
+            }
+          }
+          .onTapGesture { point in
+            guard let open, let path = Self.opening(at: point, in: tiles) else { return }
+            hovered = nil
+            open(path)
+          }
+          .pointerStyle(
+            open != nil && hovered.map { $0.opens || $0.depth > 0 } == true ? .link : nil)
       }
-      .id(node.name)
-      .transition(.opacity)
+      .background(Palette.background)
+      .clipShape(RoundedRectangle(cornerRadius: 6))
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("Treemap of \(node.name)")
+      .accessibilityValue(
+        node.children.prefix(8).map {
+          "\($0.kind == .rest ? "the rest" : $0.name), \(bytesText($0.bytes))"
+        }
+        .joined(separator: "; "))
+    }
+  }
+  /// The deepest folder the scan broke down under `point`: what a click opens.
+  static func opening(at point: CGPoint, in tiles: [DiskMosaic.Tile]) -> [String]? {
+    tiles.last { $0.opens && $0.rect.contains(point) }?.path
+  }
+  /// The last layout, kept while only the pointer moves.
+  @MainActor final class Cache {
+    private(set) var key = Key()
+    private var last: [DiskMosaic.Tile] = []
+    struct Key: Equatable {
+      var size = CGSize.zero
+      var name = ""
+      var bytes: UInt64 = 0
+      var count = 0
+      var category = DiskCategory.other
+    }
+    func tiles(
+      _ node: DiskNode, _ category: DiskCategory, _ reclaim: DiskReclaim?, _ size: CGSize
+    ) -> [DiskMosaic.Tile] {
+      let key = Key(
+        size: size, name: node.name, bytes: node.bytes, count: node.children.count,
+        category: category)
+      if key != self.key {
+        self.key = key
+        last = DiskMosaic.layout(
+          node, category: category, reclaim: reclaim, in: CGRect(origin: .zero, size: size))
+      }
+      return last
+    }
+  }
+}
+
+/// The tiles painted: fills, hatches, the strip over the first level, and the
+/// names, each clipped to its own tile. Painted rather than one view a tile, as
+/// thousands of views would spend the frame in layout.
+struct DiskMosaicCanvas: View, Equatable {
+  var tiles: [DiskMosaic.Tile]
+  var key: DiskMap.Cache.Key
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+  var body: some View {
+    Canvas { context, _ in
+      for tile in tiles { paint(tile, in: &context) }
+      for tile in tiles { label(tile, in: &context) }
+    }
+  }
+  private func paint(_ tile: DiskMosaic.Tile, in context: inout GraphicsContext) {
+    let rect = tile.rect
+    var fill = Palette.diskFill(tile.category, depth: tile.depth)
+    if tile.node.kind == .rest { fill = fill.mix(with: Palette.background, by: 0.45) }
+    context.fill(Path(rect), with: .color(fill))
+    if tile.reclaim != nil {
+      var hatch = Path()
+      var x = rect.minX - rect.height
+      while x < rect.maxX {
+        hatch.move(to: CGPoint(x: x, y: rect.maxY))
+        hatch.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
+        x += 6
+      }
+      var clipped = context
+      clipped.clip(to: Path(rect))
+      clipped.stroke(hatch, with: .color(Palette.diskHatch), lineWidth: 1)
+    }
+    if tile.depth == 0 {
+      context.fill(
+        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: min(2, rect.height))),
+        with: .color(Palette.diskAccent(tile.category)))
+    }
+  }
+  private func label(_ tile: DiskMosaic.Tile, in context: inout GraphicsContext) {
+    let owned = tile.header ?? tile.rect
+    let small = tile.depth > 0 && tile.header != nil
+    let nameSize: CGFloat = small ? 11 : 12
+    guard owned.width >= 40, owned.height >= nameSize + 2 else { return }
+    let rest = tile.node.kind == .rest
+    let ink = tile.depth == 0 ? Palette.ink : Palette.ink.opacity(0.88)
+    let title =
+      rest
+      ? "\(tile.node.count.formatted()) smaller \(tile.node.count == 1 ? "item" : "items")"
+      : tile.node.name
+    let name = context.resolve(
+      Text(title).font(
+        .system(
+          size: nameSize, weight: tile.depth == 0 && tile.header != nil ? .semibold : .regular)
+      )
+      .foregroundStyle(rest ? ink.opacity(0.6) : ink))
+    let size = context.resolve(
+      Text(bytesText(tile.node.bytes)).font(.system(size: nameSize - 1)).monospacedDigit()
+        .foregroundStyle(Palette.ink.opacity(0.5)))
+    var clipped = context
+    clipped.clip(to: Path(owned))
+    let padding: CGFloat = 5
+    let origin = CGPoint(x: owned.minX + padding, y: owned.minY + (small ? 1 : 3))
+    let nameWidth = name.measure(in: owned.size).width
+    let sizeWidth = size.measure(in: owned.size).width
+    clipped.draw(name, at: origin, anchor: .topLeading)
+    let line = nameSize * 1.3
+    if tile.header == nil, owned.height >= line * 2 + 4 {
+      clipped.draw(size, at: CGPoint(x: origin.x, y: origin.y + line), anchor: .topLeading)
+    } else if tile.header != nil, tile.depth == 0 {
+      let x = owned.maxX - padding - sizeWidth
+      if x > origin.x + nameWidth + padding {
+        clipped.draw(size, at: CGPoint(x: x, y: origin.y + 1), anchor: .topLeading)
+      }
+    } else if owned.width - 2 * padding - nameWidth > sizeWidth + 8 {
+      clipped.draw(
+        size, at: CGPoint(x: origin.x + nameWidth + 6, y: origin.y + 1), anchor: .topLeading)
     }
   }
 }

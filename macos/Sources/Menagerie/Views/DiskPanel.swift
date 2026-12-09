@@ -2,45 +2,52 @@ import MenagerieCore
 import SwiftUI
 
 /// What fills the selected machine's disk: a treemap of its biggest entries,
-/// coloured by kind of data, with crumbs above it back to the disk. Clicking a
-/// folder opens it. A first scan draws what it has measured as it runs.
+/// coloured by kind of data, with crumbs above it back to the disk and, beside
+/// it, the entry under the pointer and what could go. Clicking a folder opens
+/// it. A first scan draws what it has measured as it runs.
 struct DiskPanel: View {
   var model: Model
+  @State private var hovered: DiskMosaic.Tile?
   var body: some View {
     let name = model.selected
     let state = model.disks[name]
     Group {
       if let scan = state?.report?.last {
         let path = scan.tree.reachable(state?.path ?? [])
-        let (folder, category) = Self.folder(path, in: scan.tree)
-        VStack(alignment: .leading, spacing: 12) {
+        let shown = Self.folder(path, in: scan.tree)
+        VStack(alignment: .leading, spacing: 10) {
+          DiskCrumbs(root: scan.root, path: path) { model.disks[name]?.path = $0 }
           HStack(alignment: .firstTextBaseline) {
-            DiskCrumbs(root: scan.root, path: path) { model.disks[name]?.path = $0 }
+            Text(
+              "\(bytesText(shown.node.bytes)) · \(scan.files.formatted(.number.notation(.compactName))) files scanned"
+            )
+            .font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
             Spacer(minLength: 16)
-            DiskLegend(node: folder, category: category)
+            DiskLegend(node: shown.node, category: shown.category, reclaim: shown.reclaim)
           }
           notes(scan, state)
-          DiskMap(node: folder, category: category) { model.disks[name]?.path = path + [$0] }
-            .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+          explorer(scan.tree, path: path, shown: shown, disk: scan.disk) {
+            model.disks[name]?.path = $0
+          }
         }
         .padding(.bottom, Metrics.panelPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       } else if let progress = state?.report?.scanning, let tree = progress.tree,
         !tree.children.isEmpty
       {
-        VStack(alignment: .leading, spacing: 12) {
+        let shown = Self.folder([], in: tree)
+        VStack(alignment: .leading, spacing: 10) {
+          Text(tree.name).fontWeight(.semibold).lineLimit(1)
           HStack(alignment: .firstTextBaseline) {
-            Text(tree.name).fontWeight(.semibold).lineLimit(1)
+            HStack(spacing: 6) {
+              ProgressView().controlSize(.mini)
+              Text("Scanning… \(Self.progressText(progress)) so far. Folders grow until it’s done.")
+            }
+            .font(.caption).monospacedDigit().foregroundStyle(Palette.muted)
             Spacer(minLength: 16)
             DiskLegend(node: tree, category: .other)
           }
-          HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text("Scanning… \(Self.progressText(progress)) so far. Folders grow until it’s done.")
-              .foregroundStyle(Palette.muted)
-          }
-          DiskMap(node: tree, category: .other, open: nil)
-            .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+          explorer(tree, path: [], shown: shown, disk: nil, open: nil)
         }
         .padding(.bottom, Metrics.panelPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -61,6 +68,28 @@ struct DiskPanel: View {
       } else {
         ProgressView("Asking \(name)…").frame(maxWidth: .infinity, maxHeight: .infinity)
       }
+    }
+    .onChange(of: state?.path ?? []) { hovered = nil }
+  }
+  /// The treemap of the folder on show, and beside it the entry under the
+  /// pointer, else that folder.
+  private func explorer(
+    _ tree: DiskNode, path: [String], shown: Shown, disk: Usage?, open: (([String]) -> Void)?
+  ) -> some View {
+    let entry =
+      hovered.map {
+        DiskInspector.Entry(
+          path: path + $0.path, node: $0.node, category: $0.category, reclaim: $0.reclaim)
+      }
+      ?? DiskInspector.Entry(
+        path: path, node: shown.node, category: shown.category, reclaim: shown.reclaim)
+    return HStack(alignment: .top, spacing: 12) {
+      DiskMap(
+        node: shown.node, category: shown.category, reclaim: shown.reclaim, hovered: $hovered,
+        open: open.map { open in { open(path + $0) } }
+      )
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      DiskInspector(entry: entry, tree: tree, disk: disk, open: open)
     }
   }
   /// A scan running over the last one, the last attempt's failure, and what the
@@ -91,18 +120,25 @@ struct DiskPanel: View {
       }
     }
   }
-  /// The folder at `path` and its kind of data, which its entries take unless
-  /// they name their own. The disk itself is of no one kind.
-  static func folder(_ path: [String], in tree: DiskNode) -> (DiskNode, DiskCategory) {
-    var node = tree
+  /// A folder on show, its kind of data, which its entries take unless they
+  /// name their own, and why it can go, if it can.
+  struct Shown {
+    var node: DiskNode
     var category = DiskCategory.other
+    var reclaim: DiskReclaim?
+  }
+  /// The folder at `path`. The disk itself is of no one kind.
+  static func folder(_ path: [String], in tree: DiskNode) -> Shown {
+    var shown = Shown(node: tree)
     for name in path {
-      guard let child = node.children.first(where: { $0.kind == .directory && $0.name == name })
+      guard
+        let child = shown.node.children.first(where: { $0.kind == .directory && $0.name == name })
       else { break }
-      category = DiskCategory.of(child, in: category)
-      node = child
+      shown.reclaim = shown.reclaim ?? DiskReclaim.of(child, in: shown.category)
+      shown.category = DiskCategory.of(child, in: shown.category)
+      shown.node = child
     }
-    return (node, category)
+    return shown
   }
   static let fullDiskAccess = URL(
     string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
