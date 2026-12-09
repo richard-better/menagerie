@@ -157,3 +157,27 @@ private func file(_ name: String, _ bytes: UInt64) -> DiskNode {
 extension CGRect {
   fileprivate var center: CGPoint { CGPoint(x: midX, y: midY) }
 }
+
+@Test func ringsNestEachFolderWithinItsArc() {
+  let root = dir(
+    "home",
+    [
+      dir("src", [dir("app", [file("a", 30), file("b", 10)]), file("c", 20)]),
+      file("movie.mkv", 40), file("tiny", 0),
+    ])
+  let arcs = DiskRings.layout(root, category: .other)
+  #expect(
+    arcs.map(\.path) == [
+      ["src"], ["src", "app"], ["src", "app", "a"], ["src", "app", "b"], ["src", "c"],
+      ["movie.mkv"],
+    ])
+  let src = arcs[0]
+  #expect(src.depth == 0 && src.start == 0 && abs(src.end - 0.6) < 1e-9)
+  for arc in arcs where arc.path.first == "src" && arc.depth > 0 {
+    #expect(arc.start >= src.start && arc.end <= src.end + 1e-9)
+  }
+  #expect(abs(arcs[5].start - 0.6) < 1e-9 && abs(arcs[5].end - 1) < 1e-9)
+  #expect(DiskRings.arc(ring: 1, turn: 0.5, in: arcs)?.path == ["src", "c"])
+  #expect(DiskRings.arc(ring: 2, turn: 0.5, in: arcs) == nil)
+  #expect(DiskRings.layout(root, category: .other, depth: 1).count == 2)
+}
