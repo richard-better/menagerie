@@ -91,3 +91,69 @@ import Testing
     #"{"now": 5, "last": null, "error": null, "scanning": {"started": 1, "files": 2, "bytes": 3}}"#
   #expect(try JSONDecoder().decode(DiskReport.self, from: Data(older.utf8)).scanning?.tree == nil)
 }
+
+private func dir(_ name: String, _ children: [DiskNode]) -> DiskNode {
+  DiskNode(
+    name: name, bytes: children.reduce(0) { $0 + $1.bytes }, kind: .directory, children: children)
+}
+private func file(_ name: String, _ bytes: UInt64) -> DiskNode {
+  DiskNode(name: name, bytes: bytes, kind: .file)
+}
+
+@Test func aMosaicNestsFoldersBelowTheirNames() {
+  let gib: UInt64 = 1 << 30
+  let root = dir(
+    "home",
+    [
+      dir("src", [dir("app", [dir("target", [file("a.o", 30 * gib)]), file("main.rs", gib)])]),
+      file("movie.mkv", 20 * gib),
+    ])
+  let tiles = DiskMosaic.layout(
+    root, category: .other, in: CGRect(x: 0, y: 0, width: 800, height: 600))
+  let src = tiles.first { $0.path == ["src"] }!
+  let header = src.header!
+  #expect(src.depth == 0 && src.category == .code && header.height == 20)
+  let inside = tiles.filter { $0.path.count > 1 }
+  #expect(!inside.isEmpty)
+  for tile in inside where tile.path.first == "src" {
+    #expect(tile.rect.minY >= header.maxY && src.rect.contains(tile.rect))
+  }
+  let target = tiles.first { $0.path == ["src", "app", "target"] }!
+  #expect(target.reclaim == .buildOutput && target.depth == 2)
+  #expect(tiles.first { $0.path == ["src", "app", "target", "a.o"] }?.reclaim == .buildOutput)
+  #expect(tiles.first { $0.path == ["movie.mkv"] }?.header == nil)
+  #expect(
+    DiskMosaic.tile(at: target.rect.center, in: tiles)?.path.starts(with: target.path) == true)
+}
+
+@Test func aMosaicKeepsTheFirstLevelOnlyWhenAskedTo() {
+  let root = dir("home", [dir("src", [file("a", 10), file("b", 5)]), file("c", 5)])
+  var options = DiskMosaic.Options()
+  options.depth = 1
+  let tiles = DiskMosaic.layout(
+    root, category: .other, in: CGRect(x: 0, y: 0, width: 400, height: 300), options: options)
+  #expect(tiles.map(\.path) == [["src"], ["c"]])
+  #expect(tiles.allSatisfy { $0.header == nil })
+}
+
+@Test func worthALookListsTheTopmostFoldersThatCanGo() {
+  let gib: UInt64 = 1 << 30
+  let root = dir(
+    "home",
+    [
+      dir(".cache", [dir("cache", [file("x", 5 * gib)])]),
+      dir("src", [dir("site", [dir("node_modules", [file("y", 2 * gib)])])]),
+      dir("Documents", [dir("tmp", [file("small", 1024)])]),
+      dir("Library", [dir("Caches", [file("z", 3 * gib)])]),
+    ])
+  let found = DiskReclaim.worthALook(root)
+  #expect(
+    found.map(\.path) == [[".cache"], ["Library", "Caches"], ["src", "site", "node_modules"]])
+  #expect(found.map(\.bytes) == [5 * gib, 3 * gib, 2 * gib])
+  #expect(found.map(\.reason) == [.regenerable, .regenerable, .reinstallable])
+  #expect(DiskReclaim.worthALook(root, limit: 1).count == 1)
+}
+
+extension CGRect {
+  fileprivate var center: CGPoint { CGPoint(x: midX, y: midY) }
+}
