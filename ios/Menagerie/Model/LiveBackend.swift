@@ -133,6 +133,13 @@ import Synchronization
     }
   }
 
+  func disk(_ name: String, fleet: Fleet, scan: Bool) async throws -> DiskReport {
+    guard let agent = fleet.machines[name]?.agent else {
+      throw FleetError("\(name) has no agent: in the fleet file")
+    }
+    return try await scan ? DiskClient.scan(agent: agent) : DiskClient.report(agent: agent)
+  }
+
   func resumable(_ fleet: Fleet) -> [SyncJob] {
     JobRecords.all.compactMap { record in
       guard let ssh = fleet.machines[record.machine]?.ssh, ssh == record.job.ssh,

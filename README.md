@@ -131,7 +131,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ### The iPhone app
 
-`ios/` holds an early iPhone app: the fleet with its services, each machine's load and resources, its history as a commit graph to roll back or build from, a sync with its log, and a Home Screen and Lock Screen widget (the widget still shows the made-up demo fleet).
+`ios/` holds an early iPhone app: the fleet with its services, each machine's load and resources, what fills its disk (tap the Disk meter; tap a tile or an arc to see what it is, and again to open it), its history as a commit graph to roll back or build from, a sync with its log, and a Home Screen and Lock Screen widget (the widget still shows the made-up demo fleet).
 
 It reads the same fleet file as the Mac: open it from iCloud Drive or Files, or copy `fleet.yaml` into Menagerie's folder in Files. The phone reaches the fleet over Tailscale, so the Tailscale app has to be connected:
 

@@ -23,6 +23,8 @@ import Observation
   /// Why the history could not be read from any machine.
   private(set) var historyProblem: String?
   private(set) var jobs: [String: SyncJob] = [:]
+  /// Each machine's disk scan, as far as the app has followed it.
+  private(set) var disks: [String: DiskState] = [:]
   /// Tailscale's sign-in link while it holds a connection for a check.
   private(set) var signIn: URL?
   /// A sign-in page the person closed, not to open again by itself.
@@ -84,6 +86,7 @@ import Observation
     setHistory(nil)
     historyProblem = nil
     historyLoaded = nil
+    disks = [:]
     backend = makeBackend()
     Task { await refresh(force: true) }
   }
@@ -229,6 +232,40 @@ import Observation
     }
     return job
   }
+  // MARK: Disks
+
+  /// `name` has an agent to scan its disk.
+  func canShowDisk(_ name: String) -> Bool { fleet.machines[name]?.agent != nil }
+  /// Asks `name`'s agent for its disk scan, and keeps asking every second while
+  /// one runs, until the scan ends or the task is cancelled. A disk never
+  /// scanned is scanned; `scan` scans it again.
+  func followDisk(_ name: String, scan: Bool) async {
+    guard let backend else { return }
+    var scan = scan
+    while !Task.isCancelled {
+      let fleet = fleet
+      do {
+        var answer = try await backend.disk(name, fleet: fleet, scan: scan)
+        if !scan, answer.last == nil, answer.scanning == nil, answer.error == nil {
+          answer = try await backend.disk(name, fleet: fleet, scan: true)
+        }
+        scan = false
+        guard !Task.isCancelled else { return }
+        disks[name, default: DiskState()].report = answer
+        disks[name]?.error = nil
+        if answer.scanning == nil { return }
+      } catch {
+        guard !Task.isCancelled else { return }
+        disks[name, default: DiskState()].error =
+          (error as? FleetError)?.description ?? error.localizedDescription
+        // No longer followed, so no longer shown as running.
+        disks[name]?.report?.scanning = nil
+        return
+      }
+      try? await Task.sleep(for: .seconds(1))
+    }
+  }
+
   func cancel(_ name: String) {
     guard let job = jobs[name], job.running, let backend else { return }
     let fleet = fleet

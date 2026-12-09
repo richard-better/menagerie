@@ -21,7 +21,10 @@ struct MachineDetail: View {
             OfflineNote(received: store.snapshot.reports[name]?.received)
           } else if let report {
             LoadSection(report: report).card()
-            ResourceGrid(report: report).card()
+            ResourceGrid(
+              report: report, disk: store.canShowDisk(name) ? DiskRoute(machine: name) : nil
+            )
+            .card()
           }
           if !machine.services.isEmpty {
             ServiceSection(name: name, services: machine.services)

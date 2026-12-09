@@ -43,6 +43,9 @@ targets:
         group: Vendor
       - path: ../macos/Sources/Menagerie/Support/PathRounding.swift
         group: Vendor
+      # The Mac's disk views: the treemap, the rings, their motion and what
+      # sits beside them.
+      - ../macos/Sources/Menagerie/Views/Disk
       - path: ../target/ios/Assets.xcassets
         buildPhase: resources
     dependencies:

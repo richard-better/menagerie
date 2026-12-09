@@ -3,22 +3,33 @@ import SwiftUI
 
 /// Memory, disk, battery and temperature as dot meters in two columns. Ink
 /// while there is room, amber when filling up or hot, red when nearly full.
+/// The disk's meter opens what fills it.
 struct ResourceGrid: View {
   struct Meter: Identifiable {
     var name: String
     var value: String
     var fraction: Double?
     var color: Color
+    var opens: DiskRoute? = nil
     var id: String { name }
   }
   var report: AgentStatus
+  /// Where the disk's meter goes; nil for a machine whose disk cannot be
+  /// scanned.
+  var disk: DiskRoute?
   var body: some View {
     Grid(horizontalSpacing: 24, verticalSpacing: 18) {
       ForEach(Array(stride(from: 0, to: meters.count, by: 2)), id: \.self) { start in
         GridRow {
           ForEach(meters[start..<min(start + 2, meters.count)]) { meter in
-            UsageMeter(
-              name: meter.name, value: meter.value, fraction: meter.fraction, color: meter.color)
+            let usage = UsageMeter(
+              name: meter.name, value: meter.value, fraction: meter.fraction, color: meter.color,
+              opens: meter.opens != nil)
+            if let route = meter.opens {
+              NavigationLink(value: route) { usage.contentShape(.rect) }.buttonStyle(.plain)
+            } else {
+              usage
+            }
           }
         }
       }
@@ -41,7 +52,8 @@ struct ResourceGrid: View {
       Meter(
         name: "Disk",
         value: probes.disk.value.map { usageText($0, memory: false) } ?? "Unavailable",
-        fraction: probes.disk.value?.fraction, color: color(probes.disk.value?.fraction)),
+        fraction: probes.disk.value?.fraction, color: color(probes.disk.value?.fraction),
+        opens: disk),
       battery,
       Meter(
         name: "Temperature", value: celsius.map(temperatureText) ?? "Unavailable",

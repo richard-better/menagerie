@@ -16,4 +16,7 @@ import Foundation
   func cancel(_ job: SyncJob, fleet: Fleet) async
   /// Jobs a previous launch started and did not see end, to follow again.
   func resumable(_ fleet: Fleet) -> [SyncJob]
+  /// What fills `name`'s disk, as its agent last scanned it; `scan` starts a
+  /// new scan unless one runs.
+  func disk(_ name: String, fleet: Fleet, scan: Bool) async throws -> DiskReport
 }

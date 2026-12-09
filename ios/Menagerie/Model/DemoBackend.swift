@@ -5,6 +5,8 @@ import Foundation
 /// scripted log and then change what the demo's machines run.
 @MainActor final class DemoBackend: FleetBackend {
   private var demo = DemoFleet()
+  /// When each machine's disk scan started.
+  private var scans: [String: Date] = [:]
 
   func loadFleet() async throws -> Fleet { DemoFleet.fleet }
 
@@ -58,4 +60,13 @@ import Foundation
   func cancel(_ job: SyncJob, fleet: Fleet) async { job.stopping = true }
 
   func resumable(_ fleet: Fleet) -> [SyncJob] { [] }
+
+  func disk(_ name: String, fleet: Fleet, scan: Bool) async throws -> DiskReport {
+    if name == "voyager" { throw FleetError("Could not connect to the server.") }
+    let now = Date.now
+    if scan, scans[name].map({ now.timeIntervalSince($0) >= DemoDisk.duration }) ?? true {
+      scans[name] = now
+    }
+    return try DemoDisk.report(name, started: scans[name], now: now)
+  }
 }
