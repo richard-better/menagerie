@@ -6,9 +6,9 @@
 
 It makes a disposable fleet under target/gallery: a configuration repository
 with a short history and a branch merged back, its origin, fake agents on
-loopback that report health, load and generations, and a machine whose sync
-runs a scripted rebuild that writes Nix's internal-json events, so the sync
-log and its trace look like a real one. The app is a copy of
+loopback that report health, load and generations, studio's disk scan, and a
+machine whose sync runs a scripted rebuild that writes Nix's internal-json
+events, so the sync log and its trace look like a real one. The app is a copy of
 target/Menagerie.app (build it first with scripts/bundle) under its own bundle
 identifier, so the owner's running copy and its settings stay untouched.
 Quit with Control-C; it stops the agents and the gallery app.
@@ -307,6 +307,129 @@ MACHINES = {
 }
 
 
+# What fills studio's disk, in GB before it is scaled to the disk's use: a home
+# folder of code, photos and caches, apps, Nix and the system. A folder is
+# (name, [entries]) or (name, GB); a file ("file", name, GB); what is too small
+# to list ("rest", GB, count).
+# fmt: off
+STUDIO_DISK = ("/", [
+    ("Users", [
+        ("me", [
+            ("src", [
+                ("menagerie", [("target", 7.4), (".git", 0.9), ("macos", 0.4), ("rest", 0.2, 41)]),
+                ("website", [
+                    ("node_modules", 1.6), (".next", 0.7), (".git", 0.3), ("rest", 0.1, 28),
+                ]),
+                ("config", [(".git", 0.2), ("rest", 0.05, 63)]),
+                ("experiments", [("node_modules", 2.2), ("target", 3.1)]),
+                ("rest", 1.2, 37),
+            ]),
+            ("Library", [
+                ("Developer", [
+                    ("Xcode", [("DerivedData", 14.2), ("iOS DeviceSupport", 6.3)]),
+                    ("CoreSimulator", 18.5),
+                ]),
+                ("Caches", [
+                    ("com.apple.dt.Xcode", 3.4), ("Homebrew", 2.1), ("com.spotify.client", 1.3),
+                    ("rest", 2.6, 212),
+                ]),
+                ("Mobile Documents", 6.2), ("Containers", 7.1), ("Application Support", 5.4),
+                ("rest", 2.3, 48),
+            ]),
+            ("Pictures", [("Photos Library.photoslibrary", 38.6), ("rest", 1.1, 220)]),
+            ("Movies", [("file", "Trip to Iceland.mov", 8.2), ("rest", 3.4, 17)]),
+            ("Downloads", [
+                ("file", "Xcode_27.2.xip", 4.1), ("file", "ubuntu-26.04.iso", 3.2),
+                ("rest", 1.8, 140),
+            ]),
+            ("Documents", 4.3), (".cache", 3.6), (".rustup", 3.1), (".cargo", 2.6), (".Trash", 1.9),
+            ("rest", 0.8, 54),
+        ]),
+        ("rest", 0.2, 3),
+    ]),
+    ("Applications", [
+        ("file", "Xcode.app", 12.4), ("file", "Docker.app", 2.1), ("file", "Logic Pro.app", 1.9),
+        ("rest", 3.6, 61),
+    ]),
+    ("nix", [("store", 31.2), ("var", 0.4)]),
+    ("System", 16.4),
+    ("Library", 8.2),
+    ("private", [("var", [("vm", 6.1), ("folders", 2.3), ("rest", 0.6, 30)])]),
+    ("opt", [("homebrew", 4.6)]),
+    ("rest", 0.3, 18),
+])
+# fmt: on
+# How long a scan takes, and when the last one finished.
+SCAN_SECONDS = 8
+SCANS = {"studio": {"started": NOW - 2 * HOUR - SCAN_SECONDS}}
+
+
+def disk_node(entry, scale):
+    """An entry as the agent's JSON, its bytes scaled, biggest first."""
+    if entry[0] == "rest":
+        return {"name": "", "bytes": int(entry[1] * scale), "kind": "rest", "count": entry[2]}
+    if entry[0] == "file":
+        return {"name": entry[1], "bytes": int(entry[2] * scale), "kind": "file"}
+    name, inside = entry
+    if not isinstance(inside, list):
+        return {"name": name, "bytes": int(inside * scale), "kind": "directory"}
+    children = [disk_node(child, scale) for child in inside]
+    children.sort(key=lambda child: (child["kind"] == "rest", -child["bytes"]))
+    return {
+        "name": name,
+        "bytes": sum(child["bytes"] for child in children),
+        "kind": "directory",
+        "children": children,
+    }
+
+
+def grown(node, done, depth):
+    """`node` partway through a scan, three levels deep as the agent sends it,
+    each folder growing at its own pace."""
+    if depth == 0 or not node.get("children"):
+        pace = 1 + sum(node["name"].encode()) % 97 / 60
+        return {**node, "bytes": int(node["bytes"] * min(done * pace, 1)), "children": []}
+    children = [grown(child, done, depth - 1) for child in node["children"]]
+    children = [child for child in children if child["bytes"] > 0]
+    children.sort(key=lambda child: (child["kind"] == "rest", -child["bytes"]))
+    return {**node, "bytes": sum(child["bytes"] for child in children), "children": children}
+
+
+def disk_report(name):
+    """`name`'s `/disk`: its last scan, and the one under way."""
+    machine, now = MACHINES[name], time.time()
+    report = {"now": int(now * 1000), "scanning": None, "last": None}
+    scan = SCANS.get(name)
+    if scan is None:
+        return report
+    used, total = (int(gb * 1e9) for gb in machine["disk"])
+    tree = disk_node(STUDIO_DISK, used / disk_node(STUDIO_DISK, 1e9)["bytes"] * 1e9)
+    done = min((now - scan["started"]) / SCAN_SECONDS, 1)
+    started = int(scan["started"] * 1000)
+    if done < 1:
+        partial = grown(tree, done, 3)
+        report["scanning"] = {
+            "started": started,
+            "files": int(used / 1e9 * 9000 * done),
+            "bytes": partial["bytes"],
+            "tree": partial,
+        }
+        scan = scan.get("previous")
+        if scan is None:
+            return report
+        started = int(scan["started"] * 1000)
+    report["last"] = {
+        "root": "/",
+        "started": started,
+        "finished": started + SCAN_SECONDS * 1000,
+        "disk": {"used_bytes": used, "total_bytes": total},
+        "files": int(used / 1e9 * 9000),
+        "unreadable": 0,
+        "tree": tree,
+    }
+    return report
+
+
 def status(name, revs):
     machine = MACHINES[name]
     now = int(time.time() * 1000)
@@ -394,9 +517,23 @@ def serve(name, port, revs):
                 body = b"ok"
             elif self.path == "/status" and name in MACHINES:
                 body = json.dumps(status(name, revs)).encode()
+            elif self.path == "/disk" and name == "studio":
+                body = json.dumps(disk_report(name)).encode()
             else:
                 self.send_error(404)
                 return
+            self.reply(body)
+
+        def do_POST(self):
+            if self.path != "/disk/scan" or name != "studio":
+                self.send_error(404)
+                return
+            last = SCANS.get(name)
+            if last is None or time.time() - last["started"] >= SCAN_SECONDS:
+                SCANS[name] = {"started": time.time(), "previous": last}
+            self.reply(json.dumps(disk_report(name)).encode())
+
+        def reply(self, body):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))

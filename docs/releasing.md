@@ -12,7 +12,7 @@ The app has no updater of its own: Homebrew updates it with `brew upgrade --cask
 
 ## Screenshots
 
-`docs/screenshots` holds the README's and the site's screenshots, each a whole window or the whole popover. Retake them for a release that changes what they show: build with `scripts/bundle`, run `scripts/gallery` (or `scripts/gallery --show-popover`), which opens a separate copy of the app on a made-up fleet, and capture each window with `screencapture -o -l <window id>`. Sync the home server to fill the sync log and its trace.
+`docs/screenshots` holds the README's and the site's screenshots, each a whole window or the whole popover. Retake them for a release that changes what they show: build with `scripts/bundle`, run `scripts/gallery` (or `scripts/gallery --show-popover`), which opens a separate copy of the app on a made-up fleet, and capture each window with `screencapture -o -l <window id>`. Sync the home server to fill the sync log and its trace, and open studio's disk (`Command-Shift-D`), which the gallery has scanned, for the treemap and the rings. Take the iPhone app's disk from the Simulator, in dark appearance, on the demo fleet.
 
 ## Building a release locally
 
