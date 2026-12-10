@@ -11,6 +11,8 @@ Menagerie tracks each machine's health, services, and how far its Nix configurat
 | [![Sync log](docs/screenshots/sync-log.png)](docs/screenshots/sync-log.png)<br>Follow the push, pull and rebuild as it runs. | [![Sync trace](docs/screenshots/trace.png)](docs/screenshots/trace.png)<br>See where a sync's time went: evaluation, downloads, builds and activation. |
 | **Commit graph** | **Embedded terminal** |
 | [![Commit graph](docs/screenshots/history.png)](docs/screenshots/history.png)<br>See which commit each machine runs, and roll back to a generation. | [![Embedded terminal](docs/screenshots/terminal.png)](docs/screenshots/terminal.png)<br>Run Git commands in the machine's configuration checkout. |
+| **What fills a disk** | **Disk rings** |
+| [![What fills a disk](docs/screenshots/disk.png)](docs/screenshots/disk.png)<br>See what fills a machine's disk by kind of data, and what could go. | [![Disk rings](docs/screenshots/disk-rings.png)](docs/screenshots/disk-rings.png)<br>See the same folders as rings around their total. |
 
 The screenshots show a made-up fleet that `scripts/gallery` sets up.
 
@@ -131,7 +133,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ### The iPhone app
 
-`ios/` holds an early iPhone app: the fleet with its services, each machine's load and resources, what fills its disk (tap the Disk meter; tap a tile or an arc to see what it is, and again to open it), its history as a commit graph to roll back or build from, a sync with its log, and a Home Screen and Lock Screen widget (the widget still shows the made-up demo fleet).
+<img src="docs/screenshots/iphone-disk.png" alt="What fills a disk, on iPhone" width="280" align="right">
+
+`ios/` holds an early iPhone app: the fleet with its services, each machine's load and resources, what fills its disk (tap the Disk meter; tap a tile or an arc to see what it is, and again to open it; back and forward step through the folders you have seen, and the machine's name at the top lists the folders above), its history as a commit graph to roll back or build from, a sync with its log, and a Home Screen and Lock Screen widget (the widget still shows the made-up demo fleet).
 
 It reads the same fleet file as the Mac: open it from iCloud Drive or Files, or copy `fleet.yaml` into Menagerie's folder in Files. The phone reaches the fleet over Tailscale, so the Tailscale app has to be connected:
 

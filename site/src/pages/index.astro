@@ -6,6 +6,8 @@ import terminal from '../../../docs/screenshots/terminal.png';
 import syncLog from '../../../docs/screenshots/sync-log.png';
 import history from '../../../docs/screenshots/history.png';
 import trace from '../../../docs/screenshots/trace.png';
+import disk from '../../../docs/screenshots/disk.png';
+import diskRings from '../../../docs/screenshots/disk-rings.png';
 import mark from '../../../assets/brand/menagerie-mark.svg?url';
 import versionFile from '../../../macos/VERSION?raw';
 
@@ -25,6 +27,8 @@ const gallery = [
   { title: 'Sync trace', image: trace, caption: 'See where a sync’s time went: evaluation, downloads, builds and activation.' },
   { title: 'Commit graph', image: history, caption: 'See which commit each machine runs, and roll back to a generation.' },
   { title: 'Embedded terminal', image: terminal, caption: 'Run Git commands in the machine’s configuration checkout.' },
+  { title: 'What fills a disk', image: disk, caption: 'See what fills a machine’s disk by kind of data, and what could go.' },
+  { title: 'Disk rings', image: diskRings, caption: 'See the same folders as rings around their total.' },
 ];
 const features = [
   ['Sync and roll back', 'Rebuild machines with nix-darwin, NixOS, Home Manager, or a custom command. Roll back to a previous generation directly from the commit graph.'],
