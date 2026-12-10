@@ -1,0 +1,233 @@
+{
+  "general": {
+    "current": {
+      "reviewers": {
+        "Grok": 7.5,
+        "Neon": 7.5,
+        "Opus": 7.0,
+        "Sol": 7.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.5
+    },
+    "crumbsToolbar": {
+      "reviewers": {
+        "Grok": 7.0,
+        "Neon": 8.0,
+        "Opus": 7.5,
+        "Sol": 8.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.75
+    },
+    "bottomBar": {
+      "reviewers": {
+        "Grok": 6.0,
+        "Neon": 7.0,
+        "Opus": 6.5,
+        "Sol": 7.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 6.75
+    },
+    "crumbsInline": {
+      "reviewers": {
+        "Grok": 8.0,
+        "Neon": 8.0,
+        "Opus": 7.5,
+        "Sol": 8.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 8.0
+    },
+    "push": {
+      "reviewers": {
+        "Grok": 7.5,
+        "Neon": 7.5,
+        "Opus": 7.0,
+        "Sol": 8.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.5
+    }
+  },
+  "case: Going up": {
+    "current": {
+      "reviewers": {
+        "Grok": 7.5,
+        "Neon": 6.0,
+        "Opus": 5.5,
+        "Sol": 5.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 5.75
+    },
+    "crumbsToolbar": {
+      "reviewers": {
+        "Grok": 8.5,
+        "Neon": 8.5,
+        "Opus": 8.5,
+        "Sol": 8.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 8.5
+    },
+    "bottomBar": {
+      "reviewers": {
+        "Grok": 5.0,
+        "Neon": 5.5,
+        "Opus": 6.0,
+        "Sol": 6.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 5.75
+    },
+    "crumbsInline": {
+      "reviewers": {
+        "Grok": 8.5,
+        "Neon": 8.5,
+        "Opus": 8.5,
+        "Sol": 7.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 8.5
+    },
+    "push": {
+      "reviewers": {
+        "Grok": 6.5,
+        "Neon": 5.5,
+        "Opus": 5.0,
+        "Sol": 5.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 5.25
+    }
+  },
+  "case: The switch": {
+    "current": {
+      "reviewers": {
+        "Grok": 6.5,
+        "Neon": 7.5,
+        "Opus": 7.5,
+        "Sol": 8.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.5
+    },
+    "crumbsToolbar": {
+      "reviewers": {
+        "Grok": 5.5,
+        "Neon": 5.5,
+        "Opus": 5.5,
+        "Sol": 5.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 5.5
+    },
+    "bottomBar": {
+      "reviewers": {
+        "Grok": 6.0,
+        "Neon": 6.0,
+        "Opus": 6.0,
+        "Sol": 6.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 6.0
+    },
+    "crumbsInline": {
+      "reviewers": {
+        "Grok": 8.0,
+        "Neon": 8.5,
+        "Opus": 8.0,
+        "Sol": 8.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 8.25
+    },
+    "push": {
+      "reviewers": {
+        "Grok": 5.5,
+        "Neon": 5.5,
+        "Opus": 5.5,
+        "Sol": 5.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 5.5
+    }
+  }
+}
