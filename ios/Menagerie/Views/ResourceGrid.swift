@@ -14,9 +14,11 @@ struct ResourceGrid: View {
     var id: String { name }
   }
   var report: AgentStatus
-  /// Where the disk's meter goes; nil for a machine whose disk cannot be
-  /// scanned.
+  /// The disk the disk's meter opens, as a sheet; nil for a machine whose
+  /// disk cannot be scanned.
   var disk: DiskRoute?
+  /// The disk open over the machine.
+  @State private var sheet: DiskRoute?
   var body: some View {
     Grid(horizontalSpacing: 24, verticalSpacing: 18) {
       ForEach(Array(stride(from: 0, to: meters.count, by: 2)), id: \.self) { start in
@@ -26,13 +28,20 @@ struct ResourceGrid: View {
               name: meter.name, value: meter.value, fraction: meter.fraction, color: meter.color,
               opens: meter.opens != nil)
             if let route = meter.opens {
-              NavigationLink(value: route) { usage.contentShape(.rect) }.buttonStyle(.plain)
+              Button {
+                sheet = route
+              } label: {
+                usage.contentShape(.rect)
+              }.buttonStyle(.plain)
             } else {
               usage
             }
           }
         }
       }
+    }
+    .sheet(item: $sheet) { route in
+      NavigationStack { DiskScreen(name: route.machine) }
     }
   }
   private var meters: [Meter] {

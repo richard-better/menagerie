@@ -21,7 +21,6 @@ struct FleetList: View {
       .navigationTitle("Fleet")
       .navigationDestination(for: String.self) { MachineDetail(name: $0) }
       .navigationDestination(for: HistoryRoute.self) { HistoryScreen(name: $0.machine) }
-      .navigationDestination(for: DiskRoute.self) { DiskScreen(name: $0.machine) }
       .toolbar {
         if store.source != .none {
           ToolbarItem(placement: .topBarTrailing) { menu }
