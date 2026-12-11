@@ -11,7 +11,7 @@ func cancellationKillsTheWholePlanAndNeverRunsTheNextStep(script: String) async 
   let cancel = Cancellation()
   let output = OutputBuffer()
   let (ready, signal) = AsyncStream<Void>.makeStream()
-  let task = Task.detached {
+  let task = blocking {
     defer { signal.finish() }
     try Deployment.run(
       [

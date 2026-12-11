@@ -4,16 +4,6 @@ import Testing
 
 @testable import MenagerieCore
 
-/// Runs blocking work on a thread of its own. These tests hold a connection
-/// open for seconds, which would starve the tasks other tests time.
-private func blocking<T: Sendable>(_ work: @escaping @Sendable () throws -> T) -> Task<T, any Error>
-{
-  Task {
-    try await withCheckedThrowingContinuation { continuation in
-      Thread.detachNewThread { continuation.resume(with: Result { try work() }) }
-    }
-  }
-}
 /// Waits for `buffer` to hold `text`, failing rather than hanging if it never does.
 private func wait(for text: String, in buffer: OutputBuffer) async throws {
   let deadline = ContinuousClock.now + .seconds(30)

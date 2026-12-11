@@ -58,7 +58,7 @@ import Testing
   let cancel = Cancellation()
   let buffer = OutputBuffer()
   let (ready, signal) = AsyncStream<Void>.makeStream()
-  let task = Task.detached {
+  let task = blocking {
     try Runner.run(
       Command(
         "/usr/bin/perl",
@@ -83,7 +83,7 @@ import Testing
   // Leaving its process group puts the command out of reach, as root is. It is
   // cancelled as soon as it says so, from the runner's own thread, so a busy
   // machine cannot delay the cancel past the command's end.
-  let task = Task.detached {
+  let task = blocking {
     try Runner.run(
       Command(
         "/usr/bin/perl",

@@ -21,7 +21,7 @@ import Testing
   _ = try Runner.git(repo.path, ["config", "core.fsmonitor", hook])
   let cancel = Cancellation()
   defer { cancel.cancel() }
-  let task = Task.detached {
+  let task = blocking {
     try Commit.pushCheckout(repo: repo.path, branch: "main", cancel: cancel, output: { _ in })
   }
   for _ in 0..<300 where !FileManager.default.fileExists(atPath: ready) {
