@@ -114,7 +114,9 @@ private actor HTTPGate {
 }
 
 @Test func serviceHeadersHaveATotalDeadline() async throws {
-  let server = try SlowHTTPServer(headerDelay: 800000)
+  // Far past the deadline, so a busy machine that fires it late still fires
+  // it first.
+  let server = try SlowHTTPServer(headerDelay: 10_000_000)
   let session = URLSession(configuration: .ephemeral)
   defer { session.invalidateAndCancel() }
   let fleet = try Fleet.parse(
