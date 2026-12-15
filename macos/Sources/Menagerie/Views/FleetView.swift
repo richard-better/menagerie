@@ -115,7 +115,10 @@ struct FleetView: View {
       BuildHistory(model: model).padding(.horizontal, Self.titleInset).padding(.vertical, 12)
     case .inputGraph:
       if let repo = model.fleet?.repoPath {
-        NixRead(title: "Reading flake.lock", read: { _ in try FlakeGraph(FlakeLock.read(repo)) }) {
+        NixRead(
+          title: "Reading flake.lock", failureTitle: "Couldn’t read flake.lock",
+          read: { _ in try FlakeGraph(FlakeLock.read(repo)) }
+        ) {
           InputGraph(graph: $0)
         }.id(repo).padding(.horizontal, Self.titleInset).padding(.vertical, 12)
       } else {
@@ -165,18 +168,19 @@ struct FleetView: View {
     case .generations: GenerationPanel(profile: profile)
     case .store:
       NixRead(
-        title: "Reading the store and checking roots", read: { try profile.store(cancel: $0) },
+        title: "Reading the store and checking roots", failureTitle: "Couldn’t read the Nix store",
+        read: { try profile.store(cancel: $0) },
         content: { StorePanel(store: $0) })
     case .options:
       NixRead(
-        title: "Evaluating options",
+        title: "Evaluating options", failureTitle: "Couldn’t evaluate options",
         read: { cancel in
           let eval = try NixEvaluation(fleet: fleet, name: name, cancel: cancel)
           return (eval.commit, try eval.options(cancel: cancel))
         }, content: { OptionsPanel(commit: $0.0, options: $0.1) })
     case .plan:
       NixRead(
-        title: "Checking builds and binary caches",
+        title: "Checking builds and binary caches", failureTitle: "Couldn’t preview sync",
         read: { cancel in
           try NixEvaluation(fleet: fleet, name: name, cancel: cancel).plan(cancel: cancel)
         },

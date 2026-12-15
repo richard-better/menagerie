@@ -45,7 +45,8 @@ struct ClosureList: View {
           Text(packages.count == 1 ? "1 package" : "\(packages.count) packages").fontWeight(
             .semibold)
         }
-        Text(all ? "\(entries.count) paths in #\(to)" : "\(entries.count) changed paths")
+        let noun = entries.count == 1 ? "path" : "paths"
+        Text(all ? "\(entries.count) \(noun) in #\(to)" : "\(entries.count) changed \(noun)")
           .foregroundStyle(Palette.muted)
         Spacer()
         if !all {
@@ -53,13 +54,14 @@ struct ClosureList: View {
           Image(systemName: "arrow.right").foregroundStyle(Palette.muted)
         }
         Text(size(comparison.afterSize)).fontWeight(.semibold)
-        Text("NAR").foregroundStyle(Palette.muted)
+        Text("Archive size").foregroundStyle(Palette.muted)
         if !all {
           let delta = comparison.afterSize - comparison.beforeSize
           Text((delta > 0 ? "+" : "") + size(delta))
             .foregroundStyle(Palette.muted)
         }
-      }.monospacedDigit().help("Full closure sizes in Nix archive format, not disk space reclaimed")
+      }.monospacedDigit().help(
+        "Full closure sizes in Nix archive format (NAR), not disk space reclaimed")
       Divider()
       if mode == .packages && !all && !entries.isEmpty {
         ScrollView {
@@ -90,7 +92,10 @@ struct ClosureList: View {
         }
       } else if entries.isEmpty {
         ContentUnavailableView(
-          query.isEmpty ? "Identical Store Paths" : "No Matching Paths", systemImage: "shippingbox")
+          grouped
+            ? (query.isEmpty ? "No Package Changes" : "No Matching Packages")
+            : (query.isEmpty ? "Identical Store Paths" : "No Matching Paths"),
+          systemImage: "shippingbox")
       } else {
         ScrollView {
           LazyVStack(spacing: 0) {

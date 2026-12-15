@@ -12,7 +12,7 @@ struct MachineToolbar: ToolbarContent {
     if let focus = model.focus {
       ToolbarItem(placement: .navigation) {
         Button("Back", systemImage: "chevron.left", action: model.goBack)
-          .help("Back").keyboardShortcut(focus == .terminal ? nil : .cancelAction)
+          .keyboardShortcut(focus == .terminal ? nil : .cancelAction)
       }
       if focus == .history {
         ToolbarItem(placement: .primaryAction) {

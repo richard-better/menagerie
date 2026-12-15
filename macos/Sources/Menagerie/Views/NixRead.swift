@@ -3,6 +3,7 @@ import SwiftUI
 
 struct NixRead<Value: Sendable, Content: View>: View {
   let title: String
+  let failureTitle: String
   let read: @Sendable (Cancellation) throws -> Value
   @ViewBuilder let content: (Value) -> Content
   @State private var result: Value?
@@ -20,7 +21,7 @@ struct NixRead<Value: Sendable, Content: View>: View {
           }
       } else if let failure {
         ContentUnavailableView {
-          Label("Nix Inspection Failed", systemImage: "exclamationmark.triangle")
+          Label(failureTitle, systemImage: "exclamationmark.triangle")
         } description: {
           ScrollView { Text(failure).textSelection(.enabled) }.frame(maxHeight: 180)
         } actions: {

@@ -62,13 +62,13 @@ struct BuildHistory: View {
                   if let failure = record.failure {
                     Text(failure).foregroundStyle(Palette.amber).lineLimit(2).help(failure)
                   }
-                  if trace != nil {
+                  if trace != nil && (record.failure == nil || !builds.isEmpty || downloads > 0) {
                     HStack {
                       Text("\(builds.count) builds · \(downloads) downloads")
                       Spacer()
                       if let slowest {
                         Text(
-                          "Longest · \(slowest.name) · \(durationText(slowest.duration(at: record.start)))"
+                          "Longest build · \(slowest.name) · \(durationText(slowest.duration(at: record.start)))"
                         ).lineLimit(1).truncationMode(.middle)
                       }
                     }.font(.callout).foregroundStyle(Palette.muted)

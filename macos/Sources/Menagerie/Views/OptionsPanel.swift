@@ -26,18 +26,21 @@ struct OptionsPanel: View {
               HStack {
                 Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption).frame(
                   width: 12)
-                Text(option.id).font(.body.monospaced()).lineLimit(1).truncationMode(.middle)
+                Text(option.id).font(.body.monospaced()).lineLimit(open ? nil : 1).truncationMode(
+                  .middle)
                 Spacer()
                 Text(option.value).foregroundStyle(Palette.muted)
               }.padding(.vertical, 7).contentShape(.rect)
             }.buttonStyle(.plain).help(option.id)
+              .contextMenu {
+                Button("Copy Option Name") {
+                  NSPasteboard.general.clearContents()
+                  NSPasteboard.general.setString(option.id, forType: .string)
+                }
+              }
             if open {
               VStack(alignment: .leading, spacing: 8) {
-                Text(option.id).fontWeight(.semibold).textSelection(.enabled)
                 Text("Type · \(option.type)").foregroundStyle(Palette.muted)
-                if option.value == "null" {
-                  Text("This evaluates to null. The module determines what that means at runtime.")
-                }
                 sources("Defined in", option.files)
                 if Set(option.declarations) != Set(option.files) {
                   sources("Declared in", option.declarations)
@@ -48,8 +51,6 @@ struct OptionsPanel: View {
           }
         }
       }
-      Text("Evaluated from the checkout commit. Free-form values show their type.").font(.callout)
-        .foregroundStyle(Palette.muted)
     }
   }
 

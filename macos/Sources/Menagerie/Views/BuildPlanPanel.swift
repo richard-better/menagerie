@@ -7,7 +7,7 @@ struct BuildPlanPanel: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
-        Text("Dry run · \(plan.commit.prefix(8))").font(Metrics.heading)
+        Text("Commit · \(plan.commit.prefix(8))").font(Metrics.heading)
         Spacer()
         if plan.downloads.isEmpty && !plan.builds.isEmpty {
           Label("No cache downloads reported", systemImage: "arrow.down.circle").foregroundStyle(

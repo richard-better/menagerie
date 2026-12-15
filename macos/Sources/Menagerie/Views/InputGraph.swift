@@ -14,8 +14,9 @@ struct InputGraph: View {
         Text((["flake.lock"] + trail).joined(separator: " › ")).font(Metrics.heading).lineLimit(1)
           .truncationMode(.middle)
         Spacer()
-        Text("\(links.count) inputs · \(graph.links.count) nodes in lock file").foregroundStyle(
-          Palette.muted)
+        let count = links.count == 1 ? "1 input" : "\(links.count) inputs"
+        Text(key == graph.root ? "\(count) · \(graph.links.count) nodes in lock file" : count)
+          .foregroundStyle(Palette.muted)
       }
       HStack(alignment: .top, spacing: 20) {
         ScrollView {
@@ -77,9 +78,9 @@ struct InputGraph: View {
                 VStack(alignment: .leading, spacing: 3) {
                   Text(node)
                   Text(pin(node)).font(.caption.monospaced()).foregroundStyle(Palette.muted)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(7)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(7).contentShape(.rect)
                   .background(
-                    key == node ? Palette.selection : Palette.raised, in: .rect(cornerRadius: 8))
+                    key == node ? Palette.selection : Color.clear, in: .rect(cornerRadius: 8))
               }.buttonStyle(.plain)
             }
           }.frame(maxWidth: .infinity, alignment: .leading)
