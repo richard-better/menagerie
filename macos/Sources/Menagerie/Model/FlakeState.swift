@@ -9,17 +9,31 @@ import Observation
   func loadAvatars() async {
     let wanted = owners
     avatars = avatars.filter { wanted.contains($0.key) }
-    await withTaskGroup(of: (String, Data?).self) { group in
-      for owner in wanted where avatars[owner] == nil {
-        guard let url = URL(string: "https://github.com/\(owner).png?size=72") else { continue }
-        group.addTask {
-          let data = try? await URLSession.shared.data(from: url).0
-          return (owner, data)
-        }
-      }
-      for await (owner, data) in group where !Task.isCancelled {
-        if let data { avatars[owner] = NSImage(data: data) }
-      }
+    await forEachInput(wanted.filter { avatars[$0] == nil }.sorted()) { owner in
+      guard let url = URL(string: "https://github.com/\(owner).png?size=72"),
+        let (data, _) = try? await URLSession.shared.data(from: url), !Task.isCancelled
+      else { return }
+      avatars[owner] = NSImage(data: data)
+    }
+  }
+
+  /// Each worker takes the next input on the main actor, then suspends during I/O.
+  private func forEachInput<Item: Sendable>(
+    _ items: [Item], perform: @MainActor (Item) async -> Void
+  ) async {
+    let queue = InputQueue(items)
+    async let first: Void = queue.drain(perform)
+    async let second: Void = queue.drain(perform)
+    async let third: Void = queue.drain(perform)
+    await queue.drain(perform)
+    _ = await (first, second, third)
+  }
+
+  @MainActor private final class InputQueue<Item: Sendable> {
+    private var remaining: IndexingIterator<[Item]>
+    init(_ items: [Item]) { remaining = items.makeIterator() }
+    func drain(_ perform: @MainActor (Item) async -> Void) async {
+      while !Task.isCancelled, let item = remaining.next() { await perform(item) }
     }
   }
 
@@ -34,7 +48,11 @@ import Observation
   private var checkout: [String] = []
   private var generation = UUID()
 
-  func load(_ repo: String, branch: String, force: Bool) async {
+  func load(
+    _ repo: String, branch: String, force: Bool,
+    check: @escaping @Sendable (FlakeLock.Input, Cancellation) async throws -> FlakeCheck =
+      FlakeCheck.check
+  ) async {
     let token = UUID()
     generation = token
     let cancel = Cancellation()
@@ -56,21 +74,14 @@ import Observation
         $0.canUpdate && $0.repository != nil && $0.revision != nil
       }
       await withTaskCancellationHandler {
-        for start in stride(from: 0, to: targets.count, by: 4) {
-          guard generation == token, !Task.isCancelled else { return }
-          await withTaskGroup(of: (String, Result<FlakeCheck, Error>).self) { group in
-            for input in targets.dropFirst(start).prefix(4) {
-              group.addTask {
-                do {
-                  return (input.id, .success(try await FlakeCheck.check(input, cancel: cancel)))
-                } catch { return (input.id, .failure(error)) }
-              }
-            }
-            for await (name, result) in group where generation == token && !Task.isCancelled {
-              switch result {
-              case .success(let check): checks[name] = check
-              case .failure(let issue): failures[name] = String(describing: issue)
-              }
+        await forEachInput(targets) { input in
+          guard generation == token else { return }
+          do {
+            let result = try await check(input, cancel)
+            if generation == token && !Task.isCancelled { checks[input.id] = result }
+          } catch {
+            if generation == token && !Task.isCancelled {
+              failures[input.id] = String(describing: error)
             }
           }
         }
