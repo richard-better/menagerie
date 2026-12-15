@@ -36,7 +36,7 @@ private func preview() throws -> MeshPreview {
   }
   mesh.select(.internet(.vienna), for: "cloud")
   #expect(mesh.links[.device("cloud")] == .internet(.vienna))
-  #expect(!mesh.serving("home"))
+  #expect(mesh.clients(of: "home").isEmpty)
 }
 
 @Test func sharedVPNIsOneGatewayAndCannotLoop() throws {
@@ -51,4 +51,29 @@ private func preview() throws -> MeshPreview {
   #expect(layout.height >= 400)
   #expect(mesh.links[.vpn(.frankfurt)] == .internet(.frankfurt))
   #expect(mesh.links[.device("cloud")] == mesh.links[.device("laptop")])
+}
+
+@Test func traceSeparatesSharedAddressesFromTrafficHopsAndVPNHosting() throws {
+  let mesh = try preview()
+  #expect(
+    mesh.trace(from: .device("cloud")) == [
+      .device("cloud"), .device("server"), .internet(.budapest),
+    ])
+  #expect(mesh.trace(from: .device("home")) == [.device("home"), .internet(.budapest)])
+  #expect(
+    mesh.trace(from: .device("laptop")) == [
+      .device("laptop"), .vpn(.frankfurt), .internet(.frankfurt),
+    ])
+}
+
+@Test func gatewayIsLockedUntilItsLastClientMoves() throws {
+  var mesh = try preview()
+  mesh.select(.device("server"), for: "home")
+  #expect(mesh.clients(of: "server") == ["cloud", "home"])
+  mesh.select(mesh.direct("cloud"), for: "cloud")
+  mesh.select(.vpn(.london), for: "server")
+  #expect(mesh.routes["server"] == nil)
+  mesh.select(mesh.direct("home"), for: "home")
+  mesh.select(.vpn(.london), for: "server")
+  #expect(mesh.routes["server"] == .vpn(.london))
 }

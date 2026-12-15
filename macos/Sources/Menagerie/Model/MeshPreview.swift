@@ -64,10 +64,21 @@ struct MeshPreview {
     names.filter { $0 != name && routes[$0] == nil }
   }
 
-  func serving(_ name: String) -> Bool { routes.values.contains(.device(name)) }
+  func clients(of name: String) -> [String] {
+    names.filter { routes[$0] == .device(name) }
+  }
+
+  /// Follow traffic only. A VPN's host is not another hop on its route.
+  func trace(from source: Node) -> Set<Node> {
+    let links = links
+    var path: Set<Node> = [source]
+    var current = source
+    while let next = links[current], path.insert(next).inserted { current = next }
+    return path
+  }
 
   mutating func select(_ node: Node, for name: String) {
-    guard names.contains(name), !serving(name) else { return }
+    guard names.contains(name), clients(of: name).isEmpty else { return }
     switch node {
     case .device(let peer):
       guard exits(for: name).contains(peer) else { return }
