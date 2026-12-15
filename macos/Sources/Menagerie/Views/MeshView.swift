@@ -8,8 +8,7 @@ struct MeshView: View {
   @State private var mesh: MeshPreview
   @State private var moved: [Node: CGPoint] = [:]
   @State private var dragOrigin: CGPoint?
-  @State private var hovered: Node?
-  @State private var showIPs = true
+  @State private var hovered: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   init(model: Model, fleet: Fleet) {
@@ -23,9 +22,8 @@ struct MeshView: View {
       let layout = mesh.layout(in: proxy.size)
       let size = CGSize(width: proxy.size.width, height: layout.height)
       let points = layout.points.merging(moved) { _, manual in manual }
-      let links = mesh.links
-      let trace = hovered.map { mesh.trace(from: $0) } ?? []
-      let highlight = hovered.flatMap { node in links[node].map(color) }
+      let trace = hovered.map { mesh.path(for: $0) } ?? []
+      let active = hovered.map { mesh.hops(for: $0) } ?? []
       let nodes =
         mesh.names.map(Node.device)
         + MeshPreview.City.allCases.flatMap {
@@ -33,29 +31,28 @@ struct MeshView: View {
         }.filter { points[$0] != nil }
       ScrollView {
         ZStack {
-          ForEach(nodes, id: \.self) { node in
-            if case .vpn = node, let host = mesh.host,
-              let gateway = points[node], let machine = points[.device(host)]
-            {
-              let link = MeshHostingLink(gateway: gateway, host: machine)
+          ForEach(mesh.hops, id: \.self) { hop in
+            if let start = points[hop.from], let end = points[hop.to] {
+              let selected = active.contains(hop)
+              let tint = selected ? traceColor(trace) : color(hop)
+              let link = MeshLink(start: start, end: end)
+              let depth = selected ? 1.0 : (caption(hop) == nil ? 0 : 0.5)
               link
                 .stroke(
-                  Palette.muted, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 5])
+                  tint,
+                  style: StrokeStyle(lineWidth: selected ? 3 : 2, lineCap: .round, lineJoin: .round)
                 )
-                .opacity(trace.isEmpty || trace.contains(node) ? 0.8 : 0.2)
-                .contentShape(link.stroke(lineWidth: 18))
-                .help("NordVPN runs on \(host)")
-            }
-            if let next = links[node], let start = points[node], let end = points[next] {
-              let active = trace.contains(node)
-              MeshLink(start: start, end: end).offset(y: -23)
-                .stroke(
-                  active ? (highlight ?? Palette.ink) : color(next),
-                  style: StrokeStyle(lineWidth: active ? 3 : 2, lineCap: .round, lineJoin: .round)
-                )
-                .opacity(trace.isEmpty || active ? 1 : 0.2)
+                .opacity(trace.isEmpty || selected ? 1 : 0.2)
                 .allowsHitTesting(false)
-                .zIndex(active ? 1 : 0)
+                .zIndex(depth)
+              if let label = caption(hop), abs(end.x - start.x) > 205 {
+                Text(label).font(.callout.weight(.medium)).foregroundStyle(tint)
+                  .padding(.horizontal, 6).padding(.vertical, 2).background(Palette.panel)
+                  .position(link.midpoint(in: size))
+                  .opacity(trace.isEmpty || selected ? 1 : 0.2)
+                  .allowsHitTesting(false)
+                  .zIndex(depth)
+              }
             }
           }
           ForEach(nodes, id: \.self) { node in
@@ -65,8 +62,8 @@ struct MeshView: View {
                 .contentShape(.rect)
                 .opacity(trace.isEmpty || trace.contains(node) ? 1 : 0.5)
                 .onHover { inside in
-                  guard case .device = node else { return }
-                  if inside { hovered = node } else if hovered == node { hovered = nil }
+                  guard case .device(let name) = node else { return }
+                  if inside { hovered = name } else if hovered == name { hovered = nil }
                 }
                 .simultaneousGesture(
                   DragGesture(coordinateSpace: .named("mesh")).onChanged { drag in
@@ -89,12 +86,7 @@ struct MeshView: View {
       .onChange(of: proxy.size) { moved.removeAll() }
     }
     .toolbar {
-      ToolbarItemGroup(placement: .primaryAction) {
-        Button("Arrange", systemImage: "rectangle.3.group") { arrange() }
-          .labelStyle(.titleAndIcon).help("Arrange nodes by route")
-        Toggle("Show IPs", isOn: $showIPs)
-          .toggleStyle(.button).labelStyle(.titleOnly)
-          .help("Show simulated public IP addresses")
+      ToolbarItem(placement: .primaryAction) {
         Button("Reset Preview", systemImage: "arrow.counterclockwise") {
           arrange { mesh = MeshPreview(fleet) }
         }.help("Restore sample routes")
@@ -102,7 +94,7 @@ struct MeshView: View {
     }
   }
 
-  private func arrange(_ update: () -> Void = {}) {
+  private func arrange(_ update: () -> Void) {
     withAnimation(reduceMotion ? nil : .snappy(duration: 0.4)) {
       hovered = nil
       moved.removeAll()
@@ -110,16 +102,25 @@ struct MeshView: View {
     }
   }
 
-  private func color(_ next: Node) -> Color {
-    switch next {
-    case .device: return Palette.graphLines[2]
-    case .vpn: return Palette.graphLines[1]
-    case .internet: return Palette.muted
-    }
+  private func traceColor(_ trace: [Node]) -> Color {
+    if case .vpn = trace.last { return Palette.graphLines[1] }
+    return trace.count == 3 ? Palette.graphLines[2] : Palette.muted
   }
 
-  @ViewBuilder private func address(_ city: MeshPreview.City) -> some View {
-    if showIPs { Text(city.ip).monospacedDigit().foregroundStyle(Palette.muted) }
+  private func color(_ hop: MeshPreview.Hop) -> Color {
+    if case .device(let name) = hop.from, case .device = hop.to {
+      return traceColor(mesh.path(for: name))
+    }
+    if case .vpn = hop.to { return Palette.graphLines[1] }
+    return Palette.muted
+  }
+
+  private func caption(_ hop: MeshPreview.Hop) -> String? {
+    switch hop.to {
+    case .device: return "Tailscale"
+    case .vpn: return "VPN tunnel"
+    case .internet: return nil
+    }
   }
 
   @ViewBuilder private func vertex(_ node: Node) -> some View {
@@ -151,10 +152,10 @@ struct MeshView: View {
             .help("NordVPN runs on \(host)")
             .accessibilityLabel("NordVPN in \(city.rawValue) on \(host)")
         }
-        address(city)
+        Text(city.ip).monospacedDigit().foregroundStyle(Palette.muted)
       case .internet(let city):
         Text(city.rawValue).fontWeight(.semibold)
-        address(city)
+        Text(city.ip).monospacedDigit().foregroundStyle(Palette.muted)
       }
     }.lineLimit(1).truncationMode(.middle)
   }

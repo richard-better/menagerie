@@ -58,13 +58,31 @@ struct MeshPreview {
     names.filter { routes[$0] == .device(name) }
   }
 
-  /// Follow traffic only. A VPN's host is not another hop on its route.
-  func trace(from source: Node) -> Set<Node> {
-    let links = links
-    var path: Set<Node> = [source]
-    var current = source
-    while let next = links[current], path.insert(next).inserted { current = next }
-    return path
+  struct Hop: Hashable {
+    let from: Node
+    let to: Node
+  }
+
+  /// A host can forward VPN traffic while its own connection remains direct.
+  func path(for name: String) -> [Node] {
+    let source = Node.device(name)
+    switch routes[name] {
+    case .device(let peer): return [source, .device(peer), direct(peer)]
+    case .vpn(let city):
+      if let host, host != name { return [source, .device(host), .vpn(city)] }
+      return [source, .vpn(city)]
+    default: return [source, direct(name)]
+    }
+  }
+
+  func hops(for name: String) -> [Hop] {
+    let nodes = path(for: name)
+    return zip(nodes, nodes.dropFirst()).map { Hop(from: $0, to: $1) }
+  }
+
+  var hops: [Hop] {
+    var seen = Set<Hop>()
+    return names.flatMap { hops(for: $0) }.filter { seen.insert($0).inserted }
   }
 
   mutating func select(_ node: Node, for name: String) {
@@ -81,46 +99,60 @@ struct MeshPreview {
     routes[name] = node
   }
 
-  var links: [Node: Node] {
-    Dictionary(uniqueKeysWithValues: names.map { (Node.device($0), routes[$0] ?? direct($0)) })
-  }
-
-  /// Pack each public connection's subtree into consecutive rows, with each
-  /// gateway centered on the devices that use it.
+  /// Group sources by public destination. A gateway gets a single position
+  /// between its clients, even when it forwards to several destinations.
   func layout(in size: CGSize) -> (height: CGFloat, points: [Node: CGPoint]) {
-    let links = links
-    var children: [Node: [Node]] = [:]
-    var roots: [Node] = []
+    var inputs: [Node: [Node]] = [:]
+    var destinations: [Node] = []
+    var sources: [Node: [Node]] = [:]
     for name in names {
-      var node = Node.device(name)
-      while let next = links[node] {
-        if children[next, default: []].contains(node) { break }
-        children[next, default: []].append(node)
-        node = next
-      }
-      if links[node] == nil, !roots.contains(node) { roots.append(node) }
+      let path = path(for: name)
+      if path.count == 3 { inputs[path[1], default: []].append(.device(name)) }
+      guard let destination = path.last else { continue }
+      if sources[destination] == nil { destinations.append(destination) }
+      sources[destination, default: []].append(.device(name))
     }
-    let leaves = names.filter { children[.device($0)] == nil }.count
-    let height = max(size.height, CGFloat(leaves) * 112)
-    let step = height / CGFloat(max(1, leaves))
+    let groups = destinations.map { destination in
+      (destination, (sources[destination] ?? []).filter { inputs[$0] == nil })
+    }
+    let rows = groups.reduce(0) { $0 + max(1, $1.1.count) }
+    let height = max(size.height, CGFloat(rows) * 112)
+    let step = height / CGFloat(max(1, rows))
     var row = 0
     var points: [Node: CGPoint] = [:]
-    func place(_ node: Node) {
-      let start = row
-      if let inputs = children[node] {
-        for input in inputs { place(input) }
-      } else {
-        row += 1
+    for (destination, devices) in groups {
+      let count = max(1, devices.count)
+      points[destination] = CGPoint(
+        x: size.width - 92, y: (CGFloat(row) + CGFloat(count) / 2) * step)
+      for (offset, device) in devices.enumerated() {
+        points[device] = CGPoint(x: 92, y: (CGFloat(row + offset) + 0.5) * step)
       }
-      let x: CGFloat
-      if case .device = node {
-        x = children[node] == nil ? 92 : size.width / 2
-      } else {
-        x = size.width - 92
-      }
-      points[node] = CGPoint(x: x, y: CGFloat(start + row) * step / 2)
+      row += count
     }
-    for root in roots { place(root) }
-    return (height, points)
+
+    // The VPN host may itself use another device for its own traffic.
+    let gateways = names.map(Node.device).filter { inputs[$0] != nil }
+    let columns = Dictionary(grouping: gateways) { gateway in
+      inputs[gateway]?.contains { inputs[$0] != nil } == true ? 2 : 1
+    }
+    var bottom = height
+    for column in columns.keys.sorted() {
+      let x = 92 + (size.width - 184) * CGFloat(column) / CGFloat(columns.count + 1)
+      var previousY: CGFloat = -56
+      var centers: [(Node, CGFloat)] = []
+      for gateway in columns[column] ?? [] {
+        let ys = (inputs[gateway] ?? []).compactMap { points[$0]?.y }
+        if let first = ys.min(), let last = ys.max() {
+          centers.append((gateway, (first + last) / 2))
+        }
+      }
+      for (node, ideal) in centers.sorted(by: { $0.1 < $1.1 }) {
+        let y = max(previousY + 112, ideal)
+        points[node] = CGPoint(x: x, y: y)
+        previousY = y
+      }
+      bottom = max(bottom, previousY + 56)
+    }
+    return (bottom, points)
   }
 }
