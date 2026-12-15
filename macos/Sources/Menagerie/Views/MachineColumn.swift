@@ -67,14 +67,21 @@ struct MachineColumn: View {
         DeviceIcon(
           machine: machine, status: status, size: 28, badge: 9,
           tint: AnyShapeStyle(selected ? Palette.ink : Palette.muted))
-        Text(name).lineLimit(2).multilineTextAlignment(.center)
-          .font(.callout.weight(selected ? .semibold : .regular))
-          .foregroundStyle(selected ? Palette.ink : Palette.muted)
-        if model.jobs[name]?.running == true {
-          ProgressView().controlSize(.mini)
-        } else if status.needsSync && (!selected || machine.sync == nil) {
-          Text(status.label).font(.callout).monospacedDigit().foregroundStyle(Palette.amber)
+        // Reserve the selected name's wrapping and one status line in every state.
+        ZStack {
+          Text(name).fontWeight(.semibold).hidden()
+          Text(name).fontWeight(selected ? .semibold : .regular)
         }
+        .font(.callout).lineLimit(2).multilineTextAlignment(.center)
+        .foregroundStyle(selected ? Palette.ink : Palette.muted)
+        ZStack {
+          Text(" ").hidden()
+          if model.jobs[name]?.running == true {
+            ProgressView().controlSize(.mini)
+          } else if status.needsSync && (!selected || machine.sync == nil) {
+            Text(status.label).monospacedDigit().foregroundStyle(Palette.amber)
+          }
+        }.font(.callout)
       }
       .padding(.horizontal, 12)
       .frame(maxWidth: .infinity).frame(minHeight: 94).contentShape(.rect)
