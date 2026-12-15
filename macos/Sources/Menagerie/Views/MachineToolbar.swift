@@ -11,15 +11,19 @@ struct MachineToolbar: ToolbarContent {
   var body: some ToolbarContent {
     if let focus = model.focus {
       ToolbarItem(placement: .navigation) {
-        switch focus {
-        case .trace, .generations:
-          Button("Back", systemImage: "chevron.left") { model.focus = .history }
-            .help("Back to the history").keyboardShortcut(.cancelAction)
-        default:
-          Button("Back", systemImage: "chevron.left") { model.focus = nil }
-            .help("Back to \(model.selected)")
-            // Escape belongs to the shell while the terminal is in focus.
-            .keyboardShortcut(focus == .terminal ? nil : .cancelAction)
+        Button("Back", systemImage: "chevron.left", action: model.goBack)
+          .help("Back").keyboardShortcut(focus == .terminal ? nil : .cancelAction)
+      }
+      if focus == .history {
+        ToolbarItem(placement: .primaryAction) {
+          Button("Builds", systemImage: "hammer") { model.focus = .builds }
+            .labelStyle(.titleAndIcon).help("Show saved builds and failures")
+        }
+      }
+      if focus == .disk, model.nixProfile != nil {
+        ToolbarItem(placement: .primaryAction) {
+          Button("Nix Store", systemImage: "shippingbox") { model.focus = .store(fromDisk: true) }
+            .labelStyle(.titleAndIcon).help("Preview space held by generations")
         }
       }
       if focus == .history, model.nixProfile != nil {
@@ -93,7 +97,8 @@ struct MachineToolbar: ToolbarContent {
             action("History", icon: "clock.arrow.trianglehead.counterclockwise.rotate.90")
           }
           .overlay(alignment: .leading) { Divider().frame(height: 16) }
-          .help("Show the checkout's history, where each machine is, and roll back")
+          .accessibilityLabel("History").help(
+            "Show the checkout's history, where each machine is, and roll back")
         }.buttonStyle(.plain)
           .glassEffect(.regular.interactive(), in: .capsule)
           .overlay { Capsule().strokeBorder(Palette.ink.opacity(0.12)).allowsHitTesting(false) }
@@ -125,28 +130,39 @@ struct MachineToolbar: ToolbarContent {
       ? "Show the log"
       : [drift, "Push commits, then build and switch \(model.selected)"].compactMap { $0 }.joined(
         separator: "\n")
-    return Button {
-      if running { model.focus = .sync } else { model.syncSelected() }
-    } label: {
-      HStack(spacing: 6) {
-        if running {
-          ProgressView().controlSize(.small)
-        } else if drift != nil {
-          Text(status.label).monospacedDigit()
-        } else {
-          Image(systemName: "arrow.trianglehead.2.clockwise").font(.system(size: 16))
+    return HStack(spacing: 0) {
+      Button {
+        if running { model.focus = .sync } else { model.syncSelected() }
+      } label: {
+        HStack(spacing: 6) {
+          if running {
+            ProgressView().controlSize(.small)
+          } else if drift != nil {
+            Text(status.label).monospacedDigit()
+          } else {
+            Image(systemName: "arrow.trianglehead.2.clockwise").font(.system(size: 16))
+          }
+          Text(running ? job?.action.running ?? "Syncing" : "Sync")
         }
-        Text(running ? job?.action.running ?? "Syncing" : "Sync")
+        .lineLimit(1).fontWeight(.semibold).foregroundStyle(.white)
+        .padding(.horizontal, 10).frame(minWidth: 104, minHeight: 36)
+        .fixedSize().contentShape(.capsule)
       }
-      .lineLimit(1).fontWeight(.semibold).foregroundStyle(.white)
-      .padding(.horizontal, 10).frame(minWidth: 104, minHeight: 36)
-      .fixedSize().contentShape(.capsule)
-    }
-    .buttonStyle(.plain)
-    .glassEffect(.regular.tint(Palette.tint).interactive(), in: .capsule)
-    .disabled(!running && !model.canDeploySelected)
-    .accessibilityLabel(running ? "Show the log" : "Sync")
-    .accessibilityValue(running ? "" : drift ?? "")
-    .help(help)
+      .buttonStyle(.plain)
+      .disabled(!running && !model.canDeploySelected)
+      .accessibilityLabel(running ? "Show the log" : "Sync")
+      .accessibilityValue(running ? "" : drift ?? "")
+      .help(help)
+      if !running && model.canPreviewSync {
+        Divider().frame(height: 16).overlay(.white.opacity(0.35))
+        Menu {
+          Button("Preview Sync", systemImage: "list.bullet.rectangle") { model.focus = .plan }
+        } label: {
+          Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(.white)
+            .frame(width: 30, height: 36).contentShape(.rect)
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+          .accessibilityLabel("Sync options").help("Preview builds and downloads")
+      }
+    }.glassEffect(.regular.tint(Palette.tint).interactive(), in: .capsule)
   }
 }

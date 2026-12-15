@@ -14,7 +14,8 @@ struct InputGraph: View {
         Text((["flake.lock"] + trail).joined(separator: " › ")).font(Metrics.heading).lineLimit(1)
           .truncationMode(.middle)
         Spacer()
-        Text("\(graph.links.count) nodes").foregroundStyle(Palette.muted)
+        Text("\(links.count) inputs · \(graph.links.count) nodes in lock file").foregroundStyle(
+          Palette.muted)
       }
       HStack(alignment: .top, spacing: 20) {
         ScrollView {
@@ -45,8 +46,18 @@ struct InputGraph: View {
         ScrollView {
           VStack(alignment: .leading, spacing: 12) {
             if let pin = graph.pins[key] {
-              Text("Locked revision").font(.headline)
-              Text(pin).font(.callout.monospaced()).textSelection(.enabled)
+              Text(pin.hasPrefix("sha256-") ? "Content hash" : "Locked revision").font(.headline)
+              HStack {
+                Text(pin.prefix(14)).font(.callout.monospaced()).lineLimit(1).help(pin)
+                Button("Copy full pin", systemImage: "doc.on.doc") {
+                  NSPasteboard.general.clearContents()
+                  NSPasteboard.general.setString(pin, forType: .string)
+                }.labelStyle(.iconOnly).buttonStyle(.plain).help("Copy " + pin)
+              }
+              if let date = graph.modified[key] {
+                Text("Modified \(date.formatted(date:.abbreviated,time:.omitted))").foregroundStyle(
+                  Palette.muted)
+              }
               Text("Used by").font(.headline)
               ForEach(
                 graph.links.keys.sorted().filter {
@@ -58,7 +69,7 @@ struct InputGraph: View {
               }
               Divider()
             }
-            Text("nixpkgs pins").font(.headline)
+            Text("All nixpkgs pins").font(.headline)
             ForEach(graph.nixpkgs, id: \.self) { node in
               Button {
                 open(node)
@@ -72,7 +83,7 @@ struct InputGraph: View {
               }.buttonStyle(.plain)
             }
           }.frame(maxWidth: .infinity, alignment: .leading)
-        }.frame(width: 185)
+        }.frame(width: 215)
       }
     }
   }

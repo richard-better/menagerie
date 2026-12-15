@@ -111,10 +111,20 @@ struct FleetView: View {
       } else {
         Text("Add a repo to your fleet file.").padding()
       }
-    case .generations, .nix:
-      if let profile = model.nixProfile, let fleet = model.fleet {
-        NixPanel(model: model, fleet: fleet, profile: profile).id(profile).padding(
-          .horizontal, Self.titleInset)
+    case .builds:
+      BuildHistory(model: model).padding(.horizontal, Self.titleInset).padding(.vertical, 12)
+    case .inputGraph:
+      if let repo = model.fleet?.repoPath {
+        NixRead(title: "Reading flake.lock", read: { _ in try FlakeGraph(FlakeLock.read(repo)) }) {
+          InputGraph(graph: $0)
+        }.id(repo).padding(.horizontal, Self.titleInset).padding(.vertical, 12)
+      } else {
+        Text("Add a repo to your fleet file.").padding()
+      }
+    case .generations, .store, .plan, .options:
+      if let profile = model.nixProfile, let fleet = model.fleet, let focus = model.focus {
+        inspection(focus, fleet: fleet, profile: profile).id(profile)
+          .padding(.horizontal, Self.titleInset).padding(.vertical, 10)
       } else {
         ContentUnavailableView("Nix Profile Unavailable", systemImage: "shippingbox")
       }
@@ -147,12 +157,54 @@ struct FleetView: View {
       .animation(.easeOut(duration: 0.15), value: model.selected)
     }
   }
+  @ViewBuilder private func inspection(_ focus: Model.Focus, fleet: Fleet, profile: NixProfile)
+    -> some View
+  {
+    let name = model.selected
+    switch focus {
+    case .generations: GenerationPanel(profile: profile)
+    case .store:
+      NixRead(
+        title: "Reading the store and checking roots", read: { try profile.store(cancel: $0) },
+        content: { StorePanel(store: $0) })
+    case .options:
+      NixRead(
+        title: "Evaluating options",
+        read: { cancel in
+          let eval = try NixEvaluation(fleet: fleet, name: name, cancel: cancel)
+          return (eval.commit, try eval.options(cancel: cancel))
+        }, content: { OptionsPanel(commit: $0.0, options: $0.1) })
+    case .plan:
+      NixRead(
+        title: "Checking builds and binary caches",
+        read: { cancel in
+          try NixEvaluation(fleet: fleet, name: name, cancel: cancel).plan(cancel: cancel)
+        },
+        content: { plan in
+          BuildPlanPanel(plan: plan).toolbar {
+            ToolbarItem(placement: .primaryAction) {
+              Button("Sync", action: model.syncSelected).buttonStyle(.glassProminent).tint(
+                Palette.tint
+              )
+              .disabled(!model.canDeploySelected || model.history?.head != plan.commit)
+              .help("Sync the current checkout. Refresh the preview if the commit has changed.")
+            }
+          }
+        })
+    default: EmptyView()
+    }
+  }
   private var isDark: Bool { model.focus == .terminal || model.focus == .sync }
   private var title: String {
     switch model.focus {
     case .inputs: "Flake Updates"
     case .history: "History"
-    case .generations, .nix: "Nix"
+    case .generations: "Nix Generations"
+    case .store: "Nix Store"
+    case .builds: "Build History"
+    case .inputGraph: "Flake Inputs"
+    case .plan: "Sync Preview"
+    case .options: "Configuration Options"
     case .disk: "Disk"
     case .terminal: model.terminalID.title(in: model.fleet)
     case .sync: model.jobs[model.selected]?.action.title ?? "Sync"

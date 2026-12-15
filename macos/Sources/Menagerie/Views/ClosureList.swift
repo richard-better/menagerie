@@ -17,6 +17,13 @@ struct ClosureList: View {
       (all ? $0.change != .removed : $0.change != .shared)
         && (query.isEmpty || $0.id.localizedCaseInsensitiveContains(query))
     }
+    let grouped = mode == .packages && !all
+    let packages =
+      grouped
+      ? comparison.packages.filter { change in
+        query.isEmpty
+          || (change.old + change.new).contains { $0.id.localizedCaseInsensitiveContains(query) }
+      } : []
     VStack(alignment: .leading, spacing: 12) {
       HStack {
         if from != to {
@@ -24,15 +31,22 @@ struct ClosureList: View {
             Text("Packages").tag(Mode.packages)
             Text("Paths").tag(Mode.paths)
             Text("All in #\(to)").tag(Mode.inventory)
-          }.pickerStyle(.segmented).labelsHidden().fixedSize()
+          }.pickerStyle(.segmented).labelsHidden().fixedSize().tint(
+            Palette.segmentTint)
         }
         Spacer()
-        TextField("Filter store paths", text: $query).textFieldStyle(.roundedBorder)
-          .frame(maxWidth: 220)
+        TextField(grouped ? "Filter packages" : "Filter store paths", text: $query).textFieldStyle(
+          .roundedBorder
+        )
+        .frame(maxWidth: 220)
       }
       HStack {
-        Text(entries.count == 1 ? "1 path" : "\(entries.count) paths").foregroundStyle(
-          Palette.muted)
+        if grouped {
+          Text(packages.count == 1 ? "1 package" : "\(packages.count) packages").fontWeight(
+            .semibold)
+        }
+        Text(all ? "\(entries.count) paths in #\(to)" : "\(entries.count) changed paths")
+          .foregroundStyle(Palette.muted)
         Spacer()
         if !all {
           Text(size(comparison.beforeSize)).foregroundStyle(Palette.muted)
@@ -50,14 +64,7 @@ struct ClosureList: View {
       if mode == .packages && !all && !entries.isEmpty {
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(
-              comparison.packages.filter { change in
-                query.isEmpty
-                  || (change.old + change.new).contains {
-                    $0.id.localizedCaseInsensitiveContains(query)
-                  }
-              }
-            ) { change in
+            ForEach(packages) { change in
               Button {
                 package = package == change.id ? nil : change.id
               } label: {
@@ -66,7 +73,8 @@ struct ClosureList: View {
                     .font(.caption).frame(width: 12).foregroundStyle(Palette.muted)
                   Text(change.id).lineLimit(1).truncationMode(.middle)
                   Spacer()
-                  Text(change.label).lineLimit(1).truncationMode(.middle).help(change.label)
+                  Text(change.label).lineLimit(1).frame(maxWidth: 420, alignment: .trailing)
+                    .truncationMode(.middle).help(change.label)
                     .foregroundStyle(Palette.muted)
                   Text((change.delta > 0 ? "+" : "") + size(change.delta)).monospacedDigit()
                     .frame(minWidth: 85, alignment: .trailing)
@@ -115,7 +123,7 @@ struct ClosureList: View {
           Spacer()
           Text(size(entry.size)).monospacedDigit().foregroundStyle(Palette.muted)
         }.padding(.vertical, 7).contentShape(.rect)
-      }.buttonStyle(.plain).help(entry.id)
+      }.buttonStyle(.plain).help("Why is this here?\n" + entry.id)
       if open {
         VStack(alignment: .leading, spacing: 6) {
           DependencyGraph(comparison: comparison, entry: entry)

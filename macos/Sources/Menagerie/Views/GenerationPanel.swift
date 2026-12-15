@@ -18,8 +18,6 @@ struct GenerationPanel: View {
           Image(systemName: "arrow.right").foregroundStyle(Palette.muted)
           picker("To", $to, generations)
           Spacer()
-          Button("Refresh", systemImage: "arrow.clockwise") { refresh = UUID() }
-            .labelStyle(.iconOnly).buttonStyle(.glass)
         }
       }
       if let failure {
@@ -38,6 +36,11 @@ struct GenerationPanel: View {
       }
     }
     .padding(.vertical, 12)
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        Button("Refresh", systemImage: "arrow.clockwise") { refresh = UUID() }
+      }
+    }
     .task(id: refresh) {
       generations = nil
       comparison = nil

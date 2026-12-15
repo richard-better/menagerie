@@ -31,7 +31,10 @@ struct MachineCommands: Commands {
       Button("Show Disk Usage", action: model.showDisk)
         .keyboardShortcut("d", modifiers: [.command, .shift])
         .disabled(model.focus == .disk || !model.canShowDisk)
-      Button("Back") { model.focus = nil }
+      Button("Inspect Nix Store") { model.focus = .store(fromDisk: model.focus == .disk) }
+        .disabled(model.nixProfile == nil)
+      Button("Preview Sync") { model.focus = .plan }.disabled(!model.canPreviewSync)
+      Button("Back", action: model.goBack)
         .keyboardShortcut("[")
         .disabled(model.focus == nil)
       Button("Commit Checkout Changes…", action: model.loadChanges)

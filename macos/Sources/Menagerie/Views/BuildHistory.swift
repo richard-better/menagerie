@@ -11,7 +11,7 @@ struct BuildHistory: View {
       if case .rollback = $0.action { return false }
       return true
     }.sorted { $0.start > $1.start }
-    let longest = max(1, records.map(\.duration).max() ?? 1)
+    let generations = model.generations(model.selected)
     Group {
       if records.isEmpty {
         ContentUnavailableView(
@@ -38,19 +38,30 @@ struct BuildHistory: View {
               } label: {
                 VStack(alignment: .leading, spacing: 6) {
                   HStack {
+                    if record.failure != nil {
+                      Label("Failed", systemImage: "exclamationmark.circle").foregroundStyle(
+                        Palette.amber)
+                    }
                     if let gen = record.generation { Text("#\(gen)").fontWeight(.semibold) }
-                    if record.failure != nil { Text("Failed").foregroundStyle(Palette.amber) }
-                    Text(record.start.formatted(date: .abbreviated, time: .shortened))
+                    if case .build(let commit) = record.action {
+                      Text(commit.prefix(8)).monospaced()
+                    } else if let gen = record.generation,
+                      let rev = generations.first(where: { $0.number == gen })?.rev
+                    {
+                      Text(rev.prefix(8)).monospaced()
+                    } else {
+                      Text(record.action.title).fontWeight(.medium)
+                    }
+                    Text(
+                      record.start, format: .dateTime.year().month().day().hour().minute().second()
+                    ).foregroundStyle(Palette.muted)
                     Spacer()
                     Text(durationText(record.duration)).monospacedDigit().fontWeight(.semibold)
                     Image(systemName: "chevron.right").font(.caption)
                   }
-                  GeometryReader { geo in
-                    Capsule().fill(Palette.track).overlay(alignment: .leading) {
-                      Capsule().fill(Palette.graphLines[0]).frame(
-                        width: max(2, geo.size.width * record.duration / longest))
-                    }
-                  }.frame(height: 7)
+                  if let failure = record.failure {
+                    Text(failure).foregroundStyle(Palette.amber).lineLimit(2).help(failure)
+                  }
                   if trace != nil {
                     HStack {
                       Text("\(builds.count) builds · \(downloads) downloads")
@@ -62,6 +73,7 @@ struct BuildHistory: View {
                       }
                     }.font(.callout).foregroundStyle(Palette.muted)
                   }
+                  Divider().padding(.top, 6)
                 }.contentShape(.rect)
               }.buttonStyle(.plain).disabled(trace == nil)
             }

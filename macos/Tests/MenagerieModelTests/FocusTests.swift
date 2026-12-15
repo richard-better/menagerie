@@ -34,3 +34,20 @@ import Testing
   #expect(model.jobs["test"]?.action == .rollback(to: 2))
   await task?.value
 }
+
+@MainActor @Test func nixBackReturnsToTheOwningWorkflow() {
+  let model = Model()
+  for focus in [Model.Focus.generations, .builds] {
+    model.focus = focus
+    model.goBack()
+    #expect(model.focus == .history)
+  }
+  model.focus = .inputGraph
+  model.goBack()
+  #expect(model.focus == .inputs)
+  for focus in [Model.Focus.options, .plan, .store(fromDisk: false)] {
+    model.focus = focus
+    model.goBack()
+    #expect(model.focus == nil)
+  }
+}

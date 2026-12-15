@@ -36,6 +36,7 @@ enum Palette {
   static let accent = Color(light: 0x3f6b48, dark: 0xc5dcc0)
   /// Sage for controls: prominent buttons, selected segments, checkboxes.
   static let tint = Color(light: 0x3f6b48, dark: 0x5b8964)
+  static let segmentTint = Color(light: 0x3f6b48, dark: 0x426b4c)
   static let amber = Color(light: 0x94600f, dark: 0xd9a657)
   static let green = Color(light: 0x2b7a43, dark: 0x7ccb93)
   static let red = Color(light: 0xb3261e, dark: 0xf2867c)

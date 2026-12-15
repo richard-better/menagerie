@@ -20,6 +20,56 @@ struct StorePanel: View {
     ]
     GeometryReader { geo in
       HStack(spacing: 24) {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 10) {
+            Text("Cleanup Preview").font(Metrics.heading)
+            Text(size(store.dead + extra)).font(.largeTitle.bold()).monospacedDigit()
+            Text("\(size(store.dead)) already collectible + \(size(extra)) from selection")
+              .foregroundStyle(
+                Palette.muted)
+            Divider()
+            LazyVStack(alignment: .leading, spacing: 12) {
+              ForEach(store.generations, id: \.self) { number in
+                let current = number == store.current
+                Toggle(
+                  isOn: Binding(
+                    get: { selected.contains(number) },
+                    set: { on in
+                      if on { selected.insert(number) } else { selected.remove(number) }
+                    })
+                ) {
+                  HStack {
+                    Text("#\(number)").frame(minWidth: 48, alignment: .leading)
+                    if let date = store.dates[number] {
+                      Text(date, format: .dateTime.year().month().day()).foregroundStyle(
+                        Palette.muted)
+                    }
+                    Spacer()
+                    if current {
+                      Label("Current", systemImage: "lock")
+                    } else {
+                      let marginal =
+                        store.additional(removing: selected.union([number]))
+                        - store.additional(removing: selected.subtracting([number]))
+                      Text(size(marginal)).help(
+                        "Difference this generation makes with your current selection")
+                    }
+                  }
+                }.toggleStyle(.checkbox).disabled(current || store.current == nil)
+              }
+            }
+            if store.current == nil {
+              Text("No current generation found. Selection unavailable.").foregroundStyle(
+                Palette.amber)
+            }
+            Text(
+              "Nothing will be deleted. Estimates use Nix archive sizes and count shared paths once. Disk savings may differ."
+            )
+            .font(.callout).foregroundStyle(Palette.muted).fixedSize(
+              horizontal: false, vertical: true)
+          }.frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(width: (geo.size.width - 49) * 0.61)
+        Divider()
         VStack(spacing: 12) {
           Canvas { context, canvas in
             let radius = min(canvas.width, canvas.height) * 0.41
@@ -40,7 +90,7 @@ struct StorePanel: View {
               Text(size(store.total)).font(.title2.bold())
               Text("NAR size").foregroundStyle(Palette.muted)
             }
-          }.frame(minHeight: 95, maxHeight: 300)
+          }.frame(minHeight: 95, maxHeight: 178)
           ForEach(parts.indices, id: \.self) { i in
             HStack {
               Circle().fill(Palette.graphLines[i]).frame(width: 9, height: 9)
@@ -49,52 +99,7 @@ struct StorePanel: View {
               Text(size(parts[i])).monospacedDigit()
             }
           }
-        }.frame(width: (geo.size.width - 49) / 2)
-        Divider()
-        ScrollView {
-          VStack(alignment: .leading, spacing: 10) {
-            Text("Cleanup Preview").font(Metrics.heading)
-            Text(size(store.dead + extra)).font(.title.bold()).monospacedDigit()
-            Text("Estimated collectible NAR size · \(size(extra)) from selection").foregroundStyle(
-              Palette.muted)
-            Divider()
-            LazyVStack(alignment: .leading, spacing: 12) {
-              ForEach(store.generations, id: \.self) { number in
-                let current = number == store.current
-                Toggle(
-                  isOn: Binding(
-                    get: { selected.contains(number) },
-                    set: { on in
-                      if on { selected.insert(number) } else { selected.remove(number) }
-                    })
-                ) {
-                  HStack {
-                    Text("#\(number)")
-                    Spacer()
-                    if current {
-                      Text("Current")
-                    } else {
-                      let marginal =
-                        store.additional(removing: selected.union([number]))
-                        - store.additional(removing: selected.subtracting([number]))
-                      Text(size(marginal)).help(
-                        "Difference this generation makes with your current selection")
-                    }
-                  }
-                }.toggleStyle(.checkbox).disabled(current || store.current == nil)
-              }
-            }
-            if store.current == nil {
-              Text("No current generation found. Selection unavailable.").foregroundStyle(
-                Palette.amber)
-            }
-            Text(
-              "Shared paths count once. Actual disk savings depend on live roots and store settings. Nothing will be deleted."
-            )
-            .font(.callout).foregroundStyle(Palette.muted).fixedSize(
-              horizontal: false, vertical: true)
-          }.frame(maxWidth: .infinity, alignment: .leading)
-        }.frame(width: (geo.size.width - 49) / 2)
+        }.frame(width: (geo.size.width - 49) * 0.39)
       }.frame(width: geo.size.width, height: geo.size.height)
     }.padding(.vertical, 8)
   }

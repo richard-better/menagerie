@@ -9,13 +9,28 @@ struct BuildPlanPanel: View {
       HStack {
         Text("Dry run · \(plan.commit.prefix(8))").font(Metrics.heading)
         Spacer()
+        if plan.downloads.isEmpty && !plan.builds.isEmpty {
+          Label("No cache downloads reported", systemImage: "arrow.down.circle").foregroundStyle(
+            Palette.muted)
+        }
         if let transfer = plan.transfer { Text(transfer).foregroundStyle(Palette.muted) }
       }
       Divider()
       HStack(alignment: .top, spacing: 16) {
-        paths("Build", icon: "hammer", items: plan.builds)
-        Divider()
-        paths("From caches", icon: "arrow.down.circle", items: plan.downloads)
+        if plan.hasUnclassifiedOutput {
+          Label(
+            "Couldn’t determine planned work. Inspect the Nix output below.",
+            systemImage: "exclamationmark.triangle"
+          ).foregroundStyle(Palette.amber)
+        } else if plan.builds.isEmpty && plan.downloads.isEmpty {
+          ContentUnavailableView("No builds or downloads planned", systemImage: "checkmark.circle")
+        } else {
+          if !plan.builds.isEmpty { paths("Build", icon: "hammer", items: plan.builds) }
+          if !plan.downloads.isEmpty {
+            if !plan.builds.isEmpty { Divider() }
+            paths("From caches", icon: "arrow.down.circle", items: plan.downloads)
+          }
+        }
       }
       if !plan.notes.isEmpty {
         DisclosureGroup("Nix output", isExpanded: $notes) {
@@ -37,7 +52,7 @@ struct BuildPlanPanel: View {
             Text(NixComparison.Entry.name(of: items[i])).lineLimit(1).truncationMode(.middle)
               .help(items[i]).textSelection(.enabled)
           }
-          if items.isEmpty { Text("None reported").foregroundStyle(Palette.muted) }
+
         }.frame(maxWidth: .infinity, alignment: .leading)
       }
     }.frame(maxWidth: .infinity, alignment: .leading)

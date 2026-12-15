@@ -43,9 +43,19 @@ import Observation
   /// one. Nil shows the fleet.
   var focus: Focus?
   enum Focus: Equatable {
-    case history, nix, generations, terminal, sync, disk, inputs
+    case history, generations, builds, terminal, sync, disk, inputs, inputGraph, options, plan
+    case store(fromDisk: Bool)
     case trace(TraceStore.Record.ID)
   }
+  func goBack() {
+    switch focus {
+    case .generations, .builds, .trace: focus = .history
+    case .inputGraph: focus = .inputs
+    case .store(fromDisk: true) where canShowDisk: showDisk()
+    default: focus = nil
+    }
+  }
+  var canPreviewSync: Bool { nixProfile != nil && fleet?.repoPath != nil }
   /// The sync in focus shows its trace rather than its log.
   var showsTrace = false
   /// The traces of finished jobs, oldest first.
