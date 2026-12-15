@@ -16,8 +16,9 @@ import Observation
   }
   @ObservationIgnored let transport = PTYSession()
   @ObservationIgnored let destination: Command?
-  static func command(machine: Machine, name: String) -> Command? {
+  static func command(machine: Machine, name: String, user: String? = nil) -> Command? {
     if Deployment.isLocal(name, machine) {
+      guard user == nil else { return nil }
       let checkout = machine.sync?.repo.map(expandHome) ?? NSHomeDirectory()
       var isDirectory: ObjCBool = false
       let exists = FileManager.default.fileExists(atPath: checkout, isDirectory: &isDirectory)
@@ -25,10 +26,16 @@ import Observation
         ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh", ["-l"],
         directory: exists && isDirectory.boolValue ? checkout : NSHomeDirectory())
     }
-    return machine.ssh.map { Command("/usr/bin/ssh", ["-tt", "--", $0]) }
+    guard let ssh = machine.ssh else { return nil }
+    var arguments = ["-tt"]
+    if let user {
+      guard Machine.validSSHUser(user) else { return nil }
+      arguments += ["-l", user]
+    }
+    return Command("/usr/bin/ssh", arguments + ["--", ssh])
   }
-  init(machine: Machine, name: String) {
-    destination = Self.command(machine: machine, name: name)
+  init(machine: Machine, name: String, user: String? = nil) {
+    destination = Self.command(machine: machine, name: name, user: user)
     if let destination { transport.start(destination) }
   }
   deinit { transport.stop() }

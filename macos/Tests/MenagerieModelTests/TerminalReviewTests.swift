@@ -9,16 +9,16 @@ import Testing
   let model = Model()
   model.fleet = try Fleet.parse("version: 1\nmachines: {test: {agent: 'http://localhost:9184'}}")
   model.selected = "test"
-  model.startTerminal(model.selected)
-  let first = try #require(model.terminals["test"])
-  model.startTerminal(model.selected)
-  #expect(model.terminals["test"] === first)
+  model.startTerminal(model.terminalID)
+  let first = try #require(model.terminals[TerminalID("test")])
+  model.startTerminal(model.terminalID)
+  #expect(model.terminals[TerminalID("test")] === first)
   first.transport.stop()
   for _ in 0..<300 where !first.transport.finished { try await Task.sleep(for: .milliseconds(10)) }
   try #require(first.transport.finished)
-  model.startTerminal(model.selected)
-  #expect(model.terminals["test"] !== first)
-  model.terminals["test"]?.transport.stop()
+  model.startTerminal(model.terminalID)
+  #expect(model.terminals[TerminalID("test")] !== first)
+  model.terminals[TerminalID("test")]?.transport.stop()
 }
 
 @MainActor @Test func oversizedPasteSendsNothingAndShowsItsSize() {

@@ -39,15 +39,26 @@ public struct Machine: Decodable, Equatable, Sendable {
   public var device: Device = .other
   public var agent: String?
   public var ssh: String?
+  public var sshUsers: [String]
+  public static func validSSHUser(_ user: String) -> Bool {
+    user.wholeMatch(of: /[A-Za-z0-9_][A-Za-z0-9_.-]*/) != nil
+  }
   public var sync: SyncConfiguration?
   public var services: [Service] = []
-  enum CodingKeys: String, CodingKey { case role, device, agent, ssh, sync, services }
+  enum CodingKeys: String, CodingKey {
+    case role, device, agent, ssh, sync, services
+    case sshUsers = "ssh_users"
+  }
   public init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     role = try c.decodeIfPresent(String.self, forKey: .role)
     device = try c.decodeIfPresent(Device.self, forKey: .device) ?? .other
     agent = try c.decodeIfPresent(String.self, forKey: .agent)
     ssh = try c.decodeIfPresent(String.self, forKey: .ssh)
+    sshUsers = try c.decodeIfPresent([String].self, forKey: .sshUsers) ?? []
+    guard sshUsers.isEmpty || (ssh != nil && sshUsers.allSatisfy(Self.validSSHUser)) else {
+      throw FleetError("ssh_users requires an SSH destination and valid login names")
+    }
     sync = try c.decodeIfPresent(SyncConfiguration.self, forKey: .sync)
     services = try c.decodeIfPresent([Service].self, forKey: .services) ?? []
   }
@@ -87,7 +98,7 @@ public struct Fleet: Sendable, Equatable {
         guard let name = key.string else { throw FleetError("Machine name must be text") }
         guard !order.contains(name) else { throw FleetError("Duplicate machine \(name)") }
         order.append(name)
-        try check(value, keys: ["role", "device", "agent", "ssh", "sync", "services"])
+        try check(value, keys: ["role", "device", "agent", "ssh", "ssh_users", "sync", "services"])
         if let sync = value.mapping?["sync"], sync.mapping != nil {
           try check(sync, keys: ["preset", "repo", "command", "flake"])
         }

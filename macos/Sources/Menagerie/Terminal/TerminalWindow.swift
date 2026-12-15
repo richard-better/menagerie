@@ -4,10 +4,10 @@ import SwiftUI
 struct TerminalWindow: View {
   static let id = "terminal"
   var model: Model
-  var name: String
+  var target: TerminalID
   var body: some View {
     Group {
-      if let session = model.terminals[name] {
+      if let session = model.terminals[target] {
         TerminalPage(session: session).id(ObjectIdentifier(session))
           .overlay(alignment: .bottom) {
             if let notice = session.pasteNotice {
@@ -32,15 +32,15 @@ struct TerminalWindow: View {
     .background(Color(nsColor: TerminalGridView.background))
     .toolbarBackground(Color(nsColor: TerminalGridView.background), for: .windowToolbar)
     .preferredColorScheme(.dark)
-    .navigationTitle(name)
+    .navigationTitle(target.title(in: model.fleet))
     .navigationSubtitle("Terminal")
     .onAppear {
-      model.detachedTerminals.insert(name)
-      model.startTerminal(name)
+      model.detachedTerminals.insert(target)
+      model.startTerminal(target)
     }
     .onDisappear {
-      model.detachedTerminals.remove(name)
-      model.closeTerminal(name)
+      model.detachedTerminals.remove(target)
+      model.closeTerminal(target)
     }
   }
 }

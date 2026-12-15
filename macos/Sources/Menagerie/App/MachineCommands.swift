@@ -55,14 +55,16 @@ struct MachineCommands: Commands {
   }
   /// The terminal in focus, or its own window when it already has one.
   private func openTerminal() {
-    if model.detachedTerminals.contains(model.selected) {
-      openWindow(id: TerminalWindow.id, value: model.selected)
+    let id = TerminalID(model.selected)
+    if model.detachedTerminals.contains(id) {
+      openWindow(id: TerminalWindow.id, value: id)
     } else if model.canOpenTerminal {
+      model.terminalUser = nil
       model.focus = .terminal
     }
   }
   private func openTerminalWindow() {
-    let name = model.selected
+    let name = model.focus == .terminal ? model.terminalID : TerminalID(model.selected)
     // Out of the panel first: the shell's view lives in one window at a time.
     if model.focus == .terminal { model.focus = nil }
     Task { @MainActor in openWindow(id: TerminalWindow.id, value: name) }

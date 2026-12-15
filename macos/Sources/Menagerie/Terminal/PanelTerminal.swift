@@ -6,10 +6,10 @@ struct PanelTerminal: View {
   /// The gap between the panel's edges and the text, the grid's own inset included.
   static let inset = 8 + TerminalGridView.inset
   var model: Model
-  var name: String
+  var target: TerminalID
   var body: some View {
     Group {
-      if let session = model.terminals[name] {
+      if let session = model.terminals[target] {
         TerminalPage(session: session).id(ObjectIdentifier(session))
           .padding(.horizontal, 8).padding(.bottom, 8)
           .overlay(alignment: .bottom) {
@@ -33,6 +33,6 @@ struct PanelTerminal: View {
     // The terminal keeps its own dark theme.
     .background(Color(nsColor: TerminalGridView.background))
     .environment(\.colorScheme, .dark)
-    .onAppear { model.startTerminal(name) }
+    .onAppear { model.startTerminal(target) }
   }
 }

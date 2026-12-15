@@ -50,6 +50,9 @@ pub struct Machine {
     /// SSH destination used for syncing, as `user@host`.
     #[serde(default)]
     pub ssh: Option<String>,
+    /// Additional interactive logins, separate from the deployment account.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ssh_users: Vec<String>,
     #[serde(default)]
     pub sync: Option<Sync>,
     #[serde(default)]
@@ -180,6 +183,20 @@ impl Fleet {
                 machine: name.clone(),
                 problem: problem.to_owned(),
             };
+            for user in &machine.ssh_users {
+                if machine.ssh.is_none()
+                    || user.is_empty()
+                    || !user.bytes().enumerate().all(|(i, b)| {
+                        b.is_ascii_alphanumeric()
+                            || b == b'_'
+                            || (i > 0 && matches!(b, b'.' | b'-'))
+                    })
+                {
+                    return Err(invalid(
+                        "ssh_users requires an SSH destination and valid login names",
+                    ));
+                }
+            }
             if let Some(sync) = &machine.sync {
                 if sync.preset == SyncPreset::Custom && sync.command.is_none() {
                     return Err(invalid("sync preset `custom` needs a `command`"));
@@ -225,6 +242,20 @@ mod tests {
     use super::*;
 
     const EXAMPLE: &str = include_str!("../../../examples/fleet.yaml");
+
+    #[test]
+    fn interactive_users_leave_the_default_destination_unchanged() {
+        let fleet = Fleet::from_yaml(
+            "version: 1\nmachines: {host: {ssh: me@alias, ssh_users: [dev, media]}}",
+        )
+        .unwrap();
+        assert_eq!(fleet.machines["host"].ssh.as_deref(), Some("me@alias"));
+        assert_eq!(fleet.machines["host"].ssh_users, ["dev", "media"]);
+        assert!(
+            Fleet::from_yaml("version: 1\nmachines: {host: {ssh: alias, ssh_users: [-o]}}")
+                .is_err()
+        );
+    }
 
     #[test]
     fn parses_the_example_in_order() {

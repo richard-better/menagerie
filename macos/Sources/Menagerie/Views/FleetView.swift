@@ -107,7 +107,7 @@ struct FleetView: View {
       HistoryPanel(model: model).padding(.horizontal, Self.titleInset)
         .transition(.opacity)
     case .terminal:
-      PanelTerminal(model: model, name: model.selected).transition(.opacity)
+      PanelTerminal(model: model, target: model.terminalID).id(model.terminalID).transition(.opacity)
     case .sync:
       if model.showsTrace, let job = model.jobs[model.selected] {
         TraceView(trace: job.trace).id(ObjectIdentifier(job)).transition(.opacity)
@@ -137,7 +137,7 @@ struct FleetView: View {
     case .inputs: "Flake Updates"
     case .history: "History"
     case .disk: "Disk"
-    case .terminal: "Terminal"
+    case .terminal: model.terminalID.title(in: model.fleet)
     case .sync: model.jobs[model.selected]?.action.title ?? "Sync"
     case .trace: model.openedTrace?.record.action.title ?? "Trace"
     case nil: model.selected.isEmpty ? "Menagerie" : model.selected
@@ -158,6 +158,7 @@ struct FleetView: View {
     if model.focus == .inputs, let fleet = model.fleet, let repo = fleet.repoPath {
       return URL(fileURLWithPath: repo).lastPathComponent + " · " + fleet.branch
     }
+    if model.focus == .terminal { return model.isRemote ? "SSH" : "Terminal" }
     if model.focus != nil { return model.selected }
     guard let machine = model.fleet?.machines[model.selected] else { return "" }
     return machineToolbarSubtitle(machine, report: model.detailsReport(model.selected))
@@ -171,15 +172,17 @@ struct FleetView: View {
     return parts.joined(separator: " · ")
   }
   /// The terminal in focus, or its own window when it already has one.
-  private func openTerminal() {
-    if model.detachedTerminals.contains(model.selected) {
-      openWindow(id: TerminalWindow.id, value: model.selected)
+  private func openTerminal(_ user: String?) {
+    let id = TerminalID(model.selected, user: user)
+    if model.detachedTerminals.contains(id) {
+      openWindow(id: TerminalWindow.id, value: id)
     } else if model.canOpenTerminal {
+      model.terminalUser = user
       model.focus = .terminal
     }
   }
   private func openTerminalWindow() {
-    let name = model.selected
+    let name = model.focus == .terminal ? model.terminalID : TerminalID(model.selected)
     guard model.canOpenTerminal else { return }
     // Out of the panel first: the shell's view lives in one window at a time.
     if model.focus == .terminal { model.focus = nil }

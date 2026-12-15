@@ -29,18 +29,19 @@ import Testing
   model.isCommitSheetPresented = true
   model.message = "draft"
   model.included = ["file"]
-  model.terminals["test"] = TerminalSession(machine: machine, name: "test")
-  model.detachedTerminals.insert("test")
-  model.terminals["first"] = TerminalSession(machine: fleet.machines["first"]!, name: "first")
+  model.terminals[TerminalID("test")] = TerminalSession(machine: machine, name: "test")
+  model.detachedTerminals.insert(TerminalID("test"))
+  model.terminals[TerminalID("first")] = TerminalSession(
+    machine: fleet.machines["first"]!, name: "first")
   let job = Job()
   model.jobs["test"] = job
   model.closeWindow()
   #expect(model.selected == "test")
   #expect(!model.isCommitSheetPresented)
   // A terminal in its own window outlives the fleet window; one in the panel ends with it.
-  #expect(model.terminals["test"] != nil)
-  #expect(model.terminals["first"] == nil)
-  model.closeTerminal("test")
+  #expect(model.terminals[TerminalID("test")] != nil)
+  #expect(model.terminals[TerminalID("first")] == nil)
+  model.closeTerminal(TerminalID("test"))
   #expect(model.terminals.isEmpty)
   #expect(model.message.isEmpty && model.included.isEmpty)
   #expect(model.jobs["test"] === job && !job.cancel.isCancelled)

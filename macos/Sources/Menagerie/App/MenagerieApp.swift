@@ -29,8 +29,8 @@ import SwiftUI
       MachineCommands(model: model)
       TerminalCommands()
     }
-    WindowGroup("Terminal", id: TerminalWindow.id, for: String.self) { $name in
-      if let name { TerminalWindow(model: model, name: name) }
+    WindowGroup("Terminal", id: TerminalWindow.id, for: TerminalID.self) { $name in
+      if let name { TerminalWindow(model: model, target: name) }
     }
     .defaultSize(width: 760, height: 480)
     .defaultLaunchBehavior(.suppressed)

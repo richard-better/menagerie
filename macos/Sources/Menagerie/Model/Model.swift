@@ -15,7 +15,12 @@ import Observation
   var error: String?
   /// The selected machine; choosing another leaves any focused view.
   var selected = "" {
-    didSet { if selected != oldValue { focus = nil } }
+    didSet {
+      if selected != oldValue {
+        focus = nil
+        terminalUser = nil
+      }
+    }
   }
   var observations: [String: LiveReport] = [:]
   var health: [String: String] = [:]
@@ -62,7 +67,9 @@ import Observation
   /// Follows the selected machine's disk scan while its disk is in focus.
   @ObservationIgnored var diskFollower: Task<Void, Never>?
   /// Machines whose terminal is in a window of its own rather than the panel.
-  var detachedTerminals: Set<String> = []
+  var detachedTerminals: Set<TerminalID> = []
+  var terminalUser: String?
+  var terminalID: TerminalID { TerminalID(selected, user: terminalUser) }
   /// The commit a machine reports it was built from, while its report is fresh.
   func revision(_ name: String, now: Date = Date()) -> String? {
     guard let report = detailsReport(name, now: now),
@@ -81,7 +88,7 @@ import Observation
   var commitNote = ""
   var committing = false
   var drafting = false
-  var terminals: [String: TerminalSession] = [:]
+  var terminals: [TerminalID: TerminalSession] = [:]
   /// A rollback or switch from the history, waiting for confirmation.
   struct DeployRequest: Equatable {
     var machine: String
@@ -211,15 +218,17 @@ import Observation
     return TerminalSession.command(machine: machine, name: name) != nil
   }
   /// The machine's shell session, reusing a live one and replacing a finished one.
-  @discardableResult func startTerminal(_ name: String) -> TerminalSession? {
-    guard canOpenTerminal(name), let machine = fleet?.machines[name] else { return nil }
-    if terminals[name] == nil || terminals[name]?.transport.finished == true {
-      terminals[name] = TerminalSession(machine: machine, name: name)
+  @discardableResult func startTerminal(_ id: TerminalID) -> TerminalSession? {
+    guard let machine = fleet?.machines[id.name],
+      TerminalSession.command(machine: machine, name: id.name, user: id.user) != nil
+    else { return nil }
+    if terminals[id] == nil || terminals[id]?.transport.finished == true {
+      terminals[id] = TerminalSession(machine: machine, name: id.name, user: id.user)
     }
-    return terminals[name]
+    return terminals[id]
   }
-  func closeTerminal(_ name: String) {
-    terminals.removeValue(forKey: name)?.transport.stop()
+  func closeTerminal(_ id: TerminalID) {
+    terminals.removeValue(forKey: id)?.transport.stop()
   }
 
   private(set) var generation = 0
@@ -293,13 +302,17 @@ import Observation
     }
   }
   private func reconcileTerminals(with fleet: Fleet?) {
-    for (name, session) in terminals {
-      let destination = fleet?.machines[name].flatMap {
-        TerminalSession.command(machine: $0, name: name)
+    for (id, session) in terminals {
+      let destination = fleet?.machines[id.name].flatMap {
+        TerminalSession.command(machine: $0, name: id.name, user: id.user)
       }
-      if fleet?.machines[name] == nil || session.destination != destination {
+      if destination == nil || session.destination != destination {
+        if terminalID == id && focus == .terminal {
+          focus = nil
+          terminalUser = nil
+        }
         session.transport.stop()
-        terminals.removeValue(forKey: name)
+        terminals.removeValue(forKey: id)
       }
     }
   }

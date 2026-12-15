@@ -33,11 +33,11 @@ func fleetReloadEndsSessionsWithChangedDestinations(change: String) async throws
   let model = Model(path: path.path)
   await model.reload()
   model.selected = "test"
-  model.startTerminal(model.selected)
-  let session = try #require(model.terminals["test"])
+  model.startTerminal(model.terminalID)
+  let session = try #require(model.terminals[TerminalID("test")])
   defer { session.transport.stop() }
   await model.reload()
-  #expect(model.terminals["test"] === session)
+  #expect(model.terminals[TerminalID("test")] === session)
   let replacement =
     change == "retarget"
     ? original.replacingOccurrences(of: "old@", with: "new@")
@@ -63,7 +63,7 @@ func aFleetFileThatStopsParsingKeepsTheLastFleetAndItsShells(broken: String?) as
     result.observations["test"] = LiveReport(error: "retained")
     return result
   })
-  let session = try #require(model.startTerminal("test"))
+  let session = try #require(model.startTerminal(TerminalID("test")))
   defer { session.transport.stop() }
   let generation = model.generation
   if let broken {
@@ -75,7 +75,7 @@ func aFleetFileThatStopsParsingKeepsTheLastFleetAndItsShells(broken: String?) as
   #expect(model.fleetProblem == (broken == nil ? .missing : model.fleetProblem))
   #expect(model.fleetProblemNote?.hasPrefix("Still showing the last fleet that worked.") == true)
   #expect(model.fleet?.order == ["test"] && model.generation == generation)
-  #expect(model.terminals["test"] === session && !session.transport.finished)
+  #expect(model.terminals[TerminalID("test")] === session && !session.transport.finished)
   #expect(model.observations["test"]?.error == "retained")
   try working.write(to: path, atomically: true, encoding: .utf8)
   await model.reload()
@@ -132,6 +132,34 @@ func localTerminalFallsBackWhenCheckoutIsNotADirectory(isFile: Bool) throws {
   #expect(model.canOpenTerminal)
   model.selected = "none"
   #expect(!model.canOpenTerminal)
-  model.startTerminal(model.selected)
+  model.startTerminal(model.terminalID)
   #expect(model.terminals.isEmpty)
+}
+
+@MainActor @Test func alternateLoginsKeepTheFleetDestinationAndDistinctSessions() throws {
+  let fleet = try Fleet.parse(
+    """
+    version: 1
+    machines:
+      remote: {ssh: me@alias, ssh_users: [me, deploy, media, deploy]}
+    """)
+  let model = Model()
+  model.fleet = fleet
+  model.selected = "remote"
+  let machine = try #require(fleet.machines["remote"])
+  #expect(model.additionalLogins == ["deploy", "media"])
+  #expect(
+    TerminalSession.command(machine: machine, name: "remote", user: "media")?.arguments == [
+      "-tt", "-l", "media", "--", "me@alias",
+    ])
+  #expect(
+    TerminalSession.command(machine: machine, name: "remote")?.arguments == [
+      "-tt", "--", "me@alias",
+    ])
+  #expect(TerminalSession.command(machine: machine, name: "remote", user: "-o") == nil)
+  #expect(TerminalID("remote", user: "deploy") != TerminalID("remote"))
+  #expect(TerminalID("remote", user: "deploy").title(in: fleet) == "deploy@remote")
+  #expect(throws: (any Error).self) {
+    try Fleet.parse("version: 1\nmachines: {host: {ssh: alias, ssh_users: ['bad user']}}")
+  }
 }

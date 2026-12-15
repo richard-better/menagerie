@@ -6,7 +6,7 @@ import SwiftUI
 /// only the way back.
 struct MachineToolbar: ToolbarContent {
   @Bindable var model: Model
-  var openTerminal: () -> Void
+  var openTerminal: (String?) -> Void
   var openTerminalWindow: () -> Void
   var body: some ToolbarContent {
     if let focus = model.focus {
@@ -31,6 +31,9 @@ struct MachineToolbar: ToolbarContent {
           .pickerStyle(.segmented).labelsHidden()
           .help("Show the log, or where the time went")
         }
+      }
+      if focus == .terminal && model.isRemote {
+        ToolbarItem(placement: .primaryAction) { SSHAccounts(model: model, open: openTerminal) }
       }
       if focus == .disk {
         ToolbarItem(placement: .primaryAction) {
@@ -81,13 +84,22 @@ struct MachineToolbar: ToolbarContent {
         ToolbarSpacer(.fixed, placement: .primaryAction)
       }
       ToolbarItemGroup(placement: .primaryAction) {
-        Button("Terminal", systemImage: "terminal", action: openTerminal)
-          .disabled(!model.canOpenTerminal)
-          .help("Open a shell on \(model.selected)")
-          .contextMenu {
-            Button("Open in New Window", action: openTerminalWindow)
-              .disabled(!model.canOpenTerminal)
+        Group {
+          if model.isRemote && !model.additionalLogins.isEmpty {
+            SSHAccounts(model: model, open: openTerminal)
+          } else {
+            Button(model.isRemote ? "SSH" : "Terminal", systemImage: "terminal") {
+              openTerminal(nil)
+            }
+            .labelStyle(.titleAndIcon)
           }
+        }
+        .disabled(!model.canOpenTerminal)
+        .help("Open a shell on \(model.selected)")
+        .contextMenu {
+          Button("Open in New Window", action: openTerminalWindow)
+          if model.isRemote { SSHAccounts(model: model, open: openTerminal) }
+        }
         Button("History", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90") {
           model.focus = .history
         }
