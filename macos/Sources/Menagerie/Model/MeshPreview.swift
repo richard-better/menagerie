@@ -16,16 +16,6 @@ struct MeshPreview {
     case amsterdam = "Amsterdam"
     case newYork = "New York"
 
-    var flag: String {
-      switch self {
-      case .budapest: "🇭🇺"
-      case .vienna: "🇦🇹"
-      case .frankfurt: "🇩🇪"
-      case .london: "🇬🇧"
-      case .amsterdam: "🇳🇱"
-      case .newYork: "🇺🇸"
-      }
-    }
     var ip: String {
       switch self {
       case .budapest: "203.0.113.24"

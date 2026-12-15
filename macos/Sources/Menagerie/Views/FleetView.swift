@@ -220,7 +220,7 @@ struct FleetView: View {
     }
   }
   private var subtitle: String {
-    if model.focus == .mesh { return "Preview · Simulated routes" }
+    if model.focus == .mesh { return "Simulated routes" }
     if model.focus == .sync, let job = model.jobs[model.selected] {
       return "\(model.selected) · \(JobState.words(job))"
     }

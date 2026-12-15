@@ -65,7 +65,7 @@ struct MeshRoutePicker: View {
             ForEach(
               MeshPreview.City.allCases.filter { $0 != .budapest && $0 != .vienna }, id: \.self
             ) { city in
-              Text("\(city.flag) \(city.rawValue)").tag(Node.vpn(city))
+              Text(city.rawValue).tag(Node.vpn(city))
             }
           }
         }

@@ -33,24 +33,18 @@ struct MeshView: View {
         }.filter { points[$0] != nil }
       ScrollView {
         ZStack {
-          Canvas { context, size in
-            for y in stride(from: 8.0, to: size.height, by: 16) {
-              for x in stride(from: 8.0, to: size.width, by: 16) {
-                context.fill(
-                  Path(ellipseIn: CGRect(x: x, y: y, width: 1.6, height: 1.6)),
-                  with: .color(Palette.muted.opacity(0.11)))
-              }
-            }
-          }
           ForEach(nodes, id: \.self) { node in
             if case .vpn = node, let host = mesh.host,
               let gateway = points[node], let machine = points[.device(host)]
             {
-              MeshHostingLink(gateway: gateway, host: machine)
+              let link = MeshHostingLink(gateway: gateway, host: machine)
+              link
                 .stroke(
                   Palette.muted, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 5])
                 )
                 .opacity(trace.isEmpty || trace.contains(node) ? 0.8 : 0.2)
+                .contentShape(link.stroke(lineWidth: 18))
+                .help("NordVPN runs on \(host)")
             }
             if let next = links[node], let start = points[node], let end = points[next] {
               let active = trace.contains(node)
@@ -60,10 +54,10 @@ struct MeshView: View {
                   style: StrokeStyle(lineWidth: active ? 3 : 2, lineCap: .round, lineJoin: .round)
                 )
                 .opacity(trace.isEmpty || active ? 1 : 0.2)
+                .allowsHitTesting(false)
                 .zIndex(active ? 1 : 0)
             }
           }
-          .allowsHitTesting(false)
           ForEach(nodes, id: \.self) { node in
             if let point = points[node] {
               vertex(node)
@@ -136,7 +130,7 @@ struct MeshView: View {
         case .vpn:
           Image(systemName: "shield.lefthalf.filled").font(.title).foregroundStyle(
             Palette.graphLines[1])
-        case .internet(let city): Text(city.flag).font(.title)
+        case .internet: Image(systemName: "globe").font(.title).accessibilityHidden(true)
         }
       }
       .frame(width: 54, height: 54)
@@ -149,8 +143,11 @@ struct MeshView: View {
           arrange { mesh.select(choice, for: name) }
         }
       case .vpn:
-        Text("NordVPN").fontWeight(.semibold)
-        if let host = mesh.host { Text("On \(host)").foregroundStyle(Palette.muted) }
+        if let host = mesh.host {
+          Text("NordVPN").fontWeight(.semibold)
+            .help("NordVPN runs on \(host)")
+            .accessibilityLabel("NordVPN on \(host)")
+        }
       case .internet(let city):
         Text(city.rawValue).fontWeight(.semibold)
         if showIPs { Text(city.ip).monospacedDigit().foregroundStyle(Palette.muted) }
