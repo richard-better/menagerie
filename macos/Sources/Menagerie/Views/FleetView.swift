@@ -111,9 +111,10 @@ struct FleetView: View {
       } else {
         Text("Add a repo to your fleet file.").padding()
       }
-    case .generations:
-      if let profile = model.nixProfile {
-        GenerationPanel(profile: profile).id(profile).padding(.horizontal, Self.titleInset)
+    case .generations, .nix:
+      if let profile = model.nixProfile, let fleet = model.fleet {
+        NixPanel(model: model, fleet: fleet, profile: profile).id(profile).padding(
+          .horizontal, Self.titleInset)
       } else {
         ContentUnavailableView("Nix Profile Unavailable", systemImage: "shippingbox")
       }
@@ -151,7 +152,7 @@ struct FleetView: View {
     switch model.focus {
     case .inputs: "Flake Updates"
     case .history: "History"
-    case .generations: "Nix Generations"
+    case .generations, .nix: "Nix"
     case .disk: "Disk"
     case .terminal: model.terminalID.title(in: model.fleet)
     case .sync: model.jobs[model.selected]?.action.title ?? "Sync"

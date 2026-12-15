@@ -43,7 +43,7 @@ import Observation
   /// one. Nil shows the fleet.
   var focus: Focus?
   enum Focus: Equatable {
-    case history, generations, terminal, sync, disk, inputs
+    case history, nix, generations, terminal, sync, disk, inputs
     case trace(TraceStore.Record.ID)
   }
   /// The sync in focus shows its trace rather than its log.
@@ -239,7 +239,7 @@ import Observation
   let fleetPath: String
   private let notifications: DeploymentNotifications
   private let store: JobStore
-  private let traceStore: TraceStore
+  let traceStore: TraceStore
   init(
     path: String = Fleet.path, notifications: DeploymentNotifications = .shared,
     store: JobStore = JobStore(), traces: TraceStore = TraceStore()

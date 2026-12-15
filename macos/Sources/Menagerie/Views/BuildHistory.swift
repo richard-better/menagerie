@@ -1,0 +1,81 @@
+import MenagerieCore
+import SwiftUI
+
+struct BuildHistory: View {
+  let model: Model
+  @State private var selected: UUID?
+  @State private var traces = [UUID: Trace]()
+  var body: some View {
+    let records = model.traceRecords.filter {
+      guard $0.machine == model.selected && $0.fleet == model.fleetPath else { return false }
+      if case .rollback = $0.action { return false }
+      return true
+    }.sorted { $0.start > $1.start }
+    let longest = max(1, records.map(\.duration).max() ?? 1)
+    Group {
+      if records.isEmpty {
+        ContentUnavailableView(
+          "No Saved Builds", systemImage: "hammer",
+          description: Text("Builds run from this Mac will appear here."))
+      } else if let selected, let trace = traces[selected] {
+        VStack {
+          Button("All Builds", systemImage: "chevron.left") { self.selected = nil }.frame(
+            maxWidth: .infinity, alignment: .leading)
+          TraceView(trace: trace)
+        }
+      } else {
+        ScrollView {
+          LazyVStack(spacing: 16) {
+            ForEach(records) { record in
+              let trace = traces[record.id]
+              let builds = trace?.spans.filter { $0.kind == .build } ?? []
+              let downloads = trace?.spans.filter { $0.kind == .download }.count ?? 0
+              let slowest = builds.max {
+                $0.duration(at: record.start) < $1.duration(at: record.start)
+              }
+              Button {
+                selected = record.id
+              } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                  HStack {
+                    if let gen = record.generation { Text("#\(gen)").fontWeight(.semibold) }
+                    if record.failure != nil { Text("Failed").foregroundStyle(Palette.amber) }
+                    Text(record.start.formatted(date: .abbreviated, time: .shortened))
+                    Spacer()
+                    Text(durationText(record.duration)).monospacedDigit().fontWeight(.semibold)
+                    Image(systemName: "chevron.right").font(.caption)
+                  }
+                  GeometryReader { geo in
+                    Capsule().fill(Palette.track).overlay(alignment: .leading) {
+                      Capsule().fill(Palette.graphLines[0]).frame(
+                        width: max(2, geo.size.width * record.duration / longest))
+                    }
+                  }.frame(height: 7)
+                  if trace != nil {
+                    HStack {
+                      Text("\(builds.count) builds · \(downloads) downloads")
+                      Spacer()
+                      if let slowest {
+                        Text(
+                          "Longest · \(slowest.name) · \(durationText(slowest.duration(at: record.start)))"
+                        ).lineLimit(1).truncationMode(.middle)
+                      }
+                    }.font(.callout).foregroundStyle(Palette.muted)
+                  }
+                }.contentShape(.rect)
+              }.buttonStyle(.plain).disabled(trace == nil)
+            }
+          }
+        }
+      }
+    }.task(id: records.map(\.id)) {
+      let store = model.traceStore
+      let loaded = await Task.detached {
+        var result = [UUID: Trace]()
+        for record in records { result[record.id] = store.trace(record.id) }
+        return result
+      }.value
+      if !Task.isCancelled { traces = loaded }
+    }
+  }
+}

@@ -5,12 +5,14 @@ struct ClosureList: View {
   let comparison: NixComparison
   let from: UInt64
   let to: UInt64
-  @State private var inventory = false
+  enum Mode { case packages, paths, inventory }
+  @State private var mode = Mode.packages
+  @State private var package: String?
   @State private var query = ""
   @State private var expanded: String?
 
   var body: some View {
-    let all = inventory || from == to
+    let all = mode == .inventory || from == to
     let entries = comparison.entries.filter {
       (all ? $0.change != .removed : $0.change != .shared)
         && (query.isEmpty || $0.id.localizedCaseInsensitiveContains(query))
@@ -18,9 +20,10 @@ struct ClosureList: View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
         if from != to {
-          Picker("Show", selection: $inventory) {
-            Text("Changes").tag(false)
-            Text("All in #\(to)").tag(true)
+          Picker("Show", selection: $mode) {
+            Text("Packages").tag(Mode.packages)
+            Text("Paths").tag(Mode.paths)
+            Text("All in #\(to)").tag(Mode.inventory)
           }.pickerStyle(.segmented).labelsHidden().fixedSize()
         }
         Spacer()
@@ -44,7 +47,40 @@ struct ClosureList: View {
         }
       }.monospacedDigit().help("Full closure sizes in Nix archive format, not disk space reclaimed")
       Divider()
-      if entries.isEmpty {
+      if mode == .packages && !all && !entries.isEmpty {
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(
+              comparison.packages.filter { change in
+                query.isEmpty
+                  || (change.old + change.new).contains {
+                    $0.id.localizedCaseInsensitiveContains(query)
+                  }
+              }
+            ) { change in
+              Button {
+                package = package == change.id ? nil : change.id
+              } label: {
+                HStack {
+                  Image(systemName: package == change.id ? "chevron.down" : "chevron.right")
+                    .font(.caption).frame(width: 12).foregroundStyle(Palette.muted)
+                  Text(change.id).lineLimit(1).truncationMode(.middle)
+                  Spacer()
+                  Text(change.label).lineLimit(1).truncationMode(.middle).help(change.label)
+                    .foregroundStyle(Palette.muted)
+                  Text((change.delta > 0 ? "+" : "") + size(change.delta)).monospacedDigit()
+                    .frame(minWidth: 85, alignment: .trailing)
+                }.padding(.vertical, 8).contentShape(.rect)
+              }.buttonStyle(.plain)
+              if package == change.id {
+                ForEach(change.old + change.new) { entry in
+                  row(entry, all: false).padding(.leading, 18)
+                }
+              }
+            }
+          }
+        }
+      } else if entries.isEmpty {
         ContentUnavailableView(
           query.isEmpty ? "Identical Store Paths" : "No Matching Paths", systemImage: "shippingbox")
       } else {
@@ -82,6 +118,8 @@ struct ClosureList: View {
       }.buttonStyle(.plain).help(entry.id)
       if open {
         VStack(alignment: .leading, spacing: 6) {
+          DependencyGraph(comparison: comparison, entry: entry)
+          Divider().padding(.vertical, 4)
           Text("Reference path in #\(entry.change == .removed ? from : to)").fontWeight(.semibold)
           ForEach(comparison.chain(to: entry), id: \.self) { path in
             HStack(spacing: 8) {

@@ -23,6 +23,7 @@ struct ConfigurationSection: View {
             }
           }.lineLimit(1).truncationMode(.middle)
           Spacer()
+          nixButton
           Button {
             model.focus = .inputs
           } label: {
@@ -33,6 +34,24 @@ struct ConfigurationSection: View {
           }.buttonStyle(.glass).controlSize(.large).fixedSize()
         }
       }
+    } else if model.nixProfile != nil {
+      Divider()
+      HStack {
+        Text("Configuration").font(Metrics.heading)
+        Spacer()
+        nixButton
+      }
+    }
+  }
+
+  @ViewBuilder private var nixButton: some View {
+    if model.nixProfile != nil {
+      Button {
+        model.focus = .nix
+      } label: {
+        Label("Nix", systemImage: "shippingbox")
+      }.buttonStyle(.glass).controlSize(.large).fixedSize()
+        .help("Inspect generations, storage, configuration and builds")
     }
   }
 }
