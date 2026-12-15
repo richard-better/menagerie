@@ -13,13 +13,14 @@ struct DependencyGraph: View {
     VStack(alignment: .leading, spacing: 6) {
       HStack {
         Button("Back", systemImage: "chevron.left") { trail.removeLast() }
-          .disabled(trail.isEmpty).labelStyle(.iconOnly)
+          .disabled(trail.isEmpty).labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(
+            .circle)
         Text(NixComparison.Entry.name(of: path)).lineLimit(1).truncationMode(.middle).help(path)
         Spacer()
         Picker("Direction", selection: $reverse) {
           Text("Uses").tag(false)
           Text("Used by").tag(true)
-        }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        }.pickerStyle(.segmented).labelsHidden().controlSize(.large).fixedSize()
       }
       if links.isEmpty {
         Text(

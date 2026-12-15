@@ -10,7 +10,7 @@ struct InputGraph: View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
         Button("Back", systemImage: "chevron.left") { trail.removeLast() }.disabled(trail.isEmpty)
-          .labelStyle(.iconOnly)
+          .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
         Text((["flake.lock"] + trail).joined(separator: " › ")).font(Metrics.heading).lineLimit(1)
           .truncationMode(.middle)
         Spacer()

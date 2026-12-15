@@ -2,44 +2,38 @@ import MenagerieCore
 import SwiftUI
 
 struct NixExplorer: View {
-  let model: Model
+  @Bindable var model: Model
   @State private var compact = false
 
   var body: some View {
     let selected = model.explorerTab
+    let pickerWidth = CGFloat(model.explorerTabs.count) * 82
     VStack(spacing: 0) {
-      if compact { tabs.glassEffect().padding(.vertical, 6) }
+      if compact && model.explorerTabs.count > 1 {
+        tabs.controlSize(.large).padding(.horizontal, FleetView.titleInset).padding(.vertical, 6)
+      }
       panel(selected).id(selected)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
+    // Reserve space for the title and the widest action pair (Refresh and Sync).
     .onGeometryChange(for: Bool.self) {
-      $0.size.width < 880
+      $0.size.width < pickerWidth + 438
     } action: {
       compact = $0
     }
     .toolbar {
-      if !compact {
-        ToolbarItem(placement: .principal) { tabs }
+      if !compact && model.explorerTabs.count > 1 {
+        ToolbarItem(placement: .principal) { tabs.frame(width: pickerWidth) }
       }
     }
   }
 
   private var tabs: some View {
-    let selected = model.explorerTab
-    return HStack(spacing: 0) {
+    Picker("Nix Explorer", selection: $model.explorerTab) {
       ForEach(model.explorerTabs, id: \.self) { tab in
-        let current = tab == selected
-        Button {
-          model.explorerTab = tab
-        } label: {
-          Text(tab.title).font(.callout.weight(.medium)).padding(.horizontal, 12).frame(height: 28)
-            .contentShape(.capsule)
-            .background(current ? Palette.selection : Color.clear, in: .capsule)
-            .hoverHighlight(cornerRadius: 14)
-        }.buttonStyle(.plain)
-          .accessibilityAddTraits(current ? .isSelected : [])
+        Text(tab.title).tag(tab)
       }
-    }.fixedSize().padding(4)
+    }.labelsHidden().pickerStyle(.segmented)
   }
 
   @ViewBuilder private func panel(_ tab: ExplorerTab) -> some View {

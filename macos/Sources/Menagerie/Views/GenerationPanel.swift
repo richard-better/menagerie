@@ -24,7 +24,7 @@ struct GenerationPanel: View {
               Text("Packages").tag(ClosureList.Mode.packages)
               Text("Paths").tag(ClosureList.Mode.paths)
               Text("All in #\(to)").tag(ClosureList.Mode.inventory)
-            }.pickerStyle(.segmented).labelsHidden().fixedSize().tint(
+            }.pickerStyle(.segmented).labelsHidden().controlSize(.large).fixedSize().tint(
               Palette.segmentTint)
           }
 
@@ -80,7 +80,7 @@ struct GenerationPanel: View {
       ForEach(list.numbers, id: \.self) { number in
         Text("#\(number)" + (number == list.current ? " · Current" : "")).tag(number)
       }
-    }.labelsHidden().fixedSize()
+    }.labelsHidden().controlSize(.large).buttonStyle(.glass).fixedSize()
   }
 
   private func load<T: Sendable>(

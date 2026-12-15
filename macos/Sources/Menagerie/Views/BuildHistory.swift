@@ -19,7 +19,9 @@ struct BuildHistory: View {
           description: Text("Builds run from this Mac will appear here."))
       } else if let selected, let trace = traces[selected] {
         VStack {
-          Button("All Builds", systemImage: "chevron.left") { self.selected = nil }.frame(
+          Button("All Builds", systemImage: "chevron.left") { self.selected = nil }.buttonStyle(
+            .glass
+          ).controlSize(.large).frame(
             maxWidth: .infinity, alignment: .leading)
           TraceView(trace: trace)
         }
