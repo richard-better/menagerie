@@ -177,7 +177,17 @@ private func preview() throws -> MeshPreview {
   #expect(mesh.hops.filter { $0.to == tokyo }.count == 1)
   mesh.select(.vpn(.france, city: "Tokyo"), for: "cloud")
   #expect(mesh.routes["cloud"] == tokyo)
-  #expect(mesh.recent == [.japan, .germany, .unitedStates])
-  #expect(MeshPreview.Country.allCases.filter { $0.matches("tok") } == [.japan])
-  #expect(MeshPreview.Country.brazil.matches("sao"))
+  #expect(mesh.recent == [tokyo, .vpn(.japan), .vpn(.germany)])
+}
+
+@Test func quickSwitchFindsCitiesAndOnlyAvailablePeers() throws {
+  let mesh = try preview()
+  #expect(mesh.search(" tok ") == [.vpn(.japan, city: "Tokyo")])
+  #expect(mesh.search("sao") == [.vpn(.brazil, city: "São Paulo")])
+  #expect(mesh.search("Japan") == [.vpn(.japan)])
+  #expect(mesh.search("server").isEmpty)
+  #expect(mesh.search("server", includingExitsFor: "laptop") == [.device("server")])
+  #expect(mesh.search("server", includingExitsFor: "server").isEmpty)
+  #expect(mesh.search("cloud", includingExitsFor: "laptop").isEmpty)
+  #expect(mesh.search("Direct", includingExitsFor: "cloud") == [.internet(.vienna)])
 }

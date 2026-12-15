@@ -7,6 +7,8 @@ struct MeshPreview {
     case device(String)
     case vpn(Country, city: String? = nil)
 
+    case internet(City)
+
     var title: String {
       switch self {
       case .internet: "Direct"
@@ -14,7 +16,6 @@ struct MeshPreview {
       case .vpn(let country, let city): "NordVPN · \(city ?? country.rawValue)"
       }
     }
-    case internet(City)
   }
   enum City: String, CaseIterable {
     case budapest = "Budapest"
@@ -86,11 +87,6 @@ struct MeshPreview {
       }
     }
 
-    func matches(_ query: String) -> Bool {
-      query.isEmpty || rawValue.localizedStandardContains(query)
-        || locations.cities.contains { $0.localizedStandardContains(query) }
-    }
-
     func ip(city: String?) -> String {
       let index = Self.allCases.firstIndex(of: self) ?? 0
       let offset = city.flatMap { locations.cities.firstIndex(of: $0) } ?? -1
@@ -98,7 +94,35 @@ struct MeshPreview {
     }
   }
 
-  private(set) var recent: [Country] = [.germany, .japan, .unitedStates]
+  private(set) var recent: [Node] = [
+    .vpn(.germany), .vpn(.japan, city: "Tokyo"), .vpn(.unitedStates, city: "Chicago"),
+  ]
+
+  func search(_ text: String, includingExitsFor name: String? = nil) -> [Node] {
+    let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    var results: [Node] = []
+    if let name {
+      if case .internet(let city) = direct(name),
+        "Direct \(city.rawValue)".localizedStandardContains(query)
+      {
+        results.append(direct(name))
+      }
+      for peer in exits(for: name) where peer.localizedStandardContains(query) {
+        results.append(.device(peer))
+      }
+    }
+    for country in Country.allCases {
+      if query.isEmpty || country.rawValue.localizedStandardContains(query) {
+        results.append(.vpn(country))
+      }
+      if !query.isEmpty {
+        for city in country.locations.cities where city.localizedStandardContains(query) {
+          results.append(.vpn(country, city: city))
+        }
+      }
+    }
+    return results
+  }
 
   var vpnExits: [Node] {
     var seen = Set<Node>()
@@ -178,7 +202,7 @@ struct MeshPreview {
     case .vpn(let country, let city):
       guard host != nil, city == nil || country.locations.cities.contains(where: { $0 == city })
       else { return }
-      recent = [country] + recent.filter { $0 != country }.prefix(2)
+      recent = [node] + recent.filter { $0 != node }.prefix(2)
     case .internet:
       routes[name] = nil
       return

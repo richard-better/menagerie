@@ -3,77 +3,167 @@ import SwiftUI
 struct MeshExitPanel: View {
   typealias Node = MeshPreview.Node
   typealias Country = MeshPreview.Country
+  private enum Style: String, CaseIterable {
+    case drill = "A · Drill down"
+    case segments = "B · Segments"
+    case quick = "C · Quick switch"
+  }
+  private enum Page: Hashable {
+    case root, peers, countries
+    case cities(Country)
+  }
+  private enum Mode: String, CaseIterable {
+    case direct = "Direct"
+    case peer = "Tailscale"
+    case vpn = "NordVPN"
+
+    init(_ node: Node) {
+      switch node {
+      case .internet: self = .direct
+      case .device: self = .peer
+      case .vpn: self = .vpn
+      }
+    }
+  }
+
   let mesh: MeshPreview
   let name: String
   var showsBack = false
   let close: () -> Void
   let select: @MainActor (Node, [String]) -> Void
+  @AppStorage("meshExitPickerStyle") private var style = Style.drill
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var page = Page.root
+  @State private var returning = false
   @State private var query = ""
   @State private var choice: Node?
-  @State private var expanded: Country?
   @State private var confirming = false
   @State private var affected: [String] = []
-  @State private var hovered: Node?
   @FocusState private var searching: Bool
 
   private var current: Node { mesh.routes[name] ?? mesh.direct(name) }
   private var draft: Node { choice ?? current }
+  private var peers: [String] { mesh.exits(for: name) }
+  private var host: String { mesh.host == name ? "On this machine" : "via \(mesh.host ?? name)" }
   private var search: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var heading: String {
+    switch page {
+    case .root: name
+    case .peers: "Tailscale"
+    case .countries: "NordVPN"
+    case .cities(let country): country.rawValue
+    }
+  }
 
   var body: some View {
-    VStack(spacing: 12) {
+    VStack(spacing: 14) {
       HStack(spacing: 10) {
-        if showsBack {
-          Button("Back", systemImage: "chevron.left", action: close)
-            .labelStyle(.iconOnly).buttonStyle(.glass).controlSize(.large)
-            .keyboardShortcut(.cancelAction).help("Back to fleet")
+        if showsBack || page != .root {
+          Button("Back", systemImage: "chevron.left", action: back)
+            .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(
+              .large
+            )
+            .keyboardShortcut(.cancelAction).help("Back")
         }
         VStack(alignment: .leading, spacing: 2) {
-          Text(name).font(.headline)
-          Text(current.title).foregroundStyle(.secondary)
-        }
-        Spacer()
-        Text("Simulated").font(.callout).foregroundStyle(.secondary)
-      }
-      HStack {
-        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-        TextField("Search countries, cities or exit nodes", text: $query)
-          .textFieldStyle(.plain).focused($searching)
-        if !query.isEmpty {
-          Button("Clear", systemImage: "xmark.circle.fill") {
-            query = ""
-            searching = true
-          }
-          .labelStyle(.iconOnly).buttonStyle(.plain)
+          Text(heading).font(.headline)
+          Text(page == .root ? current.title : name).foregroundStyle(.secondary)
+        }.lineLimit(1).truncationMode(.middle)
+        Spacer(minLength: 0)
+        VStack(alignment: .trailing, spacing: 3) {
+          Picker("Picker design", selection: $style) {
+            ForEach(Style.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+          }.labelsHidden().pickerStyle(.menu).controlSize(.small).fixedSize()
+          Text("Simulated").font(.caption).foregroundStyle(.secondary)
         }
       }
-      .padding(9).background(.primary.opacity(0.07), in: .rect(cornerRadius: 9))
-      results
-      if current != draft {
-        Divider()
-        HStack {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(draft.title).fontWeight(.semibold)
-            Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(2).help(detail)
-          }
-          Spacer()
-
-          Button("Apply Exit") {
-            affected = mesh.clients(of: name)
-            if affected.isEmpty { apply() } else { confirming = true }
-          }.buttonStyle(.borderedProminent).tint(Palette.tint).keyboardShortcut(.defaultAction)
-        }.frame(minHeight: 38)
-      }
+      ZStack(alignment: .top) {
+        content.id(page)
+          .transition(reduceMotion ? .identity : .push(from: returning ? .leading : .trailing))
+      }.clipped()
     }
     .padding(16).frame(width: 396)
-    .onAppear { searching = true }
+    .onChange(of: style) {
+      choice = nil
+      query = ""
+      page = .root
+    }
     .confirmationDialog(
       "Change the exit for \(name)?", isPresented: $confirming, titleVisibility: .visible
     ) {
       Button("Switch to \(draft.title)", action: apply)
-      Button("Cancel", role: .cancel) {}
+      Button("Cancel", role: .cancel) { if style != .segments { choice = nil } }
     } message: {
       Text("This will also switch \(affected.formatted()) to Direct in the preview.")
+    }
+  }
+
+  @ViewBuilder private var content: some View {
+    switch page {
+    case .root:
+      switch style {
+      case .drill: drill
+      case .segments: segments
+      case .quick: searchList(quick: true)
+      }
+    case .peers: peerList
+    case .countries: searchList(quick: false)
+    case .cities(let country):
+      VStack(spacing: 10) {
+        group {
+          MeshExitRow(
+            title: "Automatic", flag: country.locations.flag, checked: draft == .vpn(country)
+          ) {
+            choose(.vpn(country))
+          }
+          ForEach(country.locations.cities, id: \.self) { city in
+            let node = Node.vpn(country, city: city)
+            MeshExitRow(title: city, symbol: "mappin", checked: draft == node) { choose(node) }
+          }
+        }
+        caption("NordVPN \(host)")
+      }
+    }
+  }
+
+  private func navigate(_ destination: Page, backwards: Bool = false) {
+    returning = backwards
+    searching = false
+    if destination == .root && style != .segments { query = "" }
+    withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { page = destination }
+  }
+
+  private func back() {
+    if page == .root {
+      close()
+    } else if case .cities = page, style != .segments {
+      navigate(.countries, backwards: true)
+    } else {
+      navigate(.root, backwards: true)
+    }
+  }
+
+  private func choose(_ node: Node) {
+    choice = node
+    if style == .segments {
+      query = ""
+      if page != .root { back() }
+    } else {
+      commit(node)
+    }
+  }
+
+  private func commit(_ node: Node) {
+    guard node != current else {
+      close()
+      return
+    }
+    affected = mesh.clients(of: name)
+    if affected.isEmpty {
+      select(node, [])
+      close()
+    } else {
+      confirming = true
     }
   }
 
@@ -82,113 +172,202 @@ struct MeshExitPanel: View {
     close()
   }
 
-  private var detail: String {
-    let others = mesh.sharing(draft, excluding: name)
-    if !others.isEmpty { return "Shared with \(others.formatted())" }
-    switch draft {
-    case .internet(let city): return city.rawValue
-    case .device: return "Tailscale exit node"
+  private var drill: some View {
+    VStack(spacing: 10) {
+      group {
+        if case .internet(let city) = mesh.direct(name) {
+          MeshExitRow(
+            title: "Direct", symbol: "globe", subtitle: "Use this machine’s connection",
+            detail: city.rawValue, checked: Mode(current) == .direct
+          ) { choose(mesh.direct(name)) }
+        }
+        Divider().padding(.leading, 40)
+        MeshExitRow(
+          title: "Tailscale", symbol: "point.3.connected.trianglepath.dotted",
+          subtitle: "Use another machine", detail: Mode(current) == .peer ? current.title : "",
+          pushes: true
+        ) { navigate(.peers) }
+        Divider().padding(.leading, 40)
+        MeshExitRow(
+          title: "NordVPN", symbol: "shield", subtitle: host,
+          detail: vpnLocation, pushes: true
+        ) { navigate(.countries) }
+      }
+      caption("Recent VPN locations")
+      group { recents }
+    }
+  }
+
+  private var vpnLocation: String {
+    if case .vpn(let country, let city) = current { return city ?? country.rawValue }
+    return ""
+  }
+
+  private var recents: some View {
+    ForEach(mesh.recent, id: \.self) { node in
+      if case .vpn(let country, let city) = node {
+        MeshExitRow(
+          title: city ?? country.rawValue, flag: country.locations.flag,
+          detail: city == nil ? "Automatic" : country.rawValue, checked: current == node
+        ) {
+          choose(node)
+        }
+      }
+    }
+  }
+
+  private var peerList: some View {
+    ScrollView {
+      group {
+        ForEach(peers, id: \.self) { peer in result(.device(peer)) }
+        if peers.isEmpty { Text("No available exit nodes").foregroundStyle(.secondary).padding() }
+      }
+    }.frame(height: min(300, CGFloat(max(2, peers.count)) * 38))
+  }
+
+  private var segments: some View {
+    VStack(spacing: 12) {
+      Picker("Exit mode", selection: Binding(get: { Mode(draft) }, set: changeMode)) {
+        ForEach(Mode.allCases, id: \.self) { mode in
+          Text(mode.rawValue).tag(mode).disabled(mode == .peer && peers.isEmpty)
+        }
+      }.labelsHidden().pickerStyle(.segmented)
+      switch draft {
+      case .internet(let city):
+        group {
+          MeshExitRow(
+            title: "Direct", symbol: "globe", subtitle: "Use this machine’s connection",
+            detail: city.rawValue, checked: true
+          ) { choose(mesh.direct(name)) }
+        }
+      case .device: peerList
+      case .vpn(let country, let city):
+        searchList(quick: false)
+        MeshExitRow(title: "City", symbol: "mappin", detail: city ?? "Automatic", pushes: true) {
+          navigate(.cities(country))
+        }
+      }
+      if draft != current {
+        Divider()
+        HStack {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(draft.title).fontWeight(.semibold)
+            let others = mesh.sharing(draft, excluding: name)
+            if !others.isEmpty {
+              Text("Shared with \(others.formatted())").font(.callout).foregroundStyle(.secondary)
+            }
+          }
+          Spacer()
+          Button("Apply Exit") { commit(draft) }.buttonStyle(.borderedProminent).tint(Palette.tint)
+        }
+      }
+    }
+  }
+
+  private func changeMode(_ mode: Mode) {
+    query = ""
+    if Mode(current) == mode {
+      choice = nil
+      return
+    }
+    switch mode {
+    case .direct: choice = mesh.direct(name)
+    case .peer: choice = peers.first.map(Node.device)
+    case .vpn: choice = mesh.recent.first
+    }
+  }
+
+  private func searchList(quick: Bool) -> some View {
+    let matches = mesh.search(search, includingExitsFor: quick ? name : nil)
+    return VStack(spacing: 8) {
+      HStack {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        TextField(
+          quick ? "Search exits, countries or cities" : "Find a country or city", text: $query
+        )
+        .textFieldStyle(.plain).focused($searching)
+        .onSubmit {
+          if !search.isEmpty, let first = matches.first { activate(first) }
+        }
+        if !query.isEmpty {
+          Button("Clear", systemImage: "xmark.circle.fill") {
+            query = ""
+            searching = true
+          }
+          .labelStyle(.iconOnly).buttonStyle(.plain)
+        }
+      }.padding(9).background(.primary.opacity(0.07), in: .rect(cornerRadius: 9))
+      ScrollViewReader { proxy in
+        ScrollView {
+          VStack(spacing: 0) {
+            if quick && search.isEmpty {
+              result(mesh.direct(name))
+              ForEach(peers, id: \.self) { result(.device($0)) }
+              caption("Recent VPN locations").padding(.vertical, 6)
+              recents
+              MeshExitRow(title: "All countries", symbol: "globe", pushes: true) {
+                navigate(.countries)
+              }
+            } else {
+              ForEach(matches, id: \.self) { result($0) }
+              if matches.isEmpty { ContentUnavailableView.search(text: search) }
+            }
+          }
+        }
+        .onAppear {
+          if !quick && search.isEmpty, case .vpn(let country, _) = draft {
+            proxy.scrollTo(Node.vpn(country), anchor: .center)
+          }
+        }
+      }.frame(height: style == .segments ? 228 : 318).id(search)
+      caption("NordVPN \(host)")
+    }.onAppear { searching = true }
+  }
+
+  private func activate(_ node: Node) {
+    if case .vpn(let country, nil) = node, style != .segments {
+      navigate(.cities(country))
+    } else {
+      choose(node)
+    }
+  }
+
+  @ViewBuilder private func result(_ node: Node) -> some View {
+    switch node {
+    case .internet(let city):
+      MeshExitRow(
+        title: "Direct", symbol: "globe", detail: city.rawValue,
+        checked: draft == node
+      ) { choose(node) }
+    case .device(let peer):
+      MeshExitRow(
+        title: peer, symbol: "desktopcomputer", detail: "Tailscale",
+        checked: draft == node
+      ) { choose(node) }
     case .vpn(let country, let city):
-      let location = city == nil ? "Automatic city" : country.rawValue
-      return "\(location) via \(mesh.host ?? name)"
-    }
-  }
-
-  private var results: some View {
-    let direct = search.isEmpty || "Direct".localizedStandardContains(search)
-    let peers = mesh.exits(for: name).filter {
-      search.isEmpty || $0.localizedStandardContains(search)
-    }
-    let countries = Country.allCases.filter { $0.matches(search) }
-    return ScrollView {
-      VStack(spacing: 2) {
-        if direct {
-          if case .internet(let city) = mesh.direct(name) {
-            row(mesh.direct(name), "Direct", city.rawValue, symbol: "globe")
-          }
+      if let city {
+        MeshExitRow(title: city, symbol: "mappin", detail: country.rawValue, checked: draft == node)
+        {
+          choose(node)
         }
-        ForEach(peers, id: \.self) { peer in
-          row(.device(peer), peer, "Tailscale", symbol: "desktopcomputer")
-        }
-        if let host = mesh.host, !countries.isEmpty {
-          HStack {
-            Label("NordVPN", systemImage: "shield.lefthalf.filled").fontWeight(.semibold)
-            Spacer()
-            Text("via \(host)").foregroundStyle(.secondary)
-          }.padding(.horizontal, 8).padding(.vertical, 9)
-          if search.isEmpty {
-            heading("Recent")
-            ForEach(mesh.recent, id: \.self) { country($0) }
-            heading("Other countries")
-            ForEach(countries.filter { !mesh.recent.contains($0) }, id: \.self) { country($0) }
-          } else {
-            ForEach(countries, id: \.self) { country($0) }
-          }
-        } else if peers.isEmpty && !direct {
-          ContentUnavailableView.search(text: search)
-        }
+      } else {
+        let pinned = country.locations.cities.first { draft == .vpn(country, city: $0) }
+        MeshExitRow(
+          title: country.rawValue, flag: country.locations.flag,
+          detail: style == .segments ? pinned ?? "Automatic" : pinned ?? "",
+          checked: draft == node || pinned != nil, pushes: style != .segments
+        ) { activate(node) }
       }
-    }.frame(height: current == draft ? 403 : 340).id(search)
+    }
   }
 
-  private func heading(_ title: String) -> some View {
+  private func caption(_ title: String) -> some View {
     Text(title).font(.callout.weight(.medium)).foregroundStyle(.secondary)
-      .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 9).padding(.top, 6)
+      .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10)
   }
 
-  @ViewBuilder private func country(_ country: Country) -> some View {
-    let cities = country.locations.cities
-    let matchesCity = !search.isEmpty && !country.rawValue.localizedStandardContains(search)
-    let open = expanded == country || matchesCity
-    let selectedCity = cities.first { draft == .vpn(country, city: $0) }
-    HStack(spacing: 2) {
-      row(
-        .vpn(country), country.rawValue, open ? "Automatic" : selectedCity ?? "Automatic",
-        flag: country.locations.flag, checked: !open && selectedCity != nil)
-      if !matchesCity {
-        Button {
-          expanded = open ? nil : country
-        } label: {
-          Image(systemName: open ? "chevron.down" : "chevron.right")
-            .font(.callout.weight(.medium)).frame(width: 28, height: 30).contentShape(.rect)
-        }.buttonStyle(.plain).accessibilityLabel(
-          "\(open ? "Hide" : "Show") cities in \(country.rawValue)")
-      }
-    }
-    if open {
-      ForEach(cities.filter { !matchesCity || $0.localizedStandardContains(search) }, id: \.self) {
-        city in
-        row(.vpn(country, city: city), city, "")
-      }
-    }
-  }
-
-  private func row(
-    _ node: Node, _ title: String, _ subtitle: String, symbol: String? = nil,
-    flag: String? = nil, checked: Bool = false
-  ) -> some View {
-    let selected = draft == node || checked
-    return Button {
-      choice = node
-    } label: {
-      HStack(spacing: 9) {
-        ZStack {
-          if let flag { Text(flag).font(.title3) }
-          if let symbol { Image(systemName: symbol) }
-        }.frame(width: 21)
-        Text(title)
-        Spacer()
-        Text(subtitle).foregroundStyle(.secondary).font(.callout)
-        if selected {
-          Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.accent)
-        }
-      }
-      .padding(.horizontal, 9).frame(height: 34)
-      .background(
-        selected ? Palette.selection : hovered == node ? Color.primary.opacity(0.06) : .clear,
-        in: .rect(cornerRadius: 8)
-      ).contentShape(.rect)
-    }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-      .onHover { inside in if inside { hovered = node } else if hovered == node { hovered = nil } }
+  private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    VStack(spacing: 0, content: content).frame(maxWidth: .infinity)
+      .background(.primary.opacity(0.05), in: .rect(cornerRadius: 12))
   }
 }
