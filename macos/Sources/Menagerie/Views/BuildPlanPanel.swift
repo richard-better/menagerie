@@ -7,7 +7,10 @@ struct BuildPlanPanel: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
-        Text("Commit · \(plan.commit.prefix(8))").font(Metrics.heading)
+        Label(
+          "Commit \(plan.commit.prefix(8))",
+          systemImage: "point.topleft.down.to.point.bottomright.curvepath"
+        ).foregroundStyle(Palette.muted)
         Spacer()
         if plan.downloads.isEmpty && !plan.builds.isEmpty {
           Label("No cache downloads reported", systemImage: "arrow.down.circle").foregroundStyle(
@@ -25,10 +28,14 @@ struct BuildPlanPanel: View {
         } else if plan.builds.isEmpty && plan.downloads.isEmpty {
           ContentUnavailableView("No builds or downloads planned", systemImage: "checkmark.circle")
         } else {
-          if !plan.builds.isEmpty { paths("Build", icon: "hammer", items: plan.builds) }
+          if !plan.builds.isEmpty {
+            paths(plan.builds.count == 1 ? "build" : "builds", icon: "hammer", items: plan.builds)
+          }
           if !plan.downloads.isEmpty {
             if !plan.builds.isEmpty { Divider() }
-            paths("From caches", icon: "arrow.down.circle", items: plan.downloads)
+            paths(
+              plan.downloads.count == 1 ? "cache download" : "cache downloads",
+              icon: "arrow.down.circle", items: plan.downloads)
           }
         }
       }
@@ -45,12 +52,23 @@ struct BuildPlanPanel: View {
 
   private func paths(_ title: String, icon: String, items: [String]) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      Label("\(title) · \(items.count)", systemImage: icon).fontWeight(.semibold)
+      Label("\(items.count) \(title)", systemImage: icon).font(.title2.weight(.semibold)).padding(
+        .leading, 8)
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 310), spacing: 16)], spacing: 0) {
           ForEach(items.indices, id: \.self) { i in
-            Text(NixComparison.Entry.name(of: items[i])).lineLimit(1).truncationMode(.middle)
-              .help(items[i]).textSelection(.enabled)
+            HStack(spacing: 10) {
+              Image(systemName: "shippingbox").foregroundStyle(Palette.accent)
+              Text(NixComparison.Entry.name(of: items[i])).lineLimit(1).truncationMode(.middle)
+                .help(items[i]).textSelection(.enabled)
+              Spacer(minLength: 0)
+            }.padding(.horizontal, 10).frame(height: 38).contentShape(.rect).hoverHighlight()
+              .contextMenu {
+                Button("Copy Store Path", systemImage: "doc.on.doc") {
+                  NSPasteboard.general.clearContents()
+                  NSPasteboard.general.setString(items[i], forType: .string)
+                }
+              }
           }
 
         }.frame(maxWidth: .infinity, alignment: .leading)

@@ -37,13 +37,12 @@ struct InputGraph: View {
                       Palette.muted)
                     Image(systemName: "chevron.right").font(.caption)
                   }.contentShape(.rect)
-                }.buttonStyle(.plain)
-              }.frame(height: 32)
+                }.buttonStyle(InspectorRowStyle())
+              }.frame(height: 34)
             }
             if links.isEmpty { Text("No further inputs").foregroundStyle(Palette.muted) }
           }
-        }
-        Divider()
+        }.id(key)
         ScrollView {
           VStack(alignment: .leading, spacing: 12) {
             if let pin = graph.pins[key] {
@@ -70,7 +69,7 @@ struct InputGraph: View {
               }
               Divider()
             }
-            Text("All nixpkgs pins").font(.headline)
+            Text("Nixpkgs pins").font(.headline)
             ForEach(graph.nixpkgs, id: \.self) { node in
               Button {
                 open(node)
@@ -78,13 +77,12 @@ struct InputGraph: View {
                 VStack(alignment: .leading, spacing: 3) {
                   Text(node)
                   Text(pin(node)).font(.caption.monospaced()).foregroundStyle(Palette.muted)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(7).contentShape(.rect)
-                  .background(
-                    key == node ? Palette.selection : Color.clear, in: .rect(cornerRadius: 8))
-              }.buttonStyle(.plain)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 5)
+              }.buttonStyle(InspectorRowStyle(selected: key == node))
             }
-          }.frame(maxWidth: .infinity, alignment: .leading)
-        }.frame(width: 215)
+          }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+        }.id(key).frame(width: 248).background(
+          Palette.raised.opacity(0.7), in: .rect(cornerRadius: 16))
       }
     }
   }

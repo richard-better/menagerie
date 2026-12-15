@@ -6,7 +6,7 @@ struct ClosureList: View {
   let from: UInt64
   let to: UInt64
   enum Mode { case packages, paths, inventory }
-  @State private var mode = Mode.packages
+  @Binding var mode: Mode
   @State private var package: String?
   @State private var query = ""
   @State private var expanded: String?
@@ -26,21 +26,6 @@ struct ClosureList: View {
       } : []
     VStack(alignment: .leading, spacing: 12) {
       HStack {
-        if from != to {
-          Picker("Show", selection: $mode) {
-            Text("Packages").tag(Mode.packages)
-            Text("Paths").tag(Mode.paths)
-            Text("All in #\(to)").tag(Mode.inventory)
-          }.pickerStyle(.segmented).labelsHidden().fixedSize().tint(
-            Palette.segmentTint)
-        }
-        Spacer()
-        TextField(grouped ? "Filter packages" : "Filter store paths", text: $query).textFieldStyle(
-          .roundedBorder
-        )
-        .frame(maxWidth: 220)
-      }
-      HStack {
         if grouped {
           Text(packages.count == 1 ? "1 package" : "\(packages.count) packages").fontWeight(
             .semibold)
@@ -49,12 +34,12 @@ struct ClosureList: View {
         Text(all ? "\(entries.count) \(noun) in #\(to)" : "\(entries.count) changed \(noun)")
           .foregroundStyle(Palette.muted)
         Spacer()
+        Text("Archive size").foregroundStyle(Palette.muted)
         if !all {
           Text(size(comparison.beforeSize)).foregroundStyle(Palette.muted)
           Image(systemName: "arrow.right").foregroundStyle(Palette.muted)
         }
         Text(size(comparison.afterSize)).fontWeight(.semibold)
-        Text("Archive size").foregroundStyle(Palette.muted)
         if !all {
           let delta = comparison.afterSize - comparison.beforeSize
           Text((delta > 0 ? "+" : "") + size(delta))
@@ -73,15 +58,22 @@ struct ClosureList: View {
                 HStack {
                   Image(systemName: package == change.id ? "chevron.down" : "chevron.right")
                     .font(.caption).frame(width: 12).foregroundStyle(Palette.muted)
-                  Text(change.id).lineLimit(1).truncationMode(.middle)
+                  Text(change.id).fontWeight(.medium).layoutPriority(1).lineLimit(1).truncationMode(
+                    .middle)
                   Spacer()
-                  Text(change.label).lineLimit(1).frame(maxWidth: 420, alignment: .trailing)
+                  Text(change.label).lineLimit(1).frame(maxWidth: 370, alignment: .trailing)
                     .truncationMode(.middle).help(change.label)
                     .foregroundStyle(Palette.muted)
-                  Text((change.delta > 0 ? "+" : "") + size(change.delta)).monospacedDigit()
-                    .frame(minWidth: 85, alignment: .trailing)
+                  HStack(spacing: 4) {
+                    if change.delta != 0 {
+                      Image(systemName: change.delta > 0 ? "arrow.up.right" : "arrow.down.right")
+                        .font(.caption.weight(.medium)).foregroundStyle(Palette.muted)
+                        .accessibilityHidden(true)
+                    }
+                    Text((change.delta > 0 ? "+" : "") + size(change.delta)).monospacedDigit()
+                  }.frame(width: 108, alignment: .trailing)
                 }.padding(.vertical, 8).contentShape(.rect)
-              }.buttonStyle(.plain)
+              }.buttonStyle(InspectorRowStyle(selected: package == change.id))
               if package == change.id {
                 ForEach(change.old + change.new) { entry in
                   row(entry, all: false).padding(.leading, 18)
@@ -105,7 +97,8 @@ struct ClosureList: View {
           }
         }.id(all)
       }
-    }
+    }.searchable(
+      text: $query, placement: .toolbar, prompt: grouped ? "Filter packages" : "Filter store paths")
   }
 
   private func row(_ entry: NixComparison.Entry, all: Bool) -> some View {
@@ -128,7 +121,7 @@ struct ClosureList: View {
           Spacer()
           Text(size(entry.size)).monospacedDigit().foregroundStyle(Palette.muted)
         }.padding(.vertical, 7).contentShape(.rect)
-      }.buttonStyle(.plain).help("Why is this here?\n" + entry.id)
+      }.buttonStyle(InspectorRowStyle(selected: open)).help("Why is this here?\n" + entry.id)
       if open {
         VStack(alignment: .leading, spacing: 6) {
           DependencyGraph(comparison: comparison, entry: entry)
@@ -157,6 +150,6 @@ struct ClosureList: View {
   }
 
   private func size(_ bytes: Int64) -> String {
-    bytes.formatted(.byteCount(style: .binary))
+    bytes == 0 ? "0 B" : bytes.formatted(.byteCount(style: .binary))
   }
 }

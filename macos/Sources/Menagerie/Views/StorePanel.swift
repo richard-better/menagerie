@@ -4,6 +4,9 @@ import SwiftUI
 struct StorePanel: View {
   let store: NixStore
   @State private var selected = Set<UInt64>()
+  @State private var highlight: Int?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
   private func size(_ n: Int64) -> String {
     n == 0 ? "0 B" : n.formatted(.byteCount(style: .binary))
   }
@@ -19,86 +22,140 @@ struct StorePanel: View {
       "Selected generations",
     ]
     GeometryReader { geo in
-      HStack(spacing: 24) {
-        ScrollView {
-          VStack(alignment: .leading, spacing: 10) {
-            Text("\(size(store.dead + extra)) reclaimable").font(.largeTitle.bold())
-              .monospacedDigit()
-              .help("Estimate based on Nix archive sizes (NAR). Shared paths count once.")
-            Text("\(size(store.dead)) now + \(size(extra)) from selection")
-              .foregroundStyle(
-                Palette.muted)
-            Text("Preview only. Actual disk savings may differ.")
-              .font(.callout).foregroundStyle(Palette.muted)
-            Divider()
-            LazyVStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 20) {
+        VStack(alignment: .leading, spacing: 14) {
+          VStack(alignment: .leading, spacing: 4) {
+            Text("Estimated reclaimable space").font(.headline).foregroundStyle(Palette.muted)
+            Text(size(store.dead + extra)).font(
+              .system(size: 38, weight: .semibold, design: .rounded)
+            )
+            .monospacedDigit().contentTransition(.numericText(value: Double(store.dead + extra)))
+            .help("Estimate based on Nix archive sizes (NAR). Shared paths count once.")
+            Text("\(size(store.dead)) now + \(size(extra)) from selection").foregroundStyle(
+              Palette.muted)
+          }.padding(.horizontal, 10)
+          ScrollView {
+            LazyVStack(spacing: 0) {
               ForEach(store.generations, id: \.self) { number in
-                let current = number == store.current
-                Toggle(
-                  isOn: Binding(
-                    get: { selected.contains(number) },
-                    set: { on in
-                      if on { selected.insert(number) } else { selected.remove(number) }
-                    })
-                ) {
-                  HStack {
-                    Text("#\(number)").frame(minWidth: 48, alignment: .leading)
-                    if let date = store.dates[number] {
-                      Text(date, format: .dateTime.year().month().day()).foregroundStyle(
-                        Palette.muted)
-                    }
-                    Spacer()
-                    if current {
-                      Label("Current", systemImage: "lock")
-                    } else {
-                      let marginal =
-                        store.additional(removing: selected.union([number]))
-                        - store.additional(removing: selected.subtracting([number]))
-                      Text(size(marginal)).help(
-                        "Difference this generation makes with your current selection")
-                    }
-                  }
-                }.toggleStyle(.checkbox).disabled(current || store.current == nil)
+                generation(number)
+                if number != store.generations.last { Divider().padding(.leading, 41) }
               }
-            }
-            if store.current == nil {
-              Text("No current generation found. Selection unavailable.").foregroundStyle(
-                Palette.amber)
-            }
-          }.frame(maxWidth: .infinity, alignment: .leading)
-        }.frame(width: (geo.size.width - 49) * 0.61)
+            }.background(Palette.raised.opacity(0.65)).clipShape(.rect(cornerRadius: 14))
+          }
+          if store.current == nil {
+            Text("No current generation found. Selection unavailable.").foregroundStyle(
+              Palette.amber)
+          }
+          Label("Preview only. Actual disk savings may differ.", systemImage: "info.circle")
+            .font(.callout).foregroundStyle(Palette.muted).padding(.horizontal, 10)
+        }
         Divider()
-        VStack(spacing: 12) {
-          Canvas { context, canvas in
-            let radius = min(canvas.width, canvas.height) * 0.41
-            let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
-            var start = -Double.pi / 2
-            for i in parts.indices where parts[i] > 0 {
-              let angle = Double(parts[i]) / Double(store.total) * 2 * Double.pi
-              let gap = min(angle / 4, 0.009)
-              var arc = Path()
-              arc.addArc(
-                center: center, radius: radius, startAngle: .radians(start + gap),
-                endAngle: .radians(start + angle - gap), clockwise: false)
-              context.stroke(arc, with: .color(Palette.graphLines[i]), lineWidth: radius * 0.4)
-              start += angle
-            }
-          }.overlay {
-            VStack {
-              Text(size(store.total)).font(.title2.bold())
-              Text("Archive size").foregroundStyle(Palette.muted)
-            }
-          }.frame(minHeight: 95, maxHeight: 178)
-          ForEach(parts.indices, id: \.self) { i in
-            HStack {
-              Circle().fill(Palette.graphLines[i]).frame(width: 9, height: 9)
-              Text(labels[i])
-              Spacer()
-              Text(size(parts[i])).monospacedDigit()
+        VStack(spacing: 14) {
+          ring(parts)
+          VStack(spacing: 0) {
+            ForEach(parts.indices, id: \.self) { i in
+              HStack {
+                Circle().fill(Palette.graphLines[i]).frame(width: 9, height: 9)
+                Text(labels[i])
+                Spacer()
+                Text(size(parts[i])).monospacedDigit().fontWeight(.medium)
+              }.padding(.horizontal, 8).frame(minHeight: 31)
+                .background(
+                  highlight == i ? Palette.raised : Color.clear, in: .rect(cornerRadius: 7)
+                )
+                .contentShape(.rect).onHover { inside in
+                  if inside { highlight = i } else if highlight == i { highlight = nil }
+                }.accessibilityElement(children: .combine)
             }
           }
-        }.frame(width: (geo.size.width - 49) * 0.39)
-      }.frame(width: geo.size.width, height: geo.size.height)
-    }.padding(.vertical, 8)
+        }.frame(width: (geo.size.width - 41) * 0.42)
+      }.padding(.vertical, 10)
+    }
+  }
+
+  private func generation(_ number: UInt64) -> some View {
+    let current = number == store.current
+    let picked = selected.contains(number)
+    return Toggle(
+      isOn: Binding(
+        get: { picked },
+        set: { on in
+          let animate = !reduceMotion && NSApp.currentEvent?.type != .keyDown
+          withAnimation(animate ? .smooth(duration: 0.26) : nil) {
+            if on { selected.insert(number) } else { selected.remove(number) }
+          }
+        })
+    ) {
+      HStack(spacing: 10) {
+        Text("#\(number)").fontWeight(.semibold).frame(minWidth: 42, alignment: .leading)
+        if let date = store.dates[number] {
+          Text(date, format: .dateTime.year().month().day()).foregroundStyle(Palette.muted)
+            .lineLimit(1)
+        }
+        Spacer(minLength: 0)
+        if current {
+          Label("Current", systemImage: "lock.fill").font(.callout)
+        } else {
+          let marginal =
+            store.additional(removing: selected.union([number]))
+            - store.additional(removing: selected.subtracting([number]))
+          Text(size(marginal)).monospacedDigit().fixedSize()
+            .help("Difference this generation makes with your current selection")
+        }
+      }.frame(minHeight: 43).contentShape(.rect)
+    }.toggleStyle(.checkbox).padding(.horizontal, 12)
+      .background(picked ? Palette.selection : Color.clear)
+      .hoverHighlight().disabled(current || store.current == nil)
+  }
+
+  private func ring(_ parts: [Int64]) -> some View {
+    GeometryReader { geo in
+      let diameter = min(geo.size.width, geo.size.height, 270)
+      let total = Double(max(1, store.total))
+      ZStack {
+        ForEach(parts.indices, id: \.self) { i in
+          let start = Double(parts.prefix(i).reduce(0, +)) / total
+          let fraction = Double(parts[i]) / total
+          let gap = min(fraction * 0.15, 0.002)
+          Circle().trim(from: start + gap, to: start + fraction - gap)
+            .stroke(Palette.graphLines[i], lineWidth: diameter * 0.123)
+            .rotationEffect(.degrees(-90))
+            .frame(width: diameter * 0.81, height: diameter * 0.81)
+            .opacity(highlight == nil || highlight == i ? 1 : 0.36)
+            .scaleEffect(highlight == i && !reduceMotion ? 1.035 : 1)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: highlight)
+        }
+        VStack(spacing: 3) {
+          Text(size(highlight.map { parts[$0] } ?? store.total))
+            .font(.system(.title2, design: .rounded, weight: .semibold)).monospacedDigit()
+          Text(
+            highlight.map {
+              (Double(parts[$0]) / total).formatted(.percent.precision(.fractionLength(1)))
+            } ?? "Archive size"
+          )
+          .font(.callout).foregroundStyle(Palette.muted)
+        }.frame(width: diameter * 0.63).lineLimit(1).minimumScaleFactor(0.7)
+      }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onContinuousHover { phase in
+          guard case .active(let point) = phase else {
+            highlight = nil
+            return
+          }
+          let x = point.x - geo.size.width / 2
+          let y = point.y - geo.size.height / 2
+          guard abs(hypot(x, y) - diameter * 0.405) <= diameter * 0.065 else {
+            highlight = nil
+            return
+          }
+          let angle = atan2(x, -y) / (2 * .pi)
+          let offset = (angle < 0 ? angle + 1 : angle) * total
+          var end: Int64 = 0
+          highlight = parts.indices.first { i in
+            end += parts[i]
+            return Double(end) > offset
+          }
+        }
+    }.accessibilityElement(children: .ignore).accessibilityLabel("Store archive size")
+      .accessibilityValue(size(store.total))
   }
 }

@@ -22,7 +22,9 @@ struct DependencyGraph: View {
         }.pickerStyle(.segmented).labelsHidden().fixedSize()
       }
       if links.isEmpty {
-        Text(reverse ? "No referrers in this generation" : "No further references").foregroundStyle(
+        Text(
+          reverse ? "Nothing in this generation uses this path" : "This path has no dependencies"
+        ).foregroundStyle(
           Palette.muted)
       }
       VStack(spacing: 0) {
@@ -45,8 +47,8 @@ struct DependencyGraph: View {
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption)
               }.contentShape(.rect)
-            }.buttonStyle(.plain).help(link)
-          }.frame(height: 26)
+            }.buttonStyle(InspectorRowStyle()).help(link)
+          }.frame(height: 32)
         }
       }
     }

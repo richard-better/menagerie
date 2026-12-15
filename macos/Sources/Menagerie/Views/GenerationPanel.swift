@@ -3,6 +3,7 @@ import SwiftUI
 
 struct GenerationPanel: View {
   let profile: NixProfile
+  @State private var mode = ClosureList.Mode.packages
   @State private var generations: NixProfile.Generations?
   @State private var from: UInt64 = 0
   @State private var to: UInt64 = 0
@@ -18,6 +19,15 @@ struct GenerationPanel: View {
           Image(systemName: "arrow.right").foregroundStyle(Palette.muted)
           picker("To", $to, generations)
           Spacer()
+          if from != to {
+            Picker("Show", selection: $mode) {
+              Text("Packages").tag(ClosureList.Mode.packages)
+              Text("Paths").tag(ClosureList.Mode.paths)
+              Text("All in #\(to)").tag(ClosureList.Mode.inventory)
+            }.pickerStyle(.segmented).labelsHidden().fixedSize().tint(
+              Palette.segmentTint)
+          }
+
         }
       }
       if let failure {
@@ -29,7 +39,7 @@ struct GenerationPanel: View {
           Button("Try Again") { refresh = UUID() }
         }
       } else if let comparison {
-        ClosureList(comparison: comparison, from: from, to: to)
+        ClosureList(comparison: comparison, from: from, to: to, mode: $mode)
           .id([from, to])
       } else {
         ProgressView("Reading Nix Generations…").frame(maxWidth: .infinity, maxHeight: .infinity)
