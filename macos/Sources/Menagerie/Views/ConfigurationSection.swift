@@ -27,8 +27,12 @@ struct ConfigurationSection: View {
             Button {
               model.focus = .options
             } label: {
-              Label("Search Options", systemImage: "magnifyingglass").labelStyle(.iconOnly)
-            }.buttonStyle(.glass).controlSize(.large).help("Search evaluated configuration options")
+              HStack {
+                Text("Options")
+                Image(systemName: "chevron.right").font(.caption)
+              }
+            }.buttonStyle(.glass).controlSize(.large).fixedSize()
+              .help("Search evaluated configuration options")
           }
           Button {
             model.focus = .inputs
