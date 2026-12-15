@@ -60,7 +60,7 @@ public struct NixProfile: Sendable, Hashable {
     return try NixComparison(data)
   }
 
-  private func run(_ body: String, cancel: Cancellation) throws -> Data {
+  func run(_ body: String, cancel: Cancellation, timeout: TimeInterval = 60) throws -> Data {
     let profile =
       home ? "$HOME/.local/state/nix/profiles/home-manager" : "/nix/var/nix/profiles/system"
     let script = """
@@ -70,11 +70,15 @@ public struct NixProfile: Sendable, Hashable {
       \(body)
       """
     let command =
-      ssh.map { Remote.ssh($0)(script, Data(), 60) }
-      ?? Command("/bin/sh", ["-c", script], timeout: 60)
+      ssh.map { Remote.ssh($0)(script, Data(), timeout) }
+      ?? Command("/bin/sh", ["-c", script], timeout: timeout)
+    return try Self.capture(command, cancel: cancel)
+  }
+
+  static func capture(_ command: Command, cancel: Cancellation) throws -> Data {
     // Runner retains just the last 2 MiB. A system closure can be much larger.
     let bytes = Mutex(Data())
-    let limit = 64 * 1024 * 1024
+    let limit = 192 * 1024 * 1024
     let result = try Runner.run(
       command,
       standardOutput: { chunk in
@@ -82,7 +86,7 @@ public struct NixProfile: Sendable, Hashable {
       }, cancel: cancel)
     _ = try result.checked()
     return try bytes.withLock {
-      guard $0.count <= limit else { throw FleetError("Nix returned more than 64 MiB.") }
+      guard $0.count <= limit else { throw FleetError("Nix returned more than 192 MiB.") }
       return $0
     }
   }

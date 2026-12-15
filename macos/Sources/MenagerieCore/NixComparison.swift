@@ -14,6 +14,7 @@ public struct NixComparison: Sendable {
   }
   public enum Change: Sendable { case added, removed, shared }
   public let entries: [Entry]
+  public let packages: [PackageChange]
   public let beforeSize: Int64
   public let afterSize: Int64
   private let before: [String: String]
@@ -27,28 +28,26 @@ public struct NixComparison: Sendable {
     return path.reversed()
   }
 
-  private struct Info: Decodable {
-    let path: String?
-    let narSize: Int64
-    let references: [String]
+  private let references: [String: [String]]
+  private let referrers: [String: [String]]
+
+  public func neighbors(of path: String, reverse: Bool, older: Bool) -> [String] {
+    let membership = older ? before : after
+    return ((reverse ? referrers : references)[path] ?? []).filter {
+      $0 != path && membership[$0] != nil
+    }.sorted { Entry.name(of: $0) < Entry.name(of: $1) }
   }
 
   init(_ data: Data) throws {
     let parts = data.split(separator: 10, maxSplits: 2)
     guard parts.count == 3 else { throw FleetError("Missing Nix profile paths.") }
-    let decoder = JSONDecoder()
-    let graph: [String: Info]
-    if parts[2].first == UInt8(ascii: "[") {
-      // Older versions include the path in each record.
-      var records = [String: Info]()
-      for info in try decoder.decode([Info].self, from: parts[2]) {
-        guard let path = info.path else { throw FleetError("Missing Nix store path.") }
-        records[path] = info
-      }
-      graph = records
-    } else {
-      graph = try decoder.decode([String: Info].self, from: parts[2])
+    let graph = try StoreInfo.decode(parts[2])
+    references = graph.mapValues(\.references)
+    var inverse: [String: [String]] = [:]
+    for (path, info) in graph {
+      for ref in info.references { inverse[ref, default: []].append(path) }
     }
+    referrers = inverse
     func walk(_ root: Data) throws -> ([String: String], Int64) {
       let start = String(decoding: root, as: UTF8.self)
       var queue = [start]
@@ -80,5 +79,6 @@ public struct NixComparison: Sendable {
         id: path, size: graph[path]!.narSize,
         change: old[path] == nil ? .added : new[path] == nil ? .removed : .shared)
     }.sorted { $0.size == $1.size ? $0.id < $1.id : $0.size > $1.size }
+    packages = PackageChange.changes(entries)
   }
 }
