@@ -25,6 +25,8 @@ struct MachineCommands: Commands {
       Button("Flake Updates") { model.focus = .inputs }
         .keyboardShortcut("u", modifiers: [.command, .shift])
         .disabled(model.fleet?.repoPath == nil || model.focus == .inputs)
+      Button("Show Mesh") { model.focus = .mesh }
+        .disabled(model.fleet?.order.isEmpty != false || model.focus == .mesh)
       Button("Show History") { model.focus = .history }
         .keyboardShortcut("y")
         .disabled(model.focus == .history)

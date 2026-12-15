@@ -104,6 +104,8 @@ struct FleetView: View {
   }
   @ViewBuilder private var content: some View {
     switch model.focus {
+    case .mesh:
+      if let fleet = model.fleet { MeshView(model: model, fleet: fleet).id(fleet.order) }
     case .inputs:
       if let fleet = model.fleet, let repo = fleet.repoPath {
         FlakePanel(model: model, state: model.flakes, repo: repo, branch: fleet.branch)
@@ -201,6 +203,7 @@ struct FleetView: View {
   private var isDark: Bool { model.focus == .terminal || model.focus == .sync }
   private var title: String {
     switch model.focus {
+    case .mesh: "Mesh"
     case .inputs: "Flake Updates"
     case .history: "History"
     case .generations: "Nix Generations"
@@ -217,6 +220,7 @@ struct FleetView: View {
     }
   }
   private var subtitle: String {
+    if model.focus == .mesh { return "Preview · Simulated routes" }
     if model.focus == .sync, let job = model.jobs[model.selected] {
       return "\(model.selected) · \(JobState.words(job))"
     }

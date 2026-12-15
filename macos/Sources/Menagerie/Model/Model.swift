@@ -43,7 +43,7 @@ import Observation
   /// one. Nil shows the fleet.
   var focus: Focus?
   enum Focus: Equatable {
-    case history, generations, builds, terminal, sync, disk, inputs, inputGraph, options, plan
+    case mesh, history, generations, builds, terminal, sync, disk, inputs, inputGraph, options, plan
     case store(fromDisk: Bool)
     case trace(TraceStore.Record.ID)
   }
