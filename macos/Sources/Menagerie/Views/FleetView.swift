@@ -105,7 +105,9 @@ struct FleetView: View {
   @ViewBuilder private var content: some View {
     switch model.focus {
     case .mesh:
-      if let fleet = model.fleet { MeshView(model: model, fleet: fleet).id(fleet.order) }
+      if let fleet = model.fleet, let mesh = model.mesh {
+        MeshView(model: model, fleet: fleet, mesh: mesh).id(fleet.order)
+      }
     case .inputs:
       if let fleet = model.fleet, let repo = fleet.repoPath {
         FlakePanel(model: model, state: model.flakes, repo: repo, branch: fleet.branch)

@@ -3,7 +3,14 @@ import MenagerieCore
 import Observation
 
 @MainActor @Observable final class Model {
-  var fleet: Fleet?
+  var fleet: Fleet? {
+    didSet {
+      guard fleet != oldValue else { return }
+      let preview = fleet.map(MeshPreview.init)
+      if preview?.names != mesh?.names || preview?.host != mesh?.host { mesh = preview }
+    }
+  }
+  var mesh: MeshPreview?
   var singleMachine: Bool { fleet?.machines.count == 1 }
   /// Why the fleet file is not in use. A file that stops parsing leaves the
   /// last fleet it gave in place, with its terminals and reports.

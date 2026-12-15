@@ -5,27 +5,50 @@ import MenagerieCore
 struct MeshPreview {
   enum Node: Hashable {
     case device(String)
-    case vpn(City)
+    case vpn(Country)
     case internet(City)
   }
   enum City: String, CaseIterable {
     case budapest = "Budapest"
     case vienna = "Vienna"
-    case frankfurt = "Frankfurt"
-    case london = "London"
-    case amsterdam = "Amsterdam"
-    case newYork = "New York"
 
     var ip: String {
       switch self {
       case .budapest: "203.0.113.24"
       case .vienna: "198.51.100.42"
-      case .frankfurt: "198.51.100.8"
-      case .london: "192.0.2.31"
-      case .amsterdam: "192.0.2.56"
-      case .newYork: "203.0.113.67"
       }
     }
+  }
+
+  /// Sample destinations only. Each country represents a separate simulated gateway.
+  enum Country: String, CaseIterable {
+    case australia = "Australia"
+    case austria = "Austria"
+    case belgium = "Belgium"
+    case brazil = "Brazil"
+    case canada = "Canada"
+    case czechia = "Czechia"
+    case denmark = "Denmark"
+    case finland = "Finland"
+    case france = "France"
+    case germany = "Germany"
+    case hungary = "Hungary"
+    case ireland = "Ireland"
+    case italy = "Italy"
+    case japan = "Japan"
+    case netherlands = "Netherlands"
+    case norway = "Norway"
+    case poland = "Poland"
+    case portugal = "Portugal"
+    case romania = "Romania"
+    case singapore = "Singapore"
+    case spain = "Spain"
+    case sweden = "Sweden"
+    case switzerland = "Switzerland"
+    case unitedKingdom = "United Kingdom"
+    case unitedStates = "United States"
+
+    var ip: String { "192.0.2.\((Self.allCases.firstIndex(of: self) ?? 0) + 1)" }
   }
 
   let names: [String]
@@ -39,11 +62,11 @@ struct MeshPreview {
       names.first {
         fleet.machines[$0]?.role?.localizedCaseInsensitiveContains("exit node") == true
       }
-      ?? names.dropFirst().first
+      ?? names.dropFirst().first ?? names.first
     let clients = names.filter { [host] in $0 != host }
     remote = clients.dropFirst().first
     if let host, let first = clients.first {
-      routes[first] = .vpn(.frankfurt)
+      routes[first] = .vpn(.germany)
       if let remote { routes[remote] = .device(host) }
     }
   }
@@ -68,9 +91,9 @@ struct MeshPreview {
     let source = Node.device(name)
     switch routes[name] {
     case .device(let peer): return [source, .device(peer), direct(peer)]
-    case .vpn(let city):
-      if let host, host != name { return [source, .device(host), .vpn(city)] }
-      return [source, .vpn(city)]
+    case .vpn(let country):
+      if let host, host != name { return [source, .device(host), .vpn(country)] }
+      return [source, .vpn(country)]
     default: return [source, direct(name)]
     }
   }
@@ -85,8 +108,8 @@ struct MeshPreview {
     return names.flatMap { hops(for: $0) }.filter { seen.insert($0).inserted }
   }
 
-  mutating func select(_ node: Node, for name: String) {
-    guard names.contains(name), clients(of: name).isEmpty else { return }
+  mutating func select(_ node: Node, for name: String, releasing clients: [String] = []) {
+    guard names.contains(name), self.clients(of: name) == clients else { return }
     switch node {
     case .device(let peer):
       guard exits(for: name).contains(peer) else { return }
@@ -96,6 +119,7 @@ struct MeshPreview {
       routes[name] = nil
       return
     }
+    for client in clients { routes[client] = nil }
     routes[name] = node
   }
 
@@ -112,7 +136,13 @@ struct MeshPreview {
       if sources[destination] == nil { destinations.append(destination) }
       sources[destination, default: []].append(.device(name))
     }
-    let groups = destinations.map { destination in
+    // Keep VPN clients together so a direct route never runs between them
+    // through the icon of their shared host.
+    let ordered = destinations.sorted { left, right in
+      if case .vpn = left, case .internet = right { return true }
+      return false
+    }
+    let groups = ordered.map { destination in
       (destination, (sources[destination] ?? []).filter { inputs[$0] == nil })
     }
     let rows = groups.reduce(0) { $0 + max(1, $1.1.count) }

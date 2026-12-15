@@ -5,17 +5,11 @@ struct MeshView: View {
   typealias Node = MeshPreview.Node
   let model: Model
   let fleet: Fleet
-  @State private var mesh: MeshPreview
+  let mesh: MeshPreview
   @State private var moved: [Node: CGPoint] = [:]
   @State private var dragOrigin: CGPoint?
   @State private var hovered: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-  init(model: Model, fleet: Fleet) {
-    self.model = model
-    self.fleet = fleet
-    _mesh = State(initialValue: MeshPreview(fleet))
-  }
 
   var body: some View {
     GeometryReader { proxy in
@@ -26,9 +20,8 @@ struct MeshView: View {
       let active = hovered.map { mesh.hops(for: $0) } ?? []
       let nodes =
         mesh.names.map(Node.device)
-        + MeshPreview.City.allCases.flatMap {
-          [Node.vpn($0), .internet($0)]
-        }.filter { points[$0] != nil }
+        + MeshPreview.Country.allCases.map(Node.vpn).filter { points[$0] != nil }
+        + MeshPreview.City.allCases.map(Node.internet).filter { points[$0] != nil }
       ScrollView {
         ZStack {
           ForEach(mesh.hops, id: \.self) { hop in
@@ -88,7 +81,7 @@ struct MeshView: View {
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button("Reset Preview", systemImage: "arrow.counterclockwise") {
-          arrange { mesh = MeshPreview(fleet) }
+          arrange { model.mesh = MeshPreview(fleet) }
         }.help("Restore sample routes")
       }
     }
@@ -143,16 +136,16 @@ struct MeshView: View {
       switch node {
       case .device(let name):
         Text(name).fontWeight(.semibold).help(name)
-        MeshRoutePicker(mesh: mesh, name: name) { choice in
-          arrange { mesh.select(choice, for: name) }
-        }
-      case .vpn(let city):
+        MeshRoutePicker(mesh: mesh, name: name) { choice, clients in
+          arrange { model.mesh?.select(choice, for: name, releasing: clients) }
+        }.controlSize(.small)
+      case .vpn(let country):
         if let host = mesh.host {
-          Text("NordVPN · \(city.rawValue)").fontWeight(.semibold)
+          Text("NordVPN · \(country.rawValue)").fontWeight(.semibold)
             .help("NordVPN runs on \(host)")
-            .accessibilityLabel("NordVPN in \(city.rawValue) on \(host)")
+            .accessibilityLabel("NordVPN in \(country.rawValue) on \(host)")
         }
-        Text(city.ip).monospacedDigit().foregroundStyle(Palette.muted)
+        Text(country.ip).monospacedDigit().foregroundStyle(Palette.muted)
       case .internet(let city):
         Text(city.rawValue).fontWeight(.semibold)
         Text(city.ip).monospacedDigit().foregroundStyle(Palette.muted)

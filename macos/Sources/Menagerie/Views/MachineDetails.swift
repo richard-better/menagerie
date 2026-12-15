@@ -35,6 +35,21 @@ struct MachineDetails: View {
             description: Text(
               model.observations[model.selected]?.error ?? "This machine does not run an agent."))
         }
+        if let mesh = model.mesh {
+          Divider()
+          HStack(spacing: 12) {
+            Image(systemName: "network").font(.title2)
+            VStack(alignment: .leading, spacing: 3) {
+              Text("Internet exit").font(Metrics.heading)
+              Text("Simulated route").font(.callout).foregroundStyle(Palette.muted)
+            }
+            Spacer()
+            let name = model.selected
+            MeshRoutePicker(mesh: mesh, name: name) {
+              model.mesh?.select($0, for: name, releasing: $1)
+            }
+          }
+        }
         ConfigurationSection(model: model)
         if !machine.services.isEmpty {
           Divider()

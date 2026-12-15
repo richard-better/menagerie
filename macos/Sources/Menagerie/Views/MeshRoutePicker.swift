@@ -4,77 +4,71 @@ struct MeshRoutePicker: View {
   typealias Node = MeshPreview.Node
   let mesh: MeshPreview
   let name: String
-  let select: @MainActor (Node) -> Void
-  @State private var explaining = false
+  let select: @MainActor (Node, [String]) -> Void
+  private struct Change {
+    let choice: Node
+    let clients: [String]
+  }
+  @State private var pending: Change?
 
-  var body: some View {
-    let clients = mesh.clients(of: name)
-    Group {
-      if clients.isEmpty {
-        picker
-      } else {
-        HStack(spacing: 6) {
-          Text("Exit node").font(.callout).foregroundStyle(Palette.muted)
-          Button("Direct", systemImage: "lock.fill") { explaining.toggle() }
-            .buttonStyle(.bordered)
-            .help("Why this route is locked")
-            .accessibilityLabel("Direct route locked for \(name)")
-            .popover(isPresented: $explaining, arrowEdge: .bottom) {
-              VStack(alignment: .leading, spacing: 8) {
-                Label("Direct route locked", systemImage: "lock.fill").font(.headline)
-                if clients.count == 1, let client = clients.first {
-                  Text(
-                    "\(client) uses this exit. Choose Direct or another exit on that device first."
-                  )
-                  .fixedSize(horizontal: false, vertical: true)
-                } else {
-                  Text("Choose Direct or another exit for each device using this one.")
-                    .fixedSize(horizontal: false, vertical: true)
-                  ScrollView {
-                    VStack(alignment: .leading) {
-                      ForEach(clients, id: \.self) { Text($0).fontWeight(.medium) }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                  }.frame(height: min(160, CGFloat(clients.count) * 22))
-                }
-              }.lineLimit(nil).padding().frame(width: 270)
-            }
-        }
-      }
-    }.controlSize(.small)
+  private var selected: Node { mesh.routes[name] ?? mesh.direct(name) }
+
+  private func title(_ node: Node) -> String {
+    switch node {
+    case .device(let peer): peer
+    case .vpn(let country): "NordVPN · \(country.rawValue)"
+    case .internet: "Direct"
+    }
   }
 
-  private var picker: some View {
-    let selected = mesh.routes[name] ?? mesh.direct(name)
-    let title: String =
-      switch selected {
-      case .device(let peer): peer
-      case .vpn: "NordVPN"
-      case .internet: "Direct"
+  var body: some View {
+    Menu {
+      option("Direct", mesh.direct(name))
+      let peers = mesh.exits(for: name)
+      if !peers.isEmpty {
+        Section("Tailscale exit nodes") {
+          ForEach(peers, id: \.self) { peer in option(peer, .device(peer)) }
+        }
       }
-    return Menu {
-      Picker("Internet via", selection: Binding(get: { selected }, set: select)) {
-        Text("Direct").tag(mesh.direct(name))
-        let peers = mesh.exits(for: name)
-        if !peers.isEmpty {
-          Section("Tailscale exit nodes") {
-            ForEach(peers, id: \.self) { peer in Text(peer).tag(Node.device(peer)) }
+      if let host = mesh.host {
+        Divider()
+        Menu("NordVPN on \(host)") {
+          ForEach(MeshPreview.Country.allCases, id: \.self) { country in
+            option(country.rawValue, .vpn(country))
           }
         }
-        if let host = mesh.host {
-          Section("NordVPN on \(host)") {
-            ForEach(
-              MeshPreview.City.allCases.filter { $0 != .budapest && $0 != .vienna }, id: \.self
-            ) { city in
-              Text(city.rawValue).tag(Node.vpn(city))
-            }
-          }
-        }
-      }.pickerStyle(.inline)
+      }
     } label: {
-      Text(title)
+      Text(title(selected))
     }
     .menuStyle(.button).buttonStyle(.bordered)
-    .accessibilityLabel("Internet via for \(name)").accessibilityValue(title)
+    .accessibilityLabel("Internet exit for \(name)").accessibilityValue(title(selected))
     .help("Preview a route for \(name)")
+    .confirmationDialog(
+      "Change the exit for \(name)?",
+      isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
+      titleVisibility: .visible, presenting: pending
+    ) { change in
+      Button("Switch to \(title(change.choice))") { select(change.choice, change.clients) }
+      Button("Cancel", role: .cancel) {}
+    } message: { change in
+      Text(
+        "This will also switch \(change.clients.formatted()) to Direct in the preview."
+      )
+    }
+  }
+
+  private func option(_ label: String, _ node: Node) -> some View {
+    Button {
+      guard selected != node else { return }
+      let clients = mesh.clients(of: name)
+      if clients.isEmpty {
+        select(node, [])
+      } else {
+        pending = Change(choice: node, clients: clients)
+      }
+    } label: {
+      if selected == node { Label(label, systemImage: "checkmark") } else { Text(label) }
+    }
   }
 }
