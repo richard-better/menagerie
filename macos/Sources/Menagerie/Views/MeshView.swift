@@ -20,7 +20,7 @@ struct MeshView: View {
       let active = hovered.map { mesh.hops(for: $0) } ?? []
       let nodes =
         mesh.names.map(Node.device)
-        + MeshPreview.Country.allCases.map(Node.vpn).filter { points[$0] != nil }
+        + mesh.vpnExits
         + MeshPreview.City.allCases.map(Node.internet).filter { points[$0] != nil }
       ScrollView {
         ZStack {
@@ -95,8 +95,14 @@ struct MeshView: View {
     }
   }
 
+  private func vpnColor(_ node: Node) -> Color {
+    let colors = [1, 3, 4, 5]
+    let index = mesh.vpnExits.firstIndex(of: node) ?? 0
+    return Palette.graphLines[colors[index % colors.count]]
+  }
+
   private func traceColor(_ trace: [Node]) -> Color {
-    if case .vpn = trace.last { return Palette.graphLines[1] }
+    if let last = trace.last, case .vpn = last { return vpnColor(last) }
     return trace.count == 3 ? Palette.graphLines[2] : Palette.muted
   }
 
@@ -104,7 +110,7 @@ struct MeshView: View {
     if case .device(let name) = hop.from, case .device = hop.to {
       return traceColor(mesh.path(for: name))
     }
-    if case .vpn = hop.to { return Palette.graphLines[1] }
+    if case .vpn = hop.to { return vpnColor(hop.to) }
     return Palette.muted
   }
 
@@ -126,7 +132,7 @@ struct MeshView: View {
           }
         case .vpn:
           Image(systemName: "shield.lefthalf.filled").font(.title).foregroundStyle(
-            Palette.graphLines[1])
+            vpnColor(node))
         case .internet: Image(systemName: "globe").font(.title).accessibilityHidden(true)
         }
       }
@@ -139,13 +145,13 @@ struct MeshView: View {
         MeshRoutePicker(mesh: mesh, name: name) { choice, clients in
           arrange { model.mesh?.select(choice, for: name, releasing: clients) }
         }.controlSize(.small)
-      case .vpn(let country):
+      case .vpn(let country, let city):
         if let host = mesh.host {
-          Text("NordVPN · \(country.rawValue)").fontWeight(.semibold)
-            .help("NordVPN runs on \(host)")
-            .accessibilityLabel("NordVPN in \(country.rawValue) on \(host)")
+          Text(node.title).fontWeight(.semibold)
+            .help("\(country.rawValue) via \(host)")
+            .accessibilityLabel("\(node.title) on \(host)")
         }
-        Text(country.ip).monospacedDigit().foregroundStyle(Palette.muted)
+        Text(country.ip(city: city)).monospacedDigit().foregroundStyle(Palette.muted)
       case .internet(let city):
         Text(city.rawValue).fontWeight(.semibold)
         Text(city.ip).monospacedDigit().foregroundStyle(Palette.muted)

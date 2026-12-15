@@ -49,6 +49,19 @@ struct MachineDetails: View {
               model.mesh?.select($0, for: name, releasing: $1)
             }
           }
+          if model.selected == mesh.host && !mesh.vpnExits.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+              Text("Hosted VPN exits").font(.callout.weight(.medium)).foregroundStyle(Palette.muted)
+              ForEach(mesh.vpnExits, id: \.self) { route in
+                HStack {
+                  Label(route.title, systemImage: "shield.lefthalf.filled")
+                  Spacer()
+                  Text(mesh.sharing(route).formatted()).foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.trailing)
+                }
+              }
+            }
+          }
         }
         ConfigurationSection(model: model)
         if !machine.services.isEmpty {

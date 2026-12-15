@@ -8,7 +8,27 @@ import SwiftUI
 struct FleetPopover: View {
   @Bindable var model: Model
   var open: () -> Void
+  @State private var choosingExit = false
+
+  private var local: String? {
+    guard let fleet = model.fleet else { return nil }
+    return fleet.order.first { name in
+      guard let machine = fleet.machines[name] else { return false }
+      return Deployment.isLocal(name, machine)
+    }
+  }
+
   var body: some View {
+    if choosingExit, let name = local, let mesh = model.mesh {
+      MeshExitPanel(mesh: mesh, name: name, close: { choosingExit = false }) {
+        model.mesh?.select($0, for: name, releasing: $1)
+      }.frame(width: 420)
+    } else {
+      fleetRows
+    }
+  }
+
+  private var fleetRows: some View {
     VStack(spacing: 0) {
       VStack(spacing: 2) {
         ForEach(model.fleet?.order ?? [], id: \.self) { name in
@@ -16,6 +36,19 @@ struct FleetPopover: View {
             if name != model.fleet?.order.first { Divider().padding(.horizontal, 8) }
             PopoverMachineRow(model: model, name: name, machine: machine, open: open)
           }
+        }
+        if let name = local, let mesh = model.mesh {
+          Divider().padding(.horizontal, 8)
+          Button {
+            choosingExit = true
+          } label: {
+            HStack {
+              Label("This Mac · Simulated", systemImage: "network")
+              Spacer()
+              Text((mesh.routes[name] ?? mesh.direct(name)).title).foregroundStyle(.secondary)
+              Image(systemName: "chevron.right").font(.callout)
+            }.padding(.horizontal, 12).padding(.vertical, 8).contentShape(.rect)
+          }.buttonStyle(.plain).help("Preview this Mac’s internet exit")
         }
         if model.fleet?.order.isEmpty ?? true {
           FleetSetup(model: model)

@@ -159,3 +159,25 @@ private func preview() throws -> MeshPreview {
   #expect(home.y == budapest.y)
   #expect(home.y > server.y + 100)
 }
+
+@Test func cityExitsShareOnlyMatchingRoutesAndTrackRecentCountries() throws {
+  var mesh = try preview()
+  let tokyo = MeshPreview.Node.vpn(.japan, city: "Tokyo")
+  mesh.select(tokyo, for: "laptop")
+  mesh.select(.vpn(.japan), for: "cloud")
+  #expect(mesh.vpnExits == [tokyo, .vpn(.japan)])
+  #expect(mesh.sharing(tokyo, excluding: "laptop").isEmpty)
+  #expect(mesh.path(for: "laptop") == [.device("laptop"), .device("server"), tokyo])
+  let layout = mesh.layout(in: CGSize(width: 940, height: 500))
+  #expect(layout.points[tokyo] != layout.points[.vpn(.japan)])
+  mesh.select(tokyo, for: "cloud")
+  #expect(mesh.vpnExits == [tokyo])
+  #expect(mesh.sharing(tokyo) == ["laptop", "cloud"])
+  #expect(mesh.sharing(tokyo, excluding: "laptop") == ["cloud"])
+  #expect(mesh.hops.filter { $0.to == tokyo }.count == 1)
+  mesh.select(.vpn(.france, city: "Tokyo"), for: "cloud")
+  #expect(mesh.routes["cloud"] == tokyo)
+  #expect(mesh.recent == [.japan, .germany, .unitedStates])
+  #expect(MeshPreview.Country.allCases.filter { $0.matches("tok") } == [.japan])
+  #expect(MeshPreview.Country.brazil.matches("sao"))
+}

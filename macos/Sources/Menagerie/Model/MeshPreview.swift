@@ -5,7 +5,15 @@ import MenagerieCore
 struct MeshPreview {
   enum Node: Hashable {
     case device(String)
-    case vpn(Country)
+    case vpn(Country, city: String? = nil)
+
+    var title: String {
+      switch self {
+      case .internet: "Direct"
+      case .device(let peer): peer
+      case .vpn(let country, let city): "NordVPN · \(city ?? country.rawValue)"
+      }
+    }
     case internet(City)
   }
   enum City: String, CaseIterable {
@@ -20,7 +28,7 @@ struct MeshPreview {
     }
   }
 
-  /// Sample destinations only. Each country represents a separate simulated gateway.
+  /// Sample destinations only. Automatic and city-specific routes are distinct.
   enum Country: String, CaseIterable {
     case australia = "Australia"
     case austria = "Austria"
@@ -48,7 +56,60 @@ struct MeshPreview {
     case unitedKingdom = "United Kingdom"
     case unitedStates = "United States"
 
-    var ip: String { "192.0.2.\((Self.allCases.firstIndex(of: self) ?? 0) + 1)" }
+    var locations: (flag: String, cities: [String]) {
+      switch self {
+      case .australia: ("🇦🇺", ["Sydney", "Melbourne"])
+      case .austria: ("🇦🇹", ["Vienna"])
+      case .belgium: ("🇧🇪", ["Brussels"])
+      case .brazil: ("🇧🇷", ["São Paulo"])
+      case .canada: ("🇨🇦", ["Toronto", "Montreal", "Vancouver"])
+      case .czechia: ("🇨🇿", ["Prague"])
+      case .denmark: ("🇩🇰", ["Copenhagen"])
+      case .finland: ("🇫🇮", ["Helsinki"])
+      case .france: ("🇫🇷", ["Paris", "Marseille"])
+      case .germany: ("🇩🇪", ["Frankfurt", "Berlin", "Hamburg"])
+      case .hungary: ("🇭🇺", ["Budapest"])
+      case .ireland: ("🇮🇪", ["Dublin"])
+      case .italy: ("🇮🇹", ["Milan", "Rome"])
+      case .japan: ("🇯🇵", ["Tokyo", "Osaka"])
+      case .netherlands: ("🇳🇱", ["Amsterdam"])
+      case .norway: ("🇳🇴", ["Oslo"])
+      case .poland: ("🇵🇱", ["Warsaw", "Kraków"])
+      case .portugal: ("🇵🇹", ["Lisbon"])
+      case .romania: ("🇷🇴", ["Bucharest"])
+      case .singapore: ("🇸🇬", ["Singapore"])
+      case .spain: ("🇪🇸", ["Madrid", "Barcelona"])
+      case .sweden: ("🇸🇪", ["Stockholm"])
+      case .switzerland: ("🇨🇭", ["Zurich"])
+      case .unitedKingdom: ("🇬🇧", ["London", "Manchester"])
+      case .unitedStates: ("🇺🇸", ["Chicago", "New York", "Los Angeles", "Seattle", "Miami"])
+      }
+    }
+
+    func matches(_ query: String) -> Bool {
+      query.isEmpty || rawValue.localizedStandardContains(query)
+        || locations.cities.contains { $0.localizedStandardContains(query) }
+    }
+
+    func ip(city: String?) -> String {
+      let index = Self.allCases.firstIndex(of: self) ?? 0
+      let offset = city.flatMap { locations.cities.firstIndex(of: $0) } ?? -1
+      return "192.0.2.\(index * 8 + offset + 2)"
+    }
+  }
+
+  private(set) var recent: [Country] = [.germany, .japan, .unitedStates]
+
+  var vpnExits: [Node] {
+    var seen = Set<Node>()
+    return names.compactMap { routes[$0] }.filter { route in
+      guard case .vpn = route else { return false }
+      return seen.insert(route).inserted
+    }
+  }
+
+  func sharing(_ route: Node, excluding name: String? = nil) -> [String] {
+    names.filter { $0 != name && routes[$0] == route }
   }
 
   let names: [String]
@@ -89,12 +150,13 @@ struct MeshPreview {
   /// A host can forward VPN traffic while its own connection remains direct.
   func path(for name: String) -> [Node] {
     let source = Node.device(name)
-    switch routes[name] {
+    guard let route = routes[name] else { return [source, direct(name)] }
+    switch route {
     case .device(let peer): return [source, .device(peer), direct(peer)]
-    case .vpn(let country):
-      if let host, host != name { return [source, .device(host), .vpn(country)] }
-      return [source, .vpn(country)]
-    default: return [source, direct(name)]
+    case .vpn:
+      if let host, host != name { return [source, .device(host), route] }
+      return [source, route]
+    case .internet: return [source, direct(name)]
     }
   }
 
@@ -113,8 +175,10 @@ struct MeshPreview {
     switch node {
     case .device(let peer):
       guard exits(for: name).contains(peer) else { return }
-    case .vpn:
-      guard host != nil else { return }
+    case .vpn(let country, let city):
+      guard host != nil, city == nil || country.locations.cities.contains(where: { $0 == city })
+      else { return }
+      recent = [country] + recent.filter { $0 != country }.prefix(2)
     case .internet:
       routes[name] = nil
       return
