@@ -35,12 +35,15 @@ import Observation
   var updated: Date?
   var isCommitSheetPresented = false
   let flakes = FlakeState()
+  var nixProfile: NixProfile? {
+    fleet?.machines[selected].flatMap { NixProfile(selected, machine: $0) }
+  }
   /// What fills the window for the selected machine instead of its details:
   /// its history, its terminal, its sync's log, or a saved trace of an earlier
   /// one. Nil shows the fleet.
   var focus: Focus?
   enum Focus: Equatable {
-    case history, terminal, sync, disk, inputs
+    case history, generations, terminal, sync, disk, inputs
     case trace(TraceStore.Record.ID)
   }
   /// The sync in focus shows its trace rather than its log.

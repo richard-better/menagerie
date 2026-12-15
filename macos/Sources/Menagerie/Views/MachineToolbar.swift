@@ -11,15 +11,22 @@ struct MachineToolbar: ToolbarContent {
   var body: some ToolbarContent {
     if let focus = model.focus {
       ToolbarItem(placement: .navigation) {
-        // A saved trace opens from the history, and goes back to it.
-        if case .trace = focus {
+        switch focus {
+        case .trace, .generations:
           Button("Back", systemImage: "chevron.left") { model.focus = .history }
             .help("Back to the history").keyboardShortcut(.cancelAction)
-        } else {
+        default:
           Button("Back", systemImage: "chevron.left") { model.focus = nil }
             .help("Back to \(model.selected)")
             // Escape belongs to the shell while the terminal is in focus.
             .keyboardShortcut(focus == .terminal ? nil : .cancelAction)
+        }
+      }
+      if focus == .history, model.nixProfile != nil {
+        ToolbarItem(placement: .primaryAction) {
+          Button("Nix Generations", systemImage: "square.stack.3d.up") {
+            model.focus = .generations
+          }.labelStyle(.titleAndIcon).help("Compare generations and inspect dependencies")
         }
       }
       if focus == .sync, model.jobs[model.selected] != nil {
