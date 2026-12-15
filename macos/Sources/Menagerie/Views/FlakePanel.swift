@@ -6,7 +6,7 @@ struct FlakePanel: View {
   @Bindable var state: FlakeState
   let repo: String
   let branch: String
-  @State private var filter = Filter.all
+  @State private var inspected: String?
   enum Filter: String, CaseIterable {
     case all = "All"
     case nix = "Nix"
@@ -20,14 +20,10 @@ struct FlakePanel: View {
   @State private var preparing: Cancellation?
   @State private var proposal: FlakeUpdate?
   @State private var force = false
-  private var inputs: [FlakeLock.Input] {
-    state.lock?.inputs.filter { filter.includes($0.id) } ?? []
-  }
-  private var targets: [String] {
-    inputs.filter { $0.canUpdate && (state.selection.isEmpty || state.selection.contains($0.id)) }
-      .map(\.id)
-  }
   var body: some View {
+    let inputs = state.orderedInputs
+    let current = inputs.first { $0.id == inspected } ?? inputs.first
+    let targets = state.targets
     VStack(spacing: 0) {
       if let error = state.error {
         HStack {
@@ -36,40 +32,46 @@ struct FlakePanel: View {
           Button("Dismiss", systemImage: "xmark.circle.fill") { state.error = nil }.labelStyle(
             .iconOnly
           ).buttonStyle(.plain)
-        }.foregroundStyle(Palette.amber).padding(.vertical, 10)
+        }.foregroundStyle(Palette.amber).padding(10)
       }
-      if inputs.isEmpty && state.lock?.inputs.isEmpty == false {
-        ContentUnavailableView("No \(filter.rawValue) Inputs", systemImage: "shippingbox")
-      } else if inputs.isEmpty {
+      if inputs.isEmpty {
         if state.checking {
-          ProgressView()
+          ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           ContentUnavailableView(
             "No Flake Inputs", systemImage: "shippingbox", description: Text(repo))
         }
       } else {
-        HStack(spacing: 12) {
-          Text("Input").padding(.leading, 32).frame(maxWidth: .infinity, alignment: .leading)
-          Text("Locked").frame(width: 106, alignment: .leading)
-          Text("Changes").frame(width: 132, alignment: .trailing)
-          Color.clear.frame(width: 86, height: 1)
-        }.font(.callout.weight(.medium)).foregroundStyle(Palette.muted).padding(.vertical, 10)
-        Divider()
-        ScrollView {
-          LazyVStack(spacing: 0) {
-            ForEach(inputs) { input in row(input) }
-          }.padding(.bottom, 16)
-        }.id(filter).disabled(preparing != nil)
+        GeometryReader { proxy in
+          HStack(spacing: 0) {
+            ScrollView {
+              LazyVStack(spacing: 2) {
+                ForEach(inputs) { input in
+                  FlakeRow(input: input, state: state, selected: current?.id == input.id) {
+                    inspected = input.id
+                  }
+                }
+              }.padding(.vertical, 8)
+            }.frame(width: min(320, proxy.size.width * 0.38))
+              .background(Palette.background)
+              .contextMenu {
+                ForEach(Filter.allCases, id: \.self) { item in
+                  Button("Select \(item.rawValue) Updates") {
+                    state.selection = Set(
+                      inputs.filter {
+                        state.selectable($0) && item.includes($0.id)
+                      }.map(\.id))
+                  }
+                }
+                Button("Deselect All") { state.selection.removeAll() }
+              }
+              .disabled(preparing != nil)
+            if let current { FlakeInspector(input: current, state: state).id(current.id) }
+          }
+        }
       }
     }
-    .padding(.horizontal, FleetView.titleInset)
     .toolbar {
-      ToolbarItem(placement: .principal) {
-        Picker("Inputs", selection: $filter) {
-          ForEach(Filter.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
-        }.pickerStyle(.segmented).labelsHidden().disabled(preparing != nil)
-          .onChange(of: filter) { state.selection.removeAll() }
-      }
       ToolbarItemGroup(placement: .primaryAction) {
         if preparing != nil {
           ProgressView().controlSize(.small)
@@ -80,12 +82,14 @@ struct FlakePanel: View {
             force = true
             state.refresh = UUID()
           }
-          .disabled(state.checking).help("Check for updates")
-          Button(state.selection.isEmpty ? "Update All…" : "Update \(state.selection.count)…") {
+          .labelStyle(.titleAndIcon).disabled(state.checking).help("Check for updates")
+          Button(targets.count == 1 ? "Review 1 Update…" : "Review \(targets.count) Updates…") {
             prepare(targets)
           }
-          .buttonStyle(.glassProminent).tint(Palette.tint).disabled(targets.isEmpty)
-          .help("Review updates to the selected inputs or all unpinned inputs in this list")
+          .buttonStyle(.glassProminent).tint(Palette.tint).disabled(
+            targets.isEmpty || state.checking
+          )
+          .help("Review changes to the checked inputs")
         }
       }
     }
@@ -99,7 +103,6 @@ struct FlakePanel: View {
     }
     .onDisappear {
       preparing?.cancel()
-      state.selection.removeAll()
     }
     .sheet(item: $proposal) { update in
       FlakeReview(update: update) {
@@ -108,12 +111,6 @@ struct FlakePanel: View {
         model.refresh()
       }
     }
-  }
-  private func row(_ input: FlakeLock.Input) -> some View {
-    FlakeRow(
-      input: input, image: input.owner.flatMap { state.avatars[$0] }, check: state.checks[input.id],
-      failure: state.failures[input.id], selection: $state.selection
-    ) { prepare([input.id]) }
   }
   private func prepare(_ names: [String]) {
     guard let lock = state.lock, preparing == nil else { return }

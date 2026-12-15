@@ -47,3 +47,39 @@ import Testing
   #expect(Set(state.failures.keys) == Set(names))
   #expect(!state.checking)
 }
+
+@MainActor @Test func reviewOnlyIncludesCheckedEligibleInputs() async throws {
+  let repo = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: false)
+  defer { try? FileManager.default.removeItem(at: repo) }
+  let revision = String(repeating: "a", count: 40)
+  let next = String(repeating: "b", count: 40)
+  let lock: [String: Any] = [
+    "root": "root",
+    "nodes": [
+      "root": [
+        "inputs": [
+          "current": "source", "update": "source", "diverged": "source",
+          "failed": "source", "shared": ["update"],
+        ]
+      ],
+      "source": ["locked": ["type": "github", "owner": "org", "repo": "project", "rev": revision]],
+    ],
+  ]
+  try JSONSerialization.data(withJSONObject: lock).write(
+    to: repo.appendingPathComponent("flake.lock"))
+  let state = FlakeState()
+  @Sendable func check(_ input: FlakeLock.Input, _: Cancellation) async throws -> FlakeCheck {
+    if input.id == "failed" { throw FleetError("Offline") }
+    return FlakeCheck(
+      head: input.id == "current" ? revision : next, ahead: 1, diverged: input.id == "diverged")
+  }
+  await state.load(repo.path, branch: "main", force: false, check: check)
+  #expect(state.targets == ["update"])
+  #expect(state.orderedInputs.map(\.id) == ["diverged", "update", "failed", "current", "shared"])
+  state.selection = ["shared", "failed", "current"]
+  #expect(state.targets == ["failed"])
+  state.selection.removeAll()
+  await state.load(repo.path, branch: "main", force: true, check: check)
+  #expect(state.targets.isEmpty)
+}

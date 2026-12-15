@@ -5,6 +5,39 @@ public struct FlakeCheck: Sendable {
   public let ahead: Int?
   public let diverged: Bool
 
+  public init(head: String, ahead: Int?, diverged: Bool) {
+    self.head = head
+    self.ahead = ahead
+    self.diverged = diverged
+  }
+
+  /// Fetch the first page only when the comparison is open.
+  public func subjects(for input: FlakeLock.Input) async throws -> [String] {
+    guard let repo = input.repository, let revision = input.revision,
+      input.compare(to: head) != nil
+    else { return [] }
+    struct Page: Decodable {
+      struct Entry: Decodable {
+        struct Commit: Decodable { let message: String }
+        let commit: Commit
+      }
+      let commits: [Entry]
+    }
+    let cancel = Cancellation()
+    let data = try await withTaskCancellationHandler {
+      try await Self.request(
+        "repos/\(repo)/compare/\(revision)...\(head)?per_page=20&page=1",
+        filter:
+          #"{commits: [.commits[] | {commit: {message: (.commit.message | split("\n")[0])}}]}"#,
+        cancel: cancel)
+    } onCancel: {
+      cancel.cancel()
+    }
+    return try JSONDecoder().decode(Page.self, from: data).commits.map {
+      String($0.commit.message.prefix(while: { !$0.isNewline }).prefix(500))
+    }
+  }
+
   public static func check(_ input: FlakeLock.Input, cancel: Cancellation) async throws -> Self {
     guard let repo = input.repository, let revision = input.revision,
       FlakeLock.Input.isSHA(revision)

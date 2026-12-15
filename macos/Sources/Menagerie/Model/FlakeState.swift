@@ -43,7 +43,31 @@ import Observation
   var checking = false
   var error: String?
   var selection = Set<String>()
+  func available(_ input: FlakeLock.Input) -> Bool {
+    guard input.canUpdate, let check = checks[input.id] else { return false }
+    return check.head != input.revision
+  }
+
+  func selectable(_ input: FlakeLock.Input) -> Bool {
+    input.canUpdate && (checks[input.id] == nil || available(input))
+  }
+
+  var orderedInputs: [FlakeLock.Input] {
+    let inputs = lock?.inputs ?? []
+    if checking { return inputs }
+    func rank(_ input: FlakeLock.Input) -> Int {
+      if available(input) { return 0 }
+      if selectable(input) { return 1 }
+      return input.canUpdate ? 2 : 3
+    }
+    return inputs.sorted { rank($0) < rank($1) }
+  }
+
+  var targets: [String] {
+    (lock?.inputs ?? []).filter { selectable($0) && selection.contains($0.id) }.map(\.id)
+  }
   var refresh = UUID()
+  private var initializedSelection = false
   private var last: Date?
   private var checkout: [String] = []
   private var generation = UUID()
@@ -65,7 +89,10 @@ import Observation
       let same = checkout == [repo, branch] && lock?.inputs == next.inputs
       lock = next
       if same, !force, let last, Date().timeIntervalSince(last) < 1800 { return }
-      if !same { selection.removeAll() }
+      if !same {
+        selection.removeAll()
+        initializedSelection = false
+      }
       checkout = [repo, branch]
       last = nil
       checks.removeAll()
@@ -88,7 +115,16 @@ import Observation
       } onCancel: {
         cancel.cancel()
       }
-      if generation == token && !Task.isCancelled { last = Date() }
+      if generation == token && !Task.isCancelled {
+        last = Date()
+        if initializedSelection {
+          selection = Set(self.targets)
+        } else {
+          initializedSelection = true
+          selection = Set(
+            next.inputs.filter { available($0) && checks[$0.id]?.diverged == false }.map(\.id))
+        }
+      }
     } catch {
       guard generation == token else { return }
       lock = nil
