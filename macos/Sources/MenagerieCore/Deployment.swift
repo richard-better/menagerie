@@ -49,39 +49,42 @@ public enum Deployment {
     stamped: (@Sendable (String, Date) -> Void)? = nil,
     output: @escaping @Sendable (String) -> Void
   ) throws {
-    try CheckoutMutation.run(repos: steps.flatMap(\.checkouts), cancel: cancel) {
-      try runUnlocked(
-        steps, cancel: cancel, remote: remote, shell: shell, signIn: signIn, stamped: stamped,
-        output: output)
+    // A remote rebuild uses only its own checkout. Serialize the push on
+    // this Mac, then let other machines push while the rebuild runs.
+    let remoteBuild = steps.last?.remote != nil
+    let local = steps.dropLast(remoteBuild ? 1 : 0)
+    let waiting = { output("Waiting for the local checkout…\n") }
+    try CheckoutMutation.run(
+      repos: local.flatMap(\.checkouts), cancel: cancel, onWait: remoteBuild ? waiting : nil
+    ) {
+      try execute(local)
     }
-  }
-  private static func runUnlocked(
-    _ steps: [DeploymentStep], cancel: Cancellation, remote: Remote.Observer,
-    shell: (String) -> Remote.Shell, signIn: @escaping @Sendable (URL?) -> Void,
-    stamped: (@Sendable (String, Date) -> Void)?, output: @escaping @Sendable (String) -> Void
-  ) throws {
-    for step in steps {
-      guard !cancel.isCancelled else { throw FleetError("Cancelled") }
-      output("▸ " + step.label + "\n")
-      if let repo = step.pushRepo, let branch = step.pushBranch {
-        try Commit.pushCheckout(repo: repo, branch: branch, cancel: cancel, output: output)
-        continue
+    try execute(steps.dropFirst(local.count))
+
+    func execute(_ steps: ArraySlice<DeploymentStep>) throws {
+      for step in steps {
+        guard !cancel.isCancelled else { throw FleetError("Cancelled") }
+        output("▸ " + step.label + "\n")
+        if let repo = step.pushRepo, let branch = step.pushBranch {
+          try Commit.pushCheckout(repo: repo, branch: branch, cancel: cancel, output: output)
+          continue
+        }
+        if let script = step.remote {
+          try Remote.run(
+            script: script.script, job: RemoteJob(ssh: script.ssh), shell: shell(script.ssh),
+            timeout: rebuildTimeout, cancel: cancel, observer: remote, signIn: signIn,
+            stamped: stamped, output: output)
+          continue
+        }
+        // A step on this Mac runs the build itself, which may print anything, so
+        // no sign-in link is taken from it: only another machine's connection,
+        // above, can be held by Tailscale.
+        let result =
+          try step.administrator
+          ? Administrator.run(step.command, cancel: cancel, output: output)
+          : Runner.run(step.command, cancel: cancel, output: output)
+        _ = try result.checked()
       }
-      if let script = step.remote {
-        try Remote.run(
-          script: script.script, job: RemoteJob(ssh: script.ssh), shell: shell(script.ssh),
-          timeout: rebuildTimeout, cancel: cancel, observer: remote, signIn: signIn,
-          stamped: stamped, output: output)
-        continue
-      }
-      // A step on this Mac runs the build itself, which may print anything, so
-      // no sign-in link is taken from it: only another machine's connection,
-      // above, can be held by Tailscale.
-      let result =
-        try step.administrator
-        ? Administrator.run(step.command, cancel: cancel, output: output)
-        : Runner.run(step.command, cancel: cancel, output: output)
-      _ = try result.checked()
     }
   }
   public static func flakeURL(

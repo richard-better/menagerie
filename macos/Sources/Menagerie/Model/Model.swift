@@ -472,7 +472,7 @@ import Observation
     _ name: String, action: Deployment.Action,
     run: (@Sendable ([DeploymentStep], Cancellation, OutputBuffer) async throws -> Void)? = nil
   ) -> Task<Void, Never>? {
-    guard !resolvingCheckout, let fleet, jobs[name]?.running != true else { return nil }
+    guard let fleet, jobs[name]?.running != true else { return nil }
     error = nil
     // A rebuild already running there is followed, not started over.
     if let record = record(for: name) {
@@ -484,7 +484,12 @@ import Observation
       self.error = String(describing: error)
       return nil
     }
-    resolvingCheckout = true
+    // Only local rebuilds need a checkout reserved for the whole job.
+    let local = steps.last?.remote == nil
+    if local {
+      guard !resolvingCheckout else { return nil }
+      resolvingCheckout = true
+    }
     selected = name
     let job = Job(action: action)
     job.generationBefore = runningGeneration(name)
@@ -502,12 +507,13 @@ import Observation
     return Task {
       var paths: Set<String> = []
       await track(name, job) {
-        guard let claimed = await claim(steps.flatMap(\.checkouts), cancel: job.cancel) else {
-          resolvingCheckout = false
-          throw FleetError(error ?? "Checkout unavailable")
+        if local {
+          defer { resolvingCheckout = false }
+          guard let claimed = await claim(steps.flatMap(\.checkouts), cancel: job.cancel) else {
+            throw FleetError(error ?? "Checkout unavailable")
+          }
+          paths = claimed
         }
-        paths = claimed
-        resolvingCheckout = false
         try await run(steps, job.cancel, job.output)
       }
       mutatingCheckouts.subtract(paths)

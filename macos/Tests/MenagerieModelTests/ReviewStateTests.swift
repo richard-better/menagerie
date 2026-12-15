@@ -248,3 +248,30 @@ private func modelReviewRepository() throws -> URL {
   #expect(!model.isCommitSheetPresented)
   #expect(try Runner.git(origin, ["log", "-1", "--format=%s", "main"]).contains("feat: add file"))
 }
+
+@MainActor @Test func remoteSyncsCanOverlapAfterPushingTheSameCheckout() async throws {
+  let directory = try modelReviewRepository()
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let model = Model(
+    notifications: DeploymentNotifications(requestAuthorization: { false }, post: { _ in }))
+  model.fleet = try Fleet.parse(
+    """
+    version: 1
+    repo: '\(directory.path)'
+    machines:
+      one: {ssh: one, sync: {preset: custom, repo: /config, command: echo}}
+      two: {ssh: two, sync: {preset: custom, repo: /config, command: echo}}
+    """)
+  let gate = ReviewGate()
+  let (entered, signal) = AsyncStream<Void>.makeStream()
+  let first = model.deploy("one", action: .sync) { _, _, _ in
+    signal.yield()
+    await gate.wait()
+  }
+  for await _ in entered.prefix(1) {}
+  await model.deploy("two", action: .sync) { _, _, _ in }?.value
+  #expect(model.jobs["two"]?.result == "Succeeded")
+  #expect(model.jobs["one"]?.running == true)
+  await gate.release()
+  await first?.value
+}

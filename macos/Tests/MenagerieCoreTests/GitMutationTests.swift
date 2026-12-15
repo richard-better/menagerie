@@ -131,3 +131,19 @@ func remotePullRefusesRevertState(marker: String) throws {
     #expect(throws: (any Error).self) { try CheckoutMutation.run(repos: [subdirectory]) {} }
   }
 }
+
+@Test func cancellingAWaitingPushLeavesTheCheckoutAlone() throws {
+  let repo = try Repository()
+  defer { repo.remove() }
+  let cancel = Cancellation()
+  let waiting = { cancel.cancel() }
+  _ = try CheckoutMutation.run(repos: [repo.path]) {
+    #expect {
+      try CheckoutMutation.run(repos: [repo.path], cancel: cancel, onWait: waiting) {
+        Issue.record("Cancelled push entered the checkout")
+      }
+    } throws: {
+      String(describing: $0) == "Cancelled"
+    }
+  }
+}

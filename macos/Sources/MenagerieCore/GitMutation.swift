@@ -11,16 +11,24 @@ public enum CheckoutMutation {
     return URL(fileURLWithPath: directory).standardizedFileURL.resolvingSymlinksInPath().path
   }
   public static func run<T>(
-    repos: [String], cancel: Cancellation = Cancellation(), _ body: () throws -> T
+    repos: [String], cancel: Cancellation = Cancellation(),
+    onWait: (() -> Void)? = nil, _ body: () throws -> T
   ) throws -> T {
     let keys = Set(try repos.map { try key($0, cancel: cancel) })
-    guard
-      active.withLock({ paths in
-        guard paths.isDisjoint(with: keys) else { return false }
-        paths.formUnion(keys)
-        return true
-      })
-    else { throw FleetError("A job is already mutating this checkout") }
+    var waiting = false
+    while !active.withLock({ paths in
+      guard paths.isDisjoint(with: keys) else { return false }
+      paths.formUnion(keys)
+      return true
+    }) {
+      guard let onWait else { throw FleetError("A job is already mutating this checkout") }
+      guard !cancel.isCancelled else { throw FleetError("Cancelled") }
+      if !waiting {
+        onWait()
+        waiting = true
+      }
+      Thread.sleep(forTimeInterval: 0.1)
+    }
     defer { active.withLock { $0.subtract(keys) } }
     for repo in Set(repos) { try assertIdle(repo, cancel: cancel) }
     return try body()

@@ -303,3 +303,53 @@ func overRealSSHAJobOutlivesItsConnectionAndCancels() async throws {
   }.value
   #expect(links.withLock { $0 }.isEmpty)
 }
+
+@Test func sharedPushFinishesBeforeIndependentRemoteRebuilds() async throws {
+  let repo = try Repository()
+  defer { repo.remove() }
+  let one = try Machine(shell: "/bin/sh")
+  let two = try Machine(shell: "/bin/sh")
+  let origin = one.home.path + "/origin"
+  _ = try Runner.git(repo.path, ["clone", "--bare", "-q", ".", origin])
+  _ = try Runner.git(repo.path, ["remote", "add", "origin", origin])
+  for machine in [one, two] {
+    _ = try Runner.git(machine.home.path, ["clone", "-q", origin, "config"])
+  }
+  let fleet = try Fleet.parse(
+    """
+    version: 1
+    repo: '\(repo.path)'
+    machines:
+      one: {ssh: one, sync: {preset: custom, repo: '\(one.home.path)/config', command: 'echo building; \(one.gate)'}}
+      two: {ssh: two, sync: {preset: custom, repo: '\(two.home.path)/config', command: 'echo done'}}
+    """)
+  let finishPush = DispatchSemaphore(value: 0)
+  let first = blocking {
+    try Deployment.run(
+      Deployment.plan(.sync, fleet: fleet, name: "one"), cancel: Cancellation(),
+      shell: { _ in one.run }
+    ) { text in
+      one.log.append(text)
+      if text.contains("Nothing to push") {
+        #expect(finishPush.wait(timeout: .now() + 30) == .success)
+      }
+    }
+  }
+  defer {
+    finishPush.signal()
+    one.release()
+  }
+  try await one.said("Nothing to push")
+  let second = blocking {
+    try Deployment.run(
+      Deployment.plan(.sync, fleet: fleet, name: "two"), cancel: Cancellation(),
+      shell: { _ in two.run }, output: two.log.append)
+  }
+  try await two.said("Waiting for the local checkout")
+  finishPush.signal()
+  try await one.said("building")
+  try await two.said("done")
+  try await second.value
+  one.release()
+  try await first.value
+}
