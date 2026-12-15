@@ -79,6 +79,9 @@ public enum Commit {
   /// Walk with openat and O_NOFOLLOW, including every parent directory.
   /// This also closes the lstat/read race present in ordinary file reads.
   public static func smallText(repo: String, path: String) -> String? {
+    smallText(repo: repo, path: path, limit: 65536)
+  }
+  static func smallText(repo: String, path: String, limit: Int) -> String? {
     let parts = path.split(separator: "/", omittingEmptySubsequences: false)
     guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
       return nil
@@ -96,20 +99,20 @@ public enum Commit {
       fd = next
     }
     var info = stat()
-    guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= 65536 else {
+    guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= limit else {
       return nil
     }
-    var bytes = [UInt8](repeating: 0, count: 65537)
+    var bytes = [UInt8](repeating: 0, count: limit + 1)
     var count = 0
     while count < bytes.count {
       let n = bytes.withUnsafeMutableBytes {
-        read(fd, $0.baseAddress!.advanced(by: count), 65537 - count)
+        read(fd, $0.baseAddress!.advanced(by: count), limit + 1 - count)
       }
       if n == 0 { break }
       if n < 0 { return nil }
       count += n
     }
-    guard count <= 65536 else { return nil }
+    guard count <= limit else { return nil }
     return String(bytes: bytes.prefix(count), encoding: .utf8)
   }
   public static func draftInput(repo: String, changes: [Change]) throws -> (
@@ -365,7 +368,7 @@ public enum Commit {
     }
     _ = try? Runner.git(repo, ["hook", "run", "--ignore-missing", "post-commit"], cancel: cancel)
   }
-  private static func commitAndPushUnlocked(
+  static func commitAndPushUnlocked(
     repo: String, branch: String, paths: [String], message: String, cancel: Cancellation
   ) throws -> String {
     guard !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !paths.isEmpty else {
