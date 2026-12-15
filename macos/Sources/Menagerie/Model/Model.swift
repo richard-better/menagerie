@@ -43,15 +43,19 @@ import Observation
   /// one. Nil shows the fleet.
   var focus: Focus?
   enum Focus: Equatable {
-    case mesh, history, generations, builds, terminal, sync, disk, inputs, inputGraph, options, plan
-    case store(fromDisk: Bool)
+    case mesh, history, terminal, sync, disk, inputs
+    indirect case explorer(returnTo: Focus?)
     case trace(TraceStore.Record.ID)
   }
+  var selectedTab: ExplorerTab?
+  let explorerDefaults: UserDefaults
+
   func goBack() {
     switch focus {
-    case .generations, .builds, .trace: focus = .history
-    case .inputGraph: focus = .inputs
-    case .store(fromDisk: true) where canShowDisk: showDisk()
+    case .trace: focus = .history
+    case .explorer(returnTo: .disk) where canShowDisk: showDisk()
+    case .explorer(returnTo: .disk): focus = nil
+    case .explorer(let origin): focus = origin
     default: focus = nil
     }
   }
@@ -252,8 +256,10 @@ import Observation
   let traceStore: TraceStore
   init(
     path: String = Fleet.path, notifications: DeploymentNotifications = .shared,
-    store: JobStore = JobStore(), traces: TraceStore = TraceStore()
+    store: JobStore = JobStore(), traces: TraceStore = TraceStore(),
+    explorerDefaults: UserDefaults = .standard
   ) {
+    self.explorerDefaults = explorerDefaults
     fleetPath = path
     self.notifications = notifications
     self.store = store

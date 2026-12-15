@@ -16,20 +16,20 @@ struct MachineToolbar: ToolbarContent {
       }
       if focus == .history {
         ToolbarItem(placement: .primaryAction) {
-          Button("Builds", systemImage: "hammer") { model.focus = .builds }
+          Button("Builds", systemImage: "hammer") { model.explore(.builds) }
             .labelStyle(.titleAndIcon).help("Show saved builds and failures")
         }
       }
       if focus == .disk, model.nixProfile != nil {
         ToolbarItem(placement: .primaryAction) {
-          Button("Nix Store", systemImage: "shippingbox") { model.focus = .store(fromDisk: true) }
+          Button("Nix Store", systemImage: "shippingbox") { model.explore(.store) }
             .labelStyle(.titleAndIcon).help("Preview space held by generations")
         }
       }
       if focus == .history, model.nixProfile != nil {
         ToolbarItem(placement: .primaryAction) {
           Button("Nix Generations", systemImage: "square.stack.3d.up") {
-            model.focus = .generations
+            model.explore(.generations)
           }.labelStyle(.titleAndIcon).help("Compare generations and inspect dependencies")
         }
       }
@@ -156,7 +156,7 @@ struct MachineToolbar: ToolbarContent {
       if !running && model.canPreviewSync {
         Divider().frame(height: 16).overlay(.white.opacity(0.35))
         Menu {
-          Button("Preview Sync", systemImage: "list.bullet.rectangle") { model.focus = .plan }
+          Button("Preview Sync", systemImage: "list.bullet.rectangle") { model.explore(.preview) }
         } label: {
           Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(.white)
             .frame(width: 30, height: 36).contentShape(.rect)

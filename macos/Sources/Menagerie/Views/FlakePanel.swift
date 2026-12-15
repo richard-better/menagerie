@@ -78,7 +78,7 @@ struct FlakePanel: View {
           Button("Cancel") { preparing?.cancel() }
         } else {
           Button("Inspect Inputs", systemImage: "point.3.connected.trianglepath.dotted") {
-            model.focus = .inputGraph
+            model.explore(.inputs)
           }.labelStyle(.titleAndIcon).help("Inspect the lock graph and nixpkgs pins")
           if state.checking { ProgressView().controlSize(.small).help("Checking GitHub") }
           Button("Check Again", systemImage: "arrow.clockwise") {

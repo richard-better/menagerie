@@ -24,15 +24,9 @@ struct ConfigurationSection: View {
           }.lineLimit(1).truncationMode(.middle)
           Spacer()
           if model.nixProfile != nil {
-            Button {
-              model.focus = .options
-            } label: {
-              HStack {
-                Text("Options")
-                Image(systemName: "chevron.right").font(.caption)
-              }
-            }.buttonStyle(.glass).controlSize(.large).fixedSize()
-              .help("Search evaluated configuration options")
+            Button("Explore", systemImage: "safari") { model.explore() }
+              .labelStyle(.titleAndIcon).buttonStyle(.glass).controlSize(.large).fixedSize()
+              .help("Open Nix Explorer")
           }
           Button {
             model.focus = .inputs
