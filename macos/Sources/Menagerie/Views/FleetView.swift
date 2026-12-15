@@ -96,6 +96,13 @@ struct FleetView: View {
   }
   @ViewBuilder private var content: some View {
     switch model.focus {
+    case .inputs:
+      if let fleet = model.fleet, let repo = fleet.repoPath {
+        FlakePanel(model: model, state: model.flakes, repo: repo, branch: fleet.branch)
+          .id([repo, fleet.branch]).transition(.opacity)
+      } else {
+        Text("Add a repo to your fleet file.").padding()
+      }
     case .history:
       HistoryPanel(model: model).padding(.horizontal, Self.titleInset)
         .transition(.opacity)
@@ -127,6 +134,7 @@ struct FleetView: View {
   private var isDark: Bool { model.focus == .terminal || model.focus == .sync }
   private var title: String {
     switch model.focus {
+    case .inputs: "Flake Updates"
     case .history: "History"
     case .disk: "Disk"
     case .terminal: "Terminal"
@@ -146,6 +154,9 @@ struct FleetView: View {
       let scan = report.last
     {
       return "\(model.selected) · \(diskScanText(scan, report: report))"
+    }
+    if model.focus == .inputs, let fleet = model.fleet, let repo = fleet.repoPath {
+      return URL(fileURLWithPath: repo).lastPathComponent + " · " + fleet.branch
     }
     if model.focus != nil { return model.selected }
     guard let machine = model.fleet?.machines[model.selected] else { return "" }

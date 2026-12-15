@@ -57,10 +57,14 @@ struct MachineColumn: View {
             model.updated.map {
               "Checked \($0.formatted(.relative(presentation: .named))). Check again now."
             } ?? "Check every machine now")
+        if model.fleet?.repoPath != nil {
+          Button("Flake Updates", systemImage: "shippingbox") { model.focus = .inputs }
+            .help("Check for flake input updates")
+        }
         Button("Edit Fleet File", systemImage: "list.bullet.rectangle", action: model.editFleet)
           .help("Edit the fleet file")
       }
-      // One glass capsule holding both, like a toolbar group.
+      // One glass capsule holding the fleet actions, like a toolbar group.
       .labelStyle(.iconOnly).buttonStyle(FooterButtonStyle())
       .glassEffect(.regular.interactive(), in: .capsule)
       .padding(14)
@@ -105,7 +109,7 @@ private struct FooterButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(.system(size: 15, weight: .medium))
-      .frame(width: 40, height: 36).contentShape(.rect)
+      .frame(width: 38, height: 36).contentShape(.rect)
       .opacity(configuration.isPressed ? 0.5 : 1)
   }
 }

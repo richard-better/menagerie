@@ -71,6 +71,10 @@ struct MachineToolbar: ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
           Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
             .help("Check the fleet again now")
+          if model.fleet?.repoPath != nil {
+            Button("Flake Updates", systemImage: "shippingbox") { model.focus = .inputs }
+              .help("Check for flake input updates")
+          }
           Button("Edit Fleet File", systemImage: "list.bullet.rectangle", action: model.editFleet)
             .help("Edit the fleet file")
         }
