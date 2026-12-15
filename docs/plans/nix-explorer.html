@@ -1,0 +1,1225 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Menagerie · Nix studies</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+    }
+    #nix {
+      font:
+        13px/1.45 -apple-system,
+        BlinkMacSystemFont,
+        system-ui,
+        sans-serif;
+      max-width: 1040px;
+      margin: auto;
+      color: var(--foreground, CanvasText);
+      font-variant-numeric: tabular-nums;
+    }
+    button,
+    select {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      cursor: pointer;
+    }
+    button:hover {
+      background: color-mix(in srgb, currentColor 7%, transparent);
+    }
+    button:focus-visible,
+    select:focus-visible {
+      outline: 2px solid currentColor;
+    }
+    button {
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+    nav,
+    header,
+    .line,
+    .pair,
+    .flow,
+    footer,
+    .seg {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    nav,
+    footer {
+      padding: 9px 0;
+      flex-wrap: wrap;
+    }
+    nav button[aria-pressed="true"] {
+      background: var(--secondary, ButtonFace);
+      font-weight: 650;
+      box-shadow: inset 0 0 0 1px var(--border, GrayText);
+    }
+    small,
+    footer,
+    nav {
+      font-size: 12px;
+    }
+    .push {
+      margin-left: auto;
+    }
+    .window {
+      --bg: light-dark(#f7f8f4, #1b231f);
+      --ink: light-dark(#1d2621, #f0eee8);
+      --soft: light-dark(#5c6862, #a2aea6);
+      --tile: light-dark(#e6ebe3, #29362f);
+      --sel: light-dark(#d1dfce, #324b3a);
+      --sage: light-dark(#3f6b48, #abd6ae);
+      --warn: light-dark(#94600f, #ebbc6c);
+      --rule: light-dark(#dce2da, #334139);
+      --blue: light-dark(#426e9b, #83b1dc);
+      --pink: light-dark(#985976, #d69cb8);
+      --violet: light-dark(#746396, #b8abe2);
+      color-scheme: light dark;
+      color: var(--ink);
+      background: var(--bg);
+      border-radius: 19px;
+      border: 1px solid var(--rule);
+      overflow: hidden;
+    }
+    .window.dark {
+      color-scheme: dark;
+    }
+    .window.light {
+      color-scheme: light;
+    }
+    header {
+      padding: 15px 19px;
+      gap: 13px;
+    }
+    .lights {
+      display: flex;
+      gap: 6px;
+      margin-right: 5px;
+    }
+    .lights i {
+      width: 11px;
+      height: 11px;
+      background: #ff6159;
+      border-radius: 50%;
+    }
+    .lights i:nth-child(2) {
+      background: #ffbd44;
+    }
+    .lights i:last-child {
+      background: #29c840;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 15px;
+      line-height: 1.2;
+    }
+    h2 {
+      font-size: 16px;
+      letter-spacing: -0.3px;
+      margin: 17px 0 7px;
+    }
+    small,
+    .soft,
+    .pair span:first-child {
+      color: var(--soft);
+    }
+    small {
+      display: block;
+    }
+    header button,
+    .pill,
+    select {
+      background: var(--tile);
+      border-radius: 24px;
+      padding: 7px 13px;
+      font-weight: 550;
+      font-size: 12px;
+    }
+    main {
+      padding: 4px 23px 20px;
+      min-height: 426px;
+    }
+    .line,
+    .pair {
+      padding: 9px 5px;
+      width: 100%;
+      text-align: left;
+      overflow-wrap: anywhere;
+      gap: 12px;
+    }
+    .line + .line,
+    .pair + .pair {
+      border-top: 1px solid var(--rule);
+      border-radius: 0;
+    }
+    .line > div:first-child,
+    .line > span:first-child {
+      flex: 1;
+    }
+    .pair {
+      justify-content: space-between;
+    }
+    .pair > *:last-child {
+      text-align: right;
+    }
+    .line b {
+      font-weight: 550;
+    }
+    .go:after {
+      content: "›";
+      font-size: 19px;
+      color: var(--soft);
+      line-height: 1;
+    }
+    .seg {
+      background: var(--tile);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+      width: fit-content;
+      flex-wrap: wrap;
+    }
+    .seg button {
+      font-size: 12px;
+      padding: 4px 12px;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--bg);
+      box-shadow: 0 1px 3px #0002;
+      font-weight: 600;
+    }
+    .flow {
+      flex-wrap: wrap;
+      justify-content: space-between;
+      margin: 9px 0;
+    }
+    .big {
+      font-size: 27px;
+      font-weight: 600;
+      letter-spacing: -1px;
+    }
+    .meter {
+      display: flex;
+      gap: 3px;
+      height: 13px;
+      margin: 12px 0;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    .meter i {
+      background: var(--sage);
+    }
+    .dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+    .sage {
+      color: var(--sage);
+    }
+    .warn {
+      color: var(--warn);
+    }
+    .split {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 24px;
+      align-items: center;
+    }
+    .ring {
+      position: relative;
+      text-align: center;
+    }
+    .ring svg {
+      display: block;
+      width: 100%;
+      max-width: 320px;
+      margin: auto;
+    }
+    .center {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      align-content: center;
+      pointer-events: none;
+    }
+    .box {
+      padding: 14px 16px;
+      background: var(--tile);
+      border-radius: 12px;
+      margin: 12px 0;
+      overflow-wrap: anywhere;
+    }
+    code,
+    pre {
+      font:
+        12px/1.7 ui-monospace,
+        Menlo,
+        monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    pre {
+      margin: 0;
+    }
+    .branch {
+      position: relative;
+      padding: 0 0 17px 24px;
+    }
+    .branch:before {
+      content: "";
+      position: absolute;
+      top: 10px;
+      bottom: -10px;
+      left: 6px;
+      width: 2px;
+      background: var(--sage);
+    }
+    .branch:last-child:before {
+      display: none;
+    }
+    .branch:after {
+      content: "";
+      position: absolute;
+      top: 4px;
+      left: 1px;
+      width: 8px;
+      height: 8px;
+      border: 2px solid var(--sage);
+      border-radius: 50%;
+      background: var(--bg);
+    }
+    .branch:last-child:after {
+      background: var(--sage);
+    }
+    .track {
+      background: var(--tile);
+      height: 9px;
+      border-radius: 3px;
+      width: 30%;
+      overflow: hidden;
+    }
+    .track i {
+      display: block;
+      height: 100%;
+      background: var(--blue);
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 0;
+    }
+    input {
+      accent-color: var(--sage);
+    }
+    footer {
+      justify-content: space-between;
+      color: var(--muted-foreground, GrayText);
+    }
+    footer button {
+      color: var(--foreground, CanvasText);
+    }
+    #topics {
+      gap: 3px;
+      padding-top: 0;
+    }
+    #topics button {
+      padding: 5px 9px;
+    }
+    @media (max-width: 550px) {
+      .split {
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+      .ring svg {
+        max-width: 220px;
+      }
+      .lights {
+        display: none;
+      }
+      header {
+        padding: 13px;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      main {
+        padding: 0 14px 15px;
+      }
+      .line,
+      .pair {
+        gap: 7px;
+        font-size: 12px;
+      }
+      .big {
+        font-size: 23px;
+      }
+      nav {
+        gap: 3px;
+      }
+      nav button {
+        padding: 6px;
+      }
+      header .push {
+        max-width: 100%;
+      }
+      .seg button {
+        padding: 5px 8px;
+      }
+      .pair span:first-child {
+        min-width: 28%;
+      }
+    }
+  </style>
+  <div id="nix">
+    <nav id="groups" aria-label="Concept groups"></nav>
+    <nav id="topics" aria-label="Screens"></nav>
+    <section class="window dark">
+      <header>
+        <div class="lights"><i></i><i></i><i></i></div>
+        <div id="heading"></div>
+        <div class="push" id="action"></div>
+      </header>
+      <main id="screen" aria-live="polite"></main>
+    </section>
+    <footer>
+      <span id="count"></span><button id="theme">Light appearance</button>
+      <div>
+        <button id="prev" aria-label="Previous screen">‹</button
+        ><button id="next">Next ›</button>
+      </div>
+    </footer>
+  </div>
+  <script>
+    const groups = [
+      "Changes",
+      "Packages",
+      "Storage",
+      "Builds",
+      "Configuration",
+      "Fleet",
+      "Development",
+    ];
+    const names = [
+      ["System diff", "Generations", "Activation"],
+      ["Inventory", "Why installed?", "Derivation"],
+      ["Store", "Roots", "Cleanup"],
+      ["Build plan", "Caches", "Failure"],
+      ["Inputs", "Outputs", "Options", "Checks"],
+      ["Rollout", "Versions", "Nix settings", "Integrity"],
+      ["Dev shell", "Overlays", "Build times", "Reproducibility"],
+    ];
+    const titles = names.flat(),
+      $ = (id) => document.getElementById(id);
+    let page = 0,
+      mode = 0,
+      selected = 0,
+      keep = [false, false, true, true],
+      historyStack = [];
+    const colors = ["sage", "blue", "violet", "pink", "soft"];
+    const dot = (i) =>
+      '<i class="dot" style="background:var(--' + colors[i] + ')"></i>';
+    const btn = (t, i) =>
+      '<button class="pill" data-page="' + i + '">' + t + " ›</button>";
+    const small = (t) => "<small>" + t + "</small>",
+      h = (t) => "<h2>" + t + "</h2>",
+      box = (t) => '<div class="box">' + t + "</div>";
+    const pair = (a, b) =>
+      '<div class="pair"><span>' + a + "</span><span>" + b + "</span></div>";
+    const pairs = (a) => a.map((x) => pair(...x)).join("");
+    const flow = (a, b) => '<div class="flow">' + a + b + "</div>";
+    const big = (a, b) =>
+      '<div><div class="big">' + a + "</div>" + small(b) + "</div>";
+    const row = (a, b, c = "", target = null) => {
+      let tag = target === null ? "div" : "button";
+      return (
+        "<" +
+        tag +
+        ' class="line ' +
+        (target === null ? "" : "go") +
+        '" ' +
+        (target === null ? "" : 'data-page="' + target + '"') +
+        "><div><b>" +
+        a +
+        "</b>" +
+        small(c) +
+        "</div><span>" +
+        b +
+        "</span></" +
+        tag +
+        ">"
+      );
+    };
+    const rows = (a) => a.map((x) => row(...x)).join("");
+    const choices = (arr, value, key) =>
+      arr
+        .map(
+          (t, i) =>
+            "<button data-" +
+            key +
+            '="' +
+            i +
+            '" aria-pressed="' +
+            (value === i) +
+            '">' +
+            t +
+            "</button>",
+        )
+        .join("");
+    const seg = (a) =>
+      '<div class="seg">' + choices(a, mode, "mode") + "</div>";
+    const meter = (values) =>
+      '<div class="meter">' +
+      values
+        .map(
+          (v, i) =>
+            '<i style="flex:' +
+            v +
+            ";background:var(--" +
+            colors[i] +
+            ')"></i>',
+        )
+        .join("") +
+      "</div>";
+    const path = (a) =>
+      a
+        .map(
+          ([name, reason]) =>
+            '<div class="branch"><b>' +
+            name +
+            "</b>" +
+            small(reason) +
+            "</div>",
+        )
+        .join("");
+    const bar = (a, n, b) =>
+      '<div class="line"><span>' +
+      a +
+      '</span><div class="track"><i style="width:' +
+      n +
+      '%"></i></div>' +
+      b +
+      "</div>";
+    const code = (s) => box("<pre>" + s + "</pre>");
+    const screens = [
+      () =>
+        flow(
+          "<b>#184 &nbsp; → &nbsp; Built candidate</b>",
+          small("a7c12f4 · Not activated"),
+        ) +
+        flow(
+          big("+214 MiB", "System closure"),
+          big("12", "Updated"),
+          big("3", "Added"),
+          big("2", "Removed"),
+        ) +
+        meter([12, 3, 2]) +
+        flow(seg(["Updated", "Added", "Removed"]), small("By size change")) +
+        rows(
+          [
+            [
+              ["jellyfin-ffmpeg", "+142 MiB", "6.0.1 → 7.0.2", 4],
+              ["jellyfin", "+48 MiB", "10.9.11 → 10.10.3", 14],
+              ["linux", "+19 MiB", "6.6.68 → 6.6.71"],
+              ["mesa", "+11 MiB", "24.2.6 → 24.3.2"],
+              ["openssl", "−4 MiB", "3.3.2 → 3.3.3"],
+            ],
+            [
+              ["libvpl", "+8 MiB", "2.13.0"],
+              ["libva-utils", "+4 MiB", "2.22.0"],
+              ["intel-gmmlib", "+3 MiB", "22.5.4"],
+            ],
+            [
+              ["ffmpeg-headless", "−26 MiB", "6.1.2"],
+              ["libmfx", "−5 MiB", "23.2.2"],
+            ],
+          ][mode],
+        ) +
+        (mode === 0 ? small("Largest five of 12 updates") : ""),
+      () =>
+        flow(seg(["System", "Home Manager"]), small("Profile history")) +
+        rows(
+          (mode
+            ? [
+                ["#63", "Current", "Update shell aliases"],
+                ["#62", "Yesterday", "Pin Neovim"],
+                ["#61", "8 Dec", "Enable direnv"],
+              ]
+            : [
+                ["#184", "Running", "9 Dec · Back up the media library"],
+                ["#183", "8 Dec", "Enable hardware transcoding"],
+                ["#182", "5 Dec", "Update nixpkgs"],
+                ["#181", "1 Dec", "Pin the kernel"],
+                ["#180", "24 Nov", "Move media to the NAS"],
+              ]
+          ).map(([a, b, c]) => [a, b, c]),
+        ) +
+        h("Rollback preview") +
+        box(
+          mode
+            ? "#63 → #62 · Restore the previous home profile."
+            : "#184 → #183 · The backup timer would no longer be configured.",
+        ) +
+        small(
+          "A generation restores configuration. It cannot undo changes to application data.",
+        ),
+      () =>
+        h("After switching") +
+        rows([
+          [
+            "jellyfin.service",
+            "Restart",
+            "New executable and media libraries",
+            4,
+          ],
+          ["restic-backups-media.timer", "Reload", "Schedule changed"],
+          ["tailscaled.service", "Unchanged", "Remote access"],
+          [
+            "Linux 6.6.71",
+            '<span class="warn">Reboot</span>',
+            "Running kernel 6.6.68",
+          ],
+        ]) +
+        h("Aftercare") +
+        pairs([
+          ["Agent", "Wait for the new revision"],
+          ["Jellyfin", "Check /health for 90 s"],
+          ["Recovery generation", "#184"],
+        ]) +
+        small(
+          "Example NixOS activation preview. Hooks can have additional effects.",
+        ),
+      () =>
+        flow(
+          seg(["System", "Home", "User profile"]),
+          btn("Compare machines", 17),
+        ) +
+        h(
+          [
+            "System closure",
+            "Home Manager packages",
+            "Installed with nix profile",
+          ][mode],
+        ) +
+        rows(
+          [
+            [
+              ["jellyfin", "10.9.11", "Service · Media server"],
+              ["jellyfin-ffmpeg", "6.0.1", "Dependency · 182 MiB"],
+              ["libx264", "164", "Dependency · 2.4 MiB"],
+              ["linux", "6.6.68", "Kernel"],
+              ["openssh", "9.9p1", "System service"],
+              ["restic", "0.17.3", "Backup service"],
+            ],
+            [
+              ["fish", "3.7.1", "programs.fish.enable"],
+              ["git", "2.47.1", "programs.git.enable"],
+              ["neovim", "0.10.2", "home.packages"],
+              ["ripgrep", "14.1.1", "home.packages"],
+            ],
+            [
+              ["nix-tree", "0.5.0", "nixpkgs#nix-tree"],
+              ["jq", "1.7.1", "nixpkgs#jq"],
+            ],
+          ][mode],
+        ),
+      () =>
+        flow(
+          seg(["Runtime", "Build inputs"]),
+          small("Candidate · x86_64-linux"),
+        ) +
+        h(mode ? "Why does FFmpeg need nasm?" : "Why is libx264 here?") +
+        box(
+          path(
+            mode
+              ? [
+                  ["jellyfin-ffmpeg-7.0.2.drv", "Native build input"],
+                  ["nasm-2.16.03.drv", "Assembler for x86 optimizations"],
+                ]
+              : [
+                  ["nixos-system-homeserver", "System closure"],
+                  ["unit-jellyfin.service", "ExecStart"],
+                  ["jellyfin-10.10.3", "Wrapped server executable"],
+                  ["jellyfin-ffmpeg-7.0.2", "lib/libavcodec.so.61"],
+                  ["libx264-164", "lib/libx264.so.164"],
+                ],
+          ),
+        ) +
+        flow(
+          small(
+            mode
+              ? "Build graph · derivations"
+              : "One reference path · installed files",
+          ),
+          btn("FFmpeg derivation", 5),
+        ),
+      () =>
+        h("jellyfin-ffmpeg-7.0.2.drv") +
+        pairs([
+          ["Platform", "x86_64-linux"],
+          ["Builder", "bash · generic builder"],
+          ["Outputs", "out · dev · doc"],
+          ["Input derivations", "86"],
+          ["Source", "ffmpeg-7.0.2.tar.xz"],
+        ]) +
+        h("Selected build flags") +
+        code("--enable-libx264\n--enable-vaapi\n--enable-libvpl") +
+        flow(btn("Overlay origin", 21), btn("Build plan", 9)),
+      () => {
+        let values = [12.4, 8.6, 6.1, 4.9],
+          labels = [
+            "Running system",
+            "Older systems only",
+            "Other live paths",
+            "Unreferenced",
+          ],
+          offset = 0;
+        let arcs = values
+          .map((v, i) => {
+            let n = (v / 32) * 100,
+              s =
+                '<circle cx="150" cy="150" r="115" pathLength="100" fill="none" stroke="var(--' +
+                colors[i] +
+                ')" stroke-width="' +
+                (selected === i ? 45 : 33) +
+                '" stroke-dasharray="' +
+                (n - 0.5) +
+                ' 100" stroke-dashoffset="' +
+                -offset +
+                '" transform="rotate(-90 150 150)" data-select="' +
+                i +
+                '" style="cursor:pointer"/>';
+            offset += n;
+            return s;
+          })
+          .join("");
+        return (
+          '<div class="split"><div class="ring"><svg viewBox="0 0 300 300" aria-label="Store by retention">' +
+          arcs +
+          '</svg><div class="center">' +
+          big("32 GiB", "Store · NAR size") +
+          "</div></div><div>" +
+          h("What keeps it here?") +
+          labels
+            .map(
+              (t, i) =>
+                '<button class="line" data-select="' +
+                i +
+                '" style="' +
+                (i === selected
+                  ? "background:var(--sel);border-radius:8px"
+                  : "") +
+                '"><span>' +
+                dot(i) +
+                t +
+                "</span>" +
+                values[i] +
+                " GiB</button>",
+            )
+            .join("") +
+          "</div></div>" +
+          box(
+            [
+              "#184 reaches 12.4 GiB, including paths shared with older generations.",
+              "8.6 GiB is reachable only from older system generations. Some paths are shared between them.",
+              "User profiles, development shells and other roots keep these paths live.",
+              "No live root reaches these paths in this scan. Physical space recovered can differ.",
+            ][selected],
+          ) +
+          flow(btn("Inspect roots", 7), btn("Preview cleanup", 8))
+        );
+      },
+      () =>
+        h("Garbage collection roots") +
+        rows([
+          ["system-184-link", "12.4 GiB", "Current · /nix/var/nix/profiles", 1],
+          ["system-183-link", "12.1 GiB", "Previous system", 1],
+          ["home-manager-63-link", "3.8 GiB", "User profile"],
+          ["result", "1.6 GiB", "~/src/media/result"],
+          ["nix-direnv", "842 MiB", "~/src/site/.direnv"],
+        ]) +
+        box(
+          "Each size includes dependencies. Shared paths count toward several roots.",
+        ) +
+        btn("Store breakdown", 6),
+      () => {
+        let extra =
+          keep.reduce((n, k, i) => n + (k ? [3, 2, 1.3, 1.1][i] : 0), 0) +
+          (keep[2] && keep[3] ? 1.2 : 0);
+        return (
+          flow(
+            big(
+              (4.9 + extra).toFixed(1) + " GiB",
+              "Estimated collectible NAR size",
+            ),
+            big(5 - keep.filter(Boolean).length, "Generations kept"),
+          ) +
+          meter([32 - 4.9 - extra, 4.9 + extra]) +
+          h("Remove these generations") +
+          small("#184 is running and will be kept.") +
+          [
+            "#183 · Hardware transcoding",
+            "#182 · Update nixpkgs",
+            "#181 · Pin the kernel",
+            "#180 · Move media to the NAS",
+          ]
+            .map(
+              (t, i) =>
+                '<label><input type="checkbox" data-keep="' +
+                i +
+                '" ' +
+                (keep[i] ? "checked" : "") +
+                ">" +
+                t +
+                "</label>",
+            )
+            .join("") +
+          box(
+            "4.9 GiB already unreferenced + " +
+              extra.toFixed(1) +
+              " GiB from this selection. Shared paths counted once.",
+          ) +
+          small(
+            "Simulation only · Removing generations loses those rollback points.",
+          )
+        );
+      },
+      () =>
+        flow(
+          big("428 MiB", "Download"),
+          big("1.3 GiB", "Unpacked downloads"),
+          big("3", "To build"),
+        ) +
+        h("Build locally") +
+        rows([
+          [
+            "jellyfin-ffmpeg",
+            "x86_64-linux",
+            "Custom flags · no substitute",
+            5,
+          ],
+          ["unit-jellyfin.service", "Local", "Generated unit"],
+          ["nixos-system-homeserver", "Local", "System output"],
+        ]) +
+        h("Fetch from caches") +
+        bar("cache.nixos.org", 84, "360 MiB") +
+        bar("media.cachix.org", 16, "68 MiB") +
+        flow(
+          small("Dry run · availability can change"),
+          btn("Inspect caches", 10),
+        ),
+      () =>
+        h("Substituters") +
+        rows([
+          ["cache.nixos.org", "Priority 40", "82 available paths · signed"],
+          ["media.cachix.org", "Priority 50", "6 available paths · signed"],
+        ]) +
+        h("No substitute") +
+        box(
+          "<b>jellyfin-ffmpeg-7.0.2</b>" +
+            small("No matching output found in either cache."),
+        ) +
+        h("Eligible builders") +
+        pairs([
+          ["homeserver", "Local · 8 jobs"],
+          ["studio", "aarch64-darwin · incompatible"],
+        ]) +
+        btn("Inspect build inputs", 4),
+      () =>
+        flow(
+          '<b class="warn">Build failed</b>',
+          small("Previous attempt · 2m 14s"),
+        ) +
+        h("jellyfin-ffmpeg-7.0.2") +
+        code(
+          "configure: error: libvpl not found using pkg-config\nERROR: libvpl requested but not found",
+        ) +
+        h("Blocked outputs") +
+        path([
+          ["jellyfin-ffmpeg", "Builder exited with code 1"],
+          ["jellyfin.service", "Requires FFmpeg"],
+          ["nixos-system-homeserver", "Activation never started"],
+        ]) +
+        flow(btn("Build flags", 5), btn("Configuration", 14)),
+      () =>
+        flow(seg(["Locked", "Proposed"]), btn("Outputs", 13)) +
+        h("nixpkgs") +
+        box(
+          path([
+            ["fleet", "flake.lock"],
+            [
+              "nixpkgs · " + (mode ? "91d8b27" : "cc4102a"),
+              "github:NixOS/nixpkgs/nixos-unstable",
+            ],
+            ["home-manager → nixpkgs", "Follows the root input"],
+            ["nix-darwin → nixpkgs", "Follows the root input"],
+          ]),
+        ) +
+        h("Independent pins") +
+        row("media → nixpkgs", "2f42c65", "Separate revision · stable branch") +
+        flow(
+          small(
+            mode ? "One lock node changes" : "Two distinct nixpkgs revisions",
+          ),
+          btn("Fleet impact", 16),
+        ),
+      () =>
+        flow(seg(["Machines", "Packages", "Dev shells"]), small("flake.nix")) +
+        h(
+          [
+            "Configurations",
+            "packages.x86_64-linux",
+            "devShells.aarch64-darwin",
+          ][mode],
+        ) +
+        rows(
+          [
+            [
+              ["homeserver", "NixOS", "x86_64-linux", 14],
+              ["studio", "nix-darwin", "aarch64-darwin"],
+              ["richard@travel", "Home Manager", "aarch64-linux"],
+            ],
+            [
+              ["default", "menagerie-agent", "x86_64-linux"],
+              ["media-tools", "Wrapper scripts", "x86_64-linux"],
+            ],
+            [
+              ["default", "Rust · Zig · pkg-config", "nix develop", 20],
+              ["docs", "mdBook · just", "nix develop .#docs"],
+            ],
+          ][mode],
+        ) +
+        h("Other outputs") +
+        pairs([
+          ["overlays", "default · media"],
+          ["nixosModules", "agent · backup"],
+          ["formatter", "nixfmt"],
+        ]),
+      () =>
+        flow(seg(["Value", "Definitions"]), small("NixOS · Candidate")) +
+        h("services.jellyfin.package") +
+        (mode
+          ? rows([
+              ["hosts/homeserver/media.nix", "Line 18", "Winning definition"],
+              ["jellyfin.nix", "Default", "NixOS module · lower priority"],
+            ]) +
+            code(
+              "18  services.jellyfin.package =\n19    pkgs.jellyfin.override {\n20      ffmpeg = pkgs.jellyfin-ffmpeg;\n21    };",
+            )
+          : pairs([
+              ["Evaluated value", "jellyfin-10.10.3"],
+              ["Type", "package"],
+              ["Defined in", "hosts/homeserver/media.nix:18"],
+            ]) +
+            h("Related options") +
+            pairs([
+              ["enable", "true"],
+              ["openFirewall", "false"],
+              ["dataDir", "/var/lib/jellyfin"],
+            ])) +
+        box("Source positions appear where the module system provides them."),
+      () =>
+        h("Flake checks") +
+        rows([
+          ["Output schema", "Passed", "Evaluation"],
+          ["checks.x86_64-linux.agent", "Passed", "32 s · test build"],
+          [
+            "checks.x86_64-linux.media",
+            '<span class="warn">Failed</span>',
+            "Dependency failed",
+            11,
+          ],
+          [
+            "checks.aarch64-darwin.format",
+            "Skipped",
+            "No compatible builder in this run",
+          ],
+        ]) +
+        h("Evaluation warning") +
+        code(
+          "The option services.example.oldName has been renamed to services.example.name.",
+        ) +
+        small("Checks cover the outputs and platforms evaluated in this run."),
+      () =>
+        flow(seg(["Plan", "After first host"]), small("main · a7c12f4")) +
+        h("First machine") +
+        row(
+          "homeserver",
+          mode ? "Health check failed" : "3 builds",
+          "NixOS · Jellyfin",
+          mode ? 2 : 9,
+        ) +
+        h("Then") +
+        rows([
+          [
+            "studio",
+            mode ? "Paused" : "86 MiB",
+            "nix-darwin · 2 packages change",
+          ],
+          ["travel", "Offline", "Home Manager · retry when available"],
+        ]) +
+        h("No system change") +
+        row("greenhouse", "Skip", "Same evaluated output path") +
+        box(
+          mode
+            ? "Jellyfin did not recover within 90 seconds. #184 remains available for rollback."
+            : "Check the running revision and Jellyfin before continuing to studio.",
+        ),
+      () =>
+        flow(seg(["Nix", "Git", "OpenSSL"]), small("Reported versions")) +
+        h(
+          [
+            "Nix client and daemon",
+            "Git on PATH",
+            "OpenSSL in system closures",
+          ][mode],
+        ) +
+        rows(
+          [
+            [
+              ["homeserver", "2.32.1 / 2.32.1", "NixOS"],
+              ["studio", "2.32.1 / 2.31.2", "nix-darwin"],
+              ["travel", "2.30.2 / unknown", "Last seen yesterday"],
+            ],
+            [
+              ["homeserver", "2.47.1", "System"],
+              ["studio", "2.48.0", "Home Manager"],
+              ["travel", "2.46.2", "Last seen yesterday"],
+            ],
+            [
+              ["homeserver", "3.3.2 · 3.0.15", "Two versions"],
+              ["studio", "3.3.3", "System"],
+              ["travel", "Unknown", "No system profile inspected"],
+            ],
+          ][mode],
+        ) +
+        h("Configuration revisions") +
+        pairs([
+          ["homeserver · studio", "cc4102a"],
+          ["travel", "e29a507 · last seen"],
+        ]),
+      () =>
+        h("Nix 2.32.1") +
+        pairs([
+          ["Store", "daemon · /nix/store"],
+          ["System", "x86_64-linux"],
+          ["Experimental features", "nix-command · flakes"],
+          ["Sandbox", "Enabled"],
+          ["Max jobs", "8"],
+          ["Cores per job", "2"],
+          ["Keep derivations", "Yes"],
+          ["Keep outputs", "No"],
+        ]) +
+        flow(
+          small("Selected client settings · daemon policy may differ"),
+          btn("Caches", 10),
+        ),
+      () =>
+        h("Store verification") +
+        flow(
+          big("1,482", "Paths checked"),
+          big("1", "Content mismatch"),
+          big("0", "Unreadable"),
+        ) +
+        meter([1481, 1]) +
+        h("Needs inspection") +
+        box(
+          '<b class="warn">ripgrep-14.1.1</b>' +
+            small("Recorded NAR hash differs from the current contents.") +
+            pairs([
+              ["Expected", "sha256-Gst2…eQ="],
+              ["Found", "sha256-Wjk7…DQ="],
+            ]),
+        ) +
+        h("Scope") +
+        pairs([
+          ["Last check", "Today, 08:14"],
+          ["Coverage", "Running system closure"],
+          ["Signature trust", "Checked separately"],
+        ]),
+      () =>
+        flow(
+          seg(["Tools", "Environment"]),
+          small("devShells.aarch64-darwin.default"),
+        ) +
+        h("menagerie · nix develop") +
+        (mode
+          ? pairs([
+              ["PATH", "5 entries added"],
+              ["PKG_CONFIG_PATH", "2 entries added"],
+              ["RUST_SRC_PATH", "Set by the shell"],
+              ["DEVELOPER_DIR", "Inherited"],
+            ]) +
+            box(
+              "Values hidden. Shell hooks can modify the environment at startup.",
+            )
+          : rows([
+              ["zig", "0.17.1", "Pinned toolchain"],
+              ["rustc", "1.83.0", "From nixpkgs"],
+              ["cargo", "1.83.0", "From nixpkgs"],
+              ["pkg-config", "0.29.2", "Build tool"],
+            ]) +
+            h("Provided by the host") +
+            row("Swift", "6.4", "Xcode toolchain")),
+      () =>
+        h("Where did this FFmpeg come from?") +
+        box(
+          path([
+            ["nixpkgs · 91d8b27", "Base package set"],
+            ["overlays.media", "overlays/media.nix · explicit attribution"],
+            ["jellyfin-ffmpeg", "Added libvpl and VA-API support"],
+            [
+              "services.jellyfin.package",
+              "hosts/homeserver/media.nix · line 18",
+            ],
+          ]),
+        ) +
+        small(
+          "This flake exports provenance. Without it, an overlay’s origin may be unknown.",
+        ) +
+        flow(btn("Option definitions", 14), btn("Build flags", 5)),
+      () =>
+        flow(
+          seg(["Wall time", "Downloads"]),
+          small("Last five completed syncs"),
+        ) +
+        h(mode ? "Transferred from caches" : "Time to activate") +
+        (mode
+          ? [
+              ["#184", 20, "84 MiB"],
+              ["#183", 100, "420 MiB"],
+              ["#182", 75, "315 MiB"],
+              ["#181", 10, "42 MiB"],
+              ["#180", 50, "210 MiB"],
+            ]
+          : [
+              ["#184", 12, "32 s"],
+              ["#183", 100, "4m 26s"],
+              ["#182", 42, "1m 52s"],
+              ["#181", 9, "24 s"],
+              ["#180", 30, "1m 20s"],
+            ]
+        )
+          .map((x) => bar(...x))
+          .join("") +
+        h("#183 · Hardware transcoding") +
+        box(
+          mode
+            ? "FFmpeg and its dependencies accounted for 318 MiB of the 420 MiB fetched."
+            : "FFmpeg took 3m 37s to build. Other jobs overlapped it for 41s.",
+        ) +
+        small("Recorded by Menagerie during sync"),
+      () =>
+        h("Compare independent builds") +
+        row(
+          "menagerie-agent",
+          "x86_64-linux",
+          "Same derivation · two builders",
+        ) +
+        pairs([
+          ["homeserver", "sha256-h4mK…Og="],
+          ["builder-02", "sha256-h4mK…Og="],
+        ]) +
+        box(
+          "<b>Matching output</b>" +
+            small("Both builds produced the same NAR hash for out."),
+        ) +
+        h("Other outputs") +
+        row(
+          "media-tools",
+          '<span class="warn">Mismatch</span>',
+          "Different NAR hashes · inspect generated files",
+        ) +
+        small("Matching results apply to the runs compared here."),
+    ];
+    const actions = [
+      2, 0, 16, 4, 5, 9, 8, 6, 7, 10, 9, 5, 16, 15, 12, 11, 0, 3, 19, 18, 13, 4,
+      9, 19,
+    ];
+    function render() {
+      let g = names.findIndex((a) => a.includes(titles[page]));
+      $("groups").innerHTML = choices(groups, g, "group");
+      $("topics").innerHTML = choices(
+        names[g],
+        names[g].indexOf(titles[page]),
+        "topic",
+      );
+      $("heading").innerHTML =
+        "<h1>" +
+        titles[page] +
+        "</h1>" +
+        small(
+          [12, 13, 15, 16, 17, 20, 21, 23].includes(page)
+            ? "Fleet · main"
+            : "homeserver · NixOS",
+        );
+      $("action").innerHTML =
+        (historyStack.length ? "<button data-back>‹ Back</button> " : "") +
+        ([4, 5, 6, 7, 9, 10, 11, 13, 16, 21].includes(page)
+          ? ""
+          : btn(titles[actions[page]], actions[page]));
+      $("screen").innerHTML = screens[page]();
+      $("count").textContent =
+        page + 1 + " / " + titles.length + " · Sample data";
+      $("next").textContent = titles[(page + 1) % titles.length] + " ›";
+    }
+    function go(n, remember = true) {
+      if (remember) historyStack.push([page, mode, selected]);
+      page = n;
+      mode = selected = 0;
+      render();
+    }
+    $("nix").addEventListener("click", (e) => {
+      const el = e.target.closest("button,[data-select]");
+      if (!el) return;
+      const d = el.dataset;
+      if ("page" in d) go(+d.page);
+      else if ("group" in d) go(titles.indexOf(names[d.group][0]));
+      else if ("topic" in d)
+        go(
+          titles.indexOf(names.find((a) => a.includes(titles[page]))[d.topic]),
+        );
+      else if ("mode" in d) {
+        mode = +d.mode;
+        render();
+      } else if ("select" in d) {
+        selected = +d.select;
+        render();
+      } else if ("back" in d) {
+        [page, mode, selected] = historyStack.pop();
+        render();
+      } else if (el.id === "next") go((page + 1) % titles.length);
+      else if (el.id === "prev") go((page + titles.length - 1) % titles.length);
+      else if (el.id === "theme") {
+        let w = document.querySelector(".window"),
+          dark = w.classList.toggle("dark");
+        w.classList.toggle("light", !dark);
+        el.textContent = dark ? "Light appearance" : "Dark appearance";
+      }
+    });
+    $("screen").addEventListener("change", (e) => {
+      let i = e.target.dataset.keep;
+      if (i !== undefined) {
+        keep[i] = e.target.checked;
+        render();
+        document.querySelector('[data-keep="' + i + '"]').focus();
+      }
+    });
+    render();
+  </script>
+</html>
