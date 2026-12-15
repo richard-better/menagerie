@@ -2,6 +2,17 @@
 
 What changed in each release of the Mac app and its agent.
 
+## 0.4.0 - 2026-12-15
+
+### Added
+
+- **Flake Updates** (Shift-Command-U) shows the direct inputs in your checkout. Switch between All, Nix and Homebrew to see locked revisions and dates. For GitHub inputs, click the commit count to compare the locked revision with the tip of the tracked branch.
+- **Review before updating.** Update a single input, a selection or all unpinned inputs in the current view. Nix prepares a temporary lockfile so you can review the full diff, including changes to indirect dependencies. Apply it locally or commit the lockfile and push your branch. Sync your machines when you’re ready.
+
+### Fixed
+
+- Remote machines that share a configuration checkout can rebuild in parallel. Once the push finishes, the next sync can use the checkout while the first machine builds.
+
 ## 0.3.0 - 2026-12-10
 
 ### Added
