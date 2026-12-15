@@ -24,13 +24,18 @@ struct MachineDetails: View {
             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
         if let report {
-          MachineVitals(report: report, showDisk: model.showDisk)
+          if model.singleMachine {
+            LoadSection(report: report, chartHeight: 170)
+          } else {
+            MachineVitals(report: report, showDisk: model.showDisk)
+          }
         } else {
           ContentUnavailableView(
             "No Agent Report", systemImage: "network.slash",
             description: Text(
               model.observations[model.selected]?.error ?? "This machine does not run an agent."))
         }
+        ConfigurationSection(model: model)
         if !machine.services.isEmpty {
           Divider()
           ServiceList(services: machine.services) { model.health["\(model.selected)/\($0)"] }

@@ -1,11 +1,11 @@
 import MenagerieCore
 import SwiftUI
 
-/// The detail's toolbar. Over the machine it holds the drift beside the Sync it
-/// calls for and the views a machine opens into; over a focused view it holds
-/// only the way back.
 struct MachineToolbar: ToolbarContent {
   @Bindable var model: Model
+  let compact: Bool
+  private var narrow: Bool { compact && !model.singleMachine }
+  private var actionWidth: CGFloat { narrow ? 64 : 104 }
   var openTerminal: (String?) -> Void
   var openTerminalWindow: () -> Void
   var body: some ToolbarContent {
@@ -60,79 +60,86 @@ struct MachineToolbar: ToolbarContent {
         }
       }
     } else if model.fleet?.machines[model.selected] != nil {
-      if let drift = driftDescription(model.status(model.selected)) {
-        ToolbarItem(placement: .primaryAction) {
-          Text(model.status(model.selected).label).font(.title3).monospacedDigit()
-            .foregroundStyle(Palette.amber).help(drift).accessibilityLabel(drift)
-            .padding(.horizontal, 6)
-        }
-        .sharedBackgroundVisibility(.hidden)
-      }
-      // With one machine the window has no device column, so the column's
-      // fleet actions join the machine's, in a capsule of their own.
-      if model.fleet?.machines.count == 1 {
-        ToolbarItemGroup(placement: .primaryAction) {
-          Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
-            .help("Check the fleet again now")
-          if model.fleet?.repoPath != nil {
-            Button("Flake Updates", systemImage: "shippingbox") { model.focus = .inputs }
-              .help("Check for flake input updates")
-          }
-          Button("Edit Fleet File", systemImage: "list.bullet.rectangle", action: model.editFleet)
-            .help("Edit the fleet file")
-        }
-        ToolbarSpacer(.fixed, placement: .primaryAction)
-      }
-      ToolbarItemGroup(placement: .primaryAction) {
-        Group {
-          if model.isRemote && !model.additionalLogins.isEmpty {
-            SSHAccounts(model: model, open: openTerminal)
-          } else {
-            Button(model.isRemote ? "SSH" : "Terminal", systemImage: "terminal") {
-              openTerminal(nil)
+      ToolbarItem(placement: model.singleMachine ? .navigation : .primaryAction) {
+        HStack(spacing: 0) {
+          Group {
+            if model.isRemote && !model.additionalLogins.isEmpty {
+              SSHAccounts(model: model, open: openTerminal).menuStyle(.borderlessButton)
+            } else {
+              Button {
+                openTerminal(nil)
+              } label: {
+                action(model.isRemote ? "SSH" : "Terminal", icon: "terminal")
+              }
             }
-            .labelStyle(.titleAndIcon)
           }
-        }
-        .disabled(!model.canOpenTerminal)
-        .help("Open a shell on \(model.selected)")
-        .contextMenu {
-          Button("Open in New Window", action: openTerminalWindow)
-          if model.isRemote { SSHAccounts(model: model, open: openTerminal) }
-        }
-        Button("History", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90") {
-          model.focus = .history
-        }
-        .help("Show the checkout's history, where each machine is, and roll back")
-      }
-      // A machine with no sync configured has nothing to sync.
+          .frame(width: actionWidth, height: 36)
+          .disabled(!model.canOpenTerminal)
+          .help("Open a shell on \(model.selected)")
+          .contextMenu {
+            Button("Open in New Window", action: openTerminalWindow)
+            if model.isRemote { SSHAccounts(model: model, open: openTerminal) }
+          }
+          Button {
+            model.focus = .history
+          } label: {
+            action("History", icon: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+          }
+          .overlay(alignment: .leading) { Divider().frame(height: 16) }
+          .help("Show the checkout's history, where each machine is, and roll back")
+        }.buttonStyle(.plain)
+          .glassEffect(.regular.interactive(), in: .capsule)
+          .overlay { Capsule().strokeBorder(Palette.ink.opacity(0.12)).allowsHitTesting(false) }
+          .padding(.leading, model.singleMachine ? 16 : 0)
+          .padding(.trailing, 10)
+      }.sharedBackgroundVisibility(.hidden)
       if model.fleet?.machines[model.selected]?.sync != nil {
-        ToolbarSpacer(.fixed, placement: .primaryAction)
-        ToolbarItem(placement: .primaryAction) { sync }
+        ToolbarItem(placement: .primaryAction) { sync.padding(.trailing, 16) }
+          .sharedBackgroundVisibility(.hidden)
       }
     }
   }
-  @ViewBuilder private var sync: some View {
+
+  private func action(_ title: String, icon: String) -> some View {
+    HStack(spacing: 6) {
+      Image(systemName: icon).font(.system(size: 16))
+      if !narrow { Text(title) }
+    }.fontWeight(.medium).frame(width: actionWidth, height: 36).contentShape(.rect)
+      .accessibilityLabel(title)
+  }
+
+  private var sync: some View {
     let job = model.jobs[model.selected]
-    if job?.running == true {
-      Button {
-        model.focus = .sync
-      } label: {
-        Label {
-          Text(job?.action.running ?? "Syncing")
-        } icon: {
+    let running = job?.running == true
+    let status = model.status(model.selected)
+    let drift = driftDescription(status)
+    let help =
+      running
+      ? "Show the log"
+      : [drift, "Push commits, then build and switch \(model.selected)"].compactMap { $0 }.joined(
+        separator: "\n")
+    return Button {
+      if running { model.focus = .sync } else { model.syncSelected() }
+    } label: {
+      HStack(spacing: 6) {
+        if running {
           ProgressView().controlSize(.small)
+        } else if drift != nil {
+          Text(status.label).monospacedDigit()
+        } else {
+          Image(systemName: "arrow.trianglehead.2.clockwise").font(.system(size: 16))
         }
+        Text(running ? job?.action.running ?? "Syncing" : "Sync")
       }
-      .labelStyle(.titleAndIcon)
-      .buttonStyle(.glassProminent).tint(Palette.tint)
-      .help("Show the log")
-    } else {
-      Button("Sync", systemImage: "arrow.trianglehead.2.clockwise", action: model.syncSelected)
-        .labelStyle(.titleAndIcon)
-        .buttonStyle(.glassProminent).tint(Palette.tint)
-        .disabled(!model.canDeploySelected)
-        .help("Push your checkout’s commits, then build and switch \(model.selected) to them")
+      .lineLimit(1).fontWeight(.semibold).foregroundStyle(.white)
+      .padding(.horizontal, 10).frame(minWidth: 104, minHeight: 36)
+      .fixedSize().contentShape(.capsule)
     }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.tint(Palette.tint).interactive(), in: .capsule)
+    .disabled(!running && !model.canDeploySelected)
+    .accessibilityLabel(running ? "Show the log" : "Sync")
+    .accessibilityValue(running ? "" : drift ?? "")
+    .help(help)
   }
 }

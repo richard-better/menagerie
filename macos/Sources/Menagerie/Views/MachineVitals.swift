@@ -16,7 +16,11 @@ struct MachineVitals: View {
         LoadSection(report: report, chartHeight: 150).frame(minWidth: 620)
         ResourceGrid(report: report, columns: 1, showDisk: showDisk).frame(width: 300)
       }
-      stacked(columns: 4).frame(minWidth: 760)
+      if report.probes.battery.value == nil {
+        stacked(columns: 3).frame(minWidth: 620)
+      } else {
+        stacked(columns: 4).frame(minWidth: 840)
+      }
       stacked(columns: 2)
     }
   }

@@ -7,10 +7,12 @@ struct UsageMeter: View {
   var value: String
   var fraction: Double?
   var color: Color = Palette.ink
+  var opensDetail = false
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(alignment: .firstTextBaseline) {
         Text(name)
+        if opensDetail { Image(systemName: "chevron.right").font(.caption2) }
         Spacer()
         Text(value).monospacedDigit().foregroundStyle(Palette.muted)
       }

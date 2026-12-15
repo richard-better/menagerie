@@ -9,16 +9,17 @@ struct FleetView: View {
   @Environment(\.openWindow) private var openWindow
   /// The app's appearance, which the window returns to after a dark focused view.
   @State private var appScheme: ColorScheme = .light
+  @State private var compact = false
   /// How far the toolbar's title sits into the detail; content lines up with it.
   static let titleInset: CGFloat = 20
+  private var columnWidth: CGFloat { model.singleMachine ? 232 : 150 }
   var body: some View {
     NavigationSplitView(columnVisibility: columnVisibility) {
       MachineColumn(model: model)
-        .navigationSplitViewColumnWidth(
-          min: MachineColumn.width, ideal: MachineColumn.width, max: MachineColumn.width
-        )
+        .frame(minWidth: columnWidth)
+        .navigationSplitViewColumnWidth(min: columnWidth, ideal: columnWidth, max: columnWidth)
         .toolbar(removing: .sidebarToggle)
-        .background(SeamlessSplit())
+        .background(SeamlessSplit(width: columnWidth))
     } detail: {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -36,14 +37,21 @@ struct FleetView: View {
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .foregroundStyle(Palette.ink)
+        .onGeometryChange(for: Bool.self) {
+          $0.size.width < 600
+        } action: {
+          compact = $0
+        }
         .navigationTitle(title)
         .navigationSubtitle(subtitle)
         .toolbar {
           MachineToolbar(
-            model: model, openTerminal: openTerminal, openTerminalWindow: openTerminalWindow)
+            model: model, compact: compact, openTerminal: openTerminal,
+            openTerminalWindow: openTerminalWindow)
         }
     }
     .navigationSplitViewStyle(.balanced)
+    .id(model.singleMachine)
     // The terminal and the log run dark up to the top of the window, so the
     // window, toolbar included, turns dark with them.
     // Back to the app's own scheme by name: nil would leave the window dark.
@@ -90,7 +98,7 @@ struct FleetView: View {
   /// The column shows when there is a choice of machines and no focused view.
   private var columnVisibility: Binding<NavigationSplitViewVisibility> {
     Binding {
-      model.focus == nil && model.fleet?.machines.count != 1 ? .all : .detailOnly
+      model.focus == nil && model.fleet?.machines.isEmpty == false ? .all : .detailOnly
     } set: { _ in
     }
   }
@@ -107,7 +115,8 @@ struct FleetView: View {
       HistoryPanel(model: model).padding(.horizontal, Self.titleInset)
         .transition(.opacity)
     case .terminal:
-      PanelTerminal(model: model, target: model.terminalID).id(model.terminalID).transition(.opacity)
+      PanelTerminal(model: model, target: model.terminalID).id(model.terminalID).transition(
+        .opacity)
     case .sync:
       if model.showsTrace, let job = model.jobs[model.selected] {
         TraceView(trace: job.trace).id(ObjectIdentifier(job)).transition(.opacity)
@@ -140,7 +149,7 @@ struct FleetView: View {
     case .terminal: model.terminalID.title(in: model.fleet)
     case .sync: model.jobs[model.selected]?.action.title ?? "Sync"
     case .trace: model.openedTrace?.record.action.title ?? "Trace"
-    case nil: model.selected.isEmpty ? "Menagerie" : model.selected
+    case nil: model.singleMachine ? "" : (model.selected.isEmpty ? "Menagerie" : model.selected)
     }
   }
   private var subtitle: String {
@@ -161,7 +170,10 @@ struct FleetView: View {
     if model.focus == .terminal { return model.isRemote ? "SSH" : "Terminal" }
     if model.focus != nil { return model.selected }
     guard let machine = model.fleet?.machines[model.selected] else { return "" }
-    return machineToolbarSubtitle(machine, report: model.detailsReport(model.selected))
+    if model.singleMachine { return "" }
+    let report = model.detailsReport(model.selected)
+    if model.fleet?.repoPath == nil { return machineToolbarSubtitle(machine, report: report) }
+    return machineSubtitle(machine, uptime: report?.probes.system.value?.uptimeS)
   }
   /// Which run a saved trace is of: the machine, the generation it built, and when.
   private func traceSubtitle(_ record: TraceStore.Record) -> String {

@@ -21,6 +21,7 @@ extension Color {
 /// Colour carries meaning: green is healthy or charging, amber needs attention,
 /// sage is the primary action. Every colour has a light and a dark variant.
 enum Palette {
+  static let selection = Color(light: 0xd1dfce, dark: 0x324b3a)
   /// The window behind the machine strip, from the title bar down.
   static let background = Color(light: 0xe9ece6, dark: 0x151c19)
   /// The detail pane the selected machine sits on.

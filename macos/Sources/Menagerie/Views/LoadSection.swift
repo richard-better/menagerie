@@ -10,17 +10,6 @@ struct LoadSection: View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline) {
         Text("Load").font(Metrics.heading)
-        Spacer()
-        Picker("History", selection: $hours) {
-          Text("1 Hour").tag(1)
-          Text("24 Hours").tag(24)
-        }
-        // A scope, not an action, so its selection stays neutral.
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
-        // Large takes the capsule shape that matches the toolbar's glass.
-        .controlSize(.large)
-      }
-      HStack(alignment: .firstTextBaseline, spacing: 6) {
         if let load = report.probes.load.value {
           Text(load.one, format: .number.precision(.fractionLength(2)))
             .font(.title.weight(.medium)).monospacedDigit().contentTransition(.numericText())
@@ -28,8 +17,13 @@ struct LoadSection: View {
         } else {
           Text("Unavailable").foregroundStyle(Palette.muted)
         }
-      }
-      .accessibilityElement(children: .combine)
+        Spacer()
+        Picker("History", selection: $hours) {
+          Text("1 Hour").tag(1)
+          Text("24 Hours").tag(24)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize().tint(.secondary)
+      }.lineLimit(1).minimumScaleFactor(0.85)
       LoadChart(
         history: LoadHistory(
           samples: report.loadHistory.map { .init(at: $0.at, value: $0.value) },

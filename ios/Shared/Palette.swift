@@ -21,6 +21,7 @@ extension Color {
 /// the same meanings: green is healthy, amber needs attention, sage is the
 /// primary action. Keep the two in step.
 enum Palette {
+  static let selection = Color(light: 0xd1dfce, dark: 0x324b3a)
   static let background = Color(light: 0xe9ece6, dark: 0x151c19)
   /// Cards and the detail's sections.
   static let panel = Color(light: 0xf7f8f4, dark: 0x1b231f)

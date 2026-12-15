@@ -23,7 +23,8 @@ struct ResourceGrid: View {
         GridRow {
           ForEach(meters[start..<min(start + columns, meters.count)]) { meter in
             let usage = UsageMeter(
-              name: meter.name, value: meter.value, fraction: meter.fraction, color: meter.color)
+              name: meter.name, value: meter.value, fraction: meter.fraction, color: meter.color,
+              opensDetail: meter.action != nil)
             if let action = meter.action {
               Button(action: action) {
                 usage.padding(6).contentShape(.rect).hoverHighlight()

@@ -4,6 +4,7 @@ import Observation
 
 @MainActor @Observable final class Model {
   var fleet: Fleet?
+  var singleMachine: Bool { fleet?.machines.count == 1 }
   /// Why the fleet file is not in use. A file that stops parsing leaves the
   /// last fleet it gave in place, with its terminals and reports.
   enum FleetProblem: Equatable {
