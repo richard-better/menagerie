@@ -37,8 +37,8 @@ struct MachineDetails: View {
         }
         if let mesh = model.mesh {
           Divider()
-          HStack(spacing: 12) {
-            Image(systemName: "network").font(.title2)
+          HStack(spacing: 10) {
+            Image(systemName: "network").font(.system(size: 16)).frame(width: 20)
             VStack(alignment: .leading, spacing: 3) {
               Text("Internet exit").font(Metrics.heading)
               Text("Simulated route").font(.callout).foregroundStyle(Palette.muted)
@@ -52,9 +52,12 @@ struct MachineDetails: View {
           if model.selected == mesh.host && !mesh.vpnExits.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
               Text("Hosted VPN exits").font(.callout.weight(.medium)).foregroundStyle(Palette.muted)
+                .padding(.leading, 30)
               ForEach(mesh.vpnExits, id: \.self) { route in
-                HStack {
-                  Label(route.title, systemImage: "shield.lefthalf.filled")
+                HStack(spacing: 10) {
+                  Image(systemName: "shield.lefthalf.filled").font(.system(size: 16)).frame(
+                    width: 20)
+                  Text(route.title)
                   Spacer()
                   Text(mesh.sharing(route).formatted()).foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.trailing)

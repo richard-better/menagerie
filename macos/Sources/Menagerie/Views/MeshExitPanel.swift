@@ -5,6 +5,7 @@ struct MeshExitPanel: View {
   typealias Country = MeshPreview.Country
   let mesh: MeshPreview
   let name: String
+  var showsBack = false
   let close: () -> Void
   let select: @MainActor (Node, [String]) -> Void
   @State private var query = ""
@@ -22,16 +23,17 @@ struct MeshExitPanel: View {
   var body: some View {
     VStack(spacing: 12) {
       HStack(spacing: 10) {
-        Image(systemName: "network").font(.title2)
+        if showsBack {
+          Button("Back", systemImage: "chevron.left", action: close)
+            .labelStyle(.iconOnly).buttonStyle(.glass).controlSize(.large)
+            .keyboardShortcut(.cancelAction).help("Back to fleet")
+        }
         VStack(alignment: .leading, spacing: 2) {
           Text(name).font(.headline)
           Text(current.title).foregroundStyle(.secondary)
         }
         Spacer()
         Text("Simulated").font(.callout).foregroundStyle(.secondary)
-        Button("Close", systemImage: "xmark.circle.fill", action: close)
-          .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-          .keyboardShortcut(.cancelAction)
       }
       HStack {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -47,22 +49,21 @@ struct MeshExitPanel: View {
       }
       .padding(9).background(.primary.opacity(0.07), in: .rect(cornerRadius: 9))
       results
-      Divider()
-      HStack {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(draft.title).fontWeight(.semibold)
-          Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(2).help(detail)
-        }
-        Spacer()
-        if current == draft {
-          Button("Done", action: close)
-        } else {
+      if current != draft {
+        Divider()
+        HStack {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(draft.title).fontWeight(.semibold)
+            Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(2).help(detail)
+          }
+          Spacer()
+
           Button("Apply Exit") {
             affected = mesh.clients(of: name)
             if affected.isEmpty { apply() } else { confirming = true }
           }.buttonStyle(.borderedProminent).tint(Palette.tint).keyboardShortcut(.defaultAction)
-        }
-      }.frame(minHeight: 38)
+        }.frame(minHeight: 38)
+      }
     }
     .padding(16).frame(width: 396)
     .onAppear { searching = true }
@@ -127,7 +128,7 @@ struct MeshExitPanel: View {
           ContentUnavailableView.search(text: search)
         }
       }
-    }.frame(height: 340).id(search)
+    }.frame(height: current == draft ? 403 : 340).id(search)
   }
 
   private func heading(_ title: String) -> some View {

@@ -8,6 +8,7 @@ import SwiftUI
 struct FleetPopover: View {
   @Bindable var model: Model
   var open: () -> Void
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var choosingExit = false
 
   private var local: String? {
@@ -19,13 +20,19 @@ struct FleetPopover: View {
   }
 
   var body: some View {
-    if choosingExit, let name = local, let mesh = model.mesh {
-      MeshExitPanel(mesh: mesh, name: name, close: { choosingExit = false }) {
-        model.mesh?.select($0, for: name, releasing: $1)
-      }.frame(width: 420)
-    } else {
-      fleetRows
+    ZStack(alignment: .top) {
+      if choosingExit, let name = local, let mesh = model.mesh {
+        MeshExitPanel(mesh: mesh, name: name, showsBack: true, close: { choosingExit = false }) {
+          model.mesh?.select($0, for: name, releasing: $1)
+        }
+        .frame(width: 420)
+        .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+      } else {
+        fleetRows.transition(reduceMotion ? .opacity : .move(edge: .leading))
+      }
     }
+    .clipped()
+    .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: choosingExit)
   }
 
   private var fleetRows: some View {
