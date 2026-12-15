@@ -8,6 +8,7 @@ public struct FlakeGraph: Sendable {
   }
   public let root: String
   public let links: [String: [Edge]]
+  public let modified: [String: Date]
   public let pins: [String: String]
   public let nixpkgs: [String]
 
@@ -19,6 +20,7 @@ public struct FlakeGraph: Sendable {
     else { throw FleetError("Invalid lock graph.") }
     self.root = root
     var graph = [String: [Edge]]()
+    var modified = [String: Date]()
     var pins = [String: String]()
     var nixpkgs = [String]()
     var remaining = 100_000
@@ -43,6 +45,9 @@ public struct FlakeGraph: Sendable {
         return Edge(id: name, target: try resolve(inputs[name]), follows: follows)
       }
       if let locked = node["locked"] as? Object {
+        if let seconds = locked["lastModified"] as? Int64 {
+          modified[key] = Date(timeIntervalSince1970: Double(seconds))
+        }
         pins[key] = (locked["rev"] as? String) ?? (locked["narHash"] as? String) ?? "Local"
         let source = (locked["repo"] as? String) ?? (locked["url"] as? String) ?? key
         if source.lowercased().contains("nixpkgs") || key.hasPrefix("nixpkgs") {
@@ -51,6 +56,7 @@ public struct FlakeGraph: Sendable {
       }
     }
     self.links = graph
+    self.modified = modified
     self.pins = pins
     self.nixpkgs = nixpkgs.sorted()
   }

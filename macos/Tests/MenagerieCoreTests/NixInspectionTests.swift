@@ -24,7 +24,7 @@ import Testing
 
 @Test func nixSharedRetention() throws {
   let scan = [
-    "/profiles/system\nsystem-3-link\n/live\n",
+    "/profiles/system\nsystem-3-link\n/live\n123 /profiles/system-1-link\n",
     "/profiles/system-1-link -> /old\n/profiles/system-2-link -> /second\n/profiles/system-3-link -> /live\n/result -> /other",
     "/dead\n", "keep-derivations = true\nkeep-outputs = true",
     """
@@ -38,6 +38,7 @@ import Testing
     """,
   ].joined(separator: "\0")
   let store = try NixStore(Data(scan.utf8))
+  #expect(store.dates[1]?.timeIntervalSince1970 == 123)
   #expect(store.total == 127)
   #expect(store.active == 16)
   #expect(store.dead == 64)
@@ -65,9 +66,10 @@ import Testing
     FlakeLock(
       """
       {"root":"root","nodes":{"root":{"inputs":{"pkg":"nixpkgs","tool":"tools"}},
-      "nixpkgs":{"locked":{"repo":"nixpkgs","rev":"123"}},
+      "nixpkgs":{"locked":{"repo":"nixpkgs","rev":"123","lastModified":1234}},
       "tools":{"locked":{},"inputs":{"base":["pkg"]}}}}
       """))
+  #expect(graph.modified["nixpkgs"]?.timeIntervalSince1970 == 1234)
   #expect(graph.links["tools"]?.first?.target == "nixpkgs")
   #expect(graph.links["tools"]?.first?.follows == "pkg")
 }
@@ -105,4 +107,21 @@ import Testing
   ])
   #expect(changes.first?.label == "1 → 1, 2")
   #expect(changes.first?.delta == 3)
+}
+
+@Test func nixPlanDistinguishesUnrecognizedOutputFromNoWork() throws {
+  #expect(try NixEvaluation.Plan("unfamiliar output", commit: "a").hasUnclassifiedOutput)
+  #expect(try !NixEvaluation.Plan("", commit: "a").hasUnclassifiedOutput)
+}
+
+@Test func nixPackageSummariesKeepAllOutputsInTheDetail() throws {
+  let change = try #require(
+    PackageChange.changes([
+      .init(id: "/nix/store/a-foo-1", size: 2, change: .removed),
+      .init(id: "/nix/store/b-foo-2", size: 3, change: .added),
+      .init(id: "/nix/store/c-foo-2-lib", size: 4, change: .added),
+    ]).first)
+  #expect(change.label == "1 → 2")
+  #expect(change.new.count == 2)
+  #expect(change.delta == 5)
 }

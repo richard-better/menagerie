@@ -2,6 +2,7 @@ import Foundation
 
 public struct NixStore: Sendable {
   public let current: UInt64?
+  public let dates: [UInt64: Date]
   public let generations: [UInt64]
   public let total: Int64
   public let dead: Int64
@@ -21,6 +22,16 @@ public struct NixStore: Sendable {
     let prefix = header[0] + "-"
     let current = UInt64(header[1].split(separator: "-").dropLast().last ?? "")
     self.current = current
+    var dates = [UInt64: Date]()
+    for row in header.dropFirst(3) {
+      let fields = row.split(separator: " ", maxSplits: 1)
+      guard fields.count == 2, let seconds = Int64(fields[0]),
+        fields[1].hasPrefix(prefix), fields[1].hasSuffix("-link"),
+        let id = UInt64(fields[1].dropFirst(prefix.count).dropLast(5))
+      else { continue }
+      dates[id] = Date(timeIntervalSince1970: Double(seconds))
+    }
+    self.dates = dates
     var roots = [UInt64: String]()
     var permanent = Set<String>()
     for line in String(decoding: parts[1], as: UTF8.self).components(separatedBy: "\n") {
@@ -99,6 +110,11 @@ extension NixProfile {
       echo "$profile"
       readlink "$profile" || echo unknown
       readlink "\(running)" || echo unknown
+      if stat -c '%Y' "$profile" >/dev/null 2>&1; then
+        stat -c '%Y %n' "$profile"-[0-9]*-link 2>/dev/null || :
+      else
+        stat -f '%m %N' "$profile"-[0-9]*-link 2>/dev/null || :
+      fi
       printf '\\000'
       nix-store --gc --print-roots
       printf '\\000'

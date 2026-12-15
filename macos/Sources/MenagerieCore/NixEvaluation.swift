@@ -61,6 +61,9 @@ public struct NixEvaluation: Sendable {
     public let downloads: [String]
     public let transfer: String?
     public let notes: [String]
+    public var hasUnclassifiedOutput: Bool {
+      builds.isEmpty && downloads.isEmpty && !notes.isEmpty
+    }
     init(_ text: String, commit: String) throws {
       self.commit = commit
       var builds = [String]()
@@ -98,6 +101,8 @@ public struct NixEvaluation: Sendable {
     public let id: String
     public let value: String
     public let files: [String]
+    public let type: String
+    public let declarations: [String]
   }
 
   public func options(cancel: Cancellation) throws -> [Option] {
@@ -135,9 +140,15 @@ public struct NixEvaluation: Sendable {
                       value = if builtins.isBool v then (if v then "true" else "false")
                         else if builtins.isInt v then toString v
                         else if builtins.isList v then "List · " + toString (builtins.length v)
+                        else if builtins.isString v && v == "" then "\"\""
                         else if builtins.elem id [ "system.stateVersion" "home.stateVersion" "time.timeZone" "networking.hostName" ] then toString v
                         else builtins.typeOf v;
-                      row = { inherit id value; files = map toString (opt.files or []); };
+                      row = {
+                        inherit id value;
+                        type = opt.type.name or (builtins.typeOf v);
+                        files = map toString (opt.files or []);
+                        declarations = map toString (opt.declarations or []);
+                      };
                   in builtins.deepSeq row [ row ]
                 else if depth > 0 then walk (depth - 1) id opt else []);
           in if builtins.match ".*(password|secret|token|credential|privatekey).*" (builtins.replaceStrings
