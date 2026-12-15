@@ -29,6 +29,13 @@ import Observation
   var driftErrors: [String: String] = [:]
   var changes: [String: String] = [:]
   var checkout: Checkout?
+  /// Polling reads the fleet repository on this Mac, even for remote builds.
+  var checkoutNotice: Checkout? {
+    guard let machine = fleet?.machines[selected], Deployment.isLocal(selected, machine),
+      let checkout, checkout.dirty || checkout.counts.ahead > 0 || checkout.counts.behind > 0
+    else { return nil }
+    return checkout
+  }
   /// Recent commits of the checkout, with where origin, HEAD and each machine sit.
   var history: GitHistory?
   var historyError: String?

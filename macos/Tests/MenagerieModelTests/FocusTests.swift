@@ -107,3 +107,26 @@ import Testing
   reopened.explore()
   #expect(reopened.explorerTab == .store)
 }
+
+@MainActor @Test func checkoutNoticeStaysWithThisMac() throws {
+  let model = Model()
+  model.fleet = try Fleet.parse(
+    """
+    version: 1
+    repo: /test/checkout
+    machines:
+      local: {agent: 'http://localhost:9184'}
+      forwarded: {agent: 'http://localhost:9185', ssh: server}
+    """)
+  model.selected = "local"
+  model.checkout = Checkout(counts: Counts(ahead: 0, behind: 0), dirty: false)
+  #expect(model.checkoutNotice == nil)
+  model.checkout?.dirty = true
+  #expect(model.checkoutNotice?.dirty == true)
+  model.selected = "forwarded"
+  #expect(model.checkoutNotice == nil)
+  model.checkout = Checkout(counts: Counts(ahead: 1, behind: 0), dirty: false)
+  #expect(model.checkoutNotice == nil)
+  model.selected = "local"
+  #expect(model.checkoutNotice?.counts.ahead == 1)
+}
