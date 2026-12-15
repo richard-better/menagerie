@@ -82,13 +82,7 @@ struct MeshPreview {
   }
 
   var links: [Node: Node] {
-    var result: [Node: Node] = [:]
-    for name in names {
-      let next = routes[name] ?? direct(name)
-      result[.device(name)] = next
-      if case .vpn(let city) = next { result[next] = .internet(city) }
-    }
-    return result
+    Dictionary(uniqueKeysWithValues: names.map { (Node.device($0), routes[$0] ?? direct($0)) })
   }
 
   /// Pack each public connection's subtree into consecutive rows, with each
@@ -104,7 +98,7 @@ struct MeshPreview {
         children[next, default: []].append(node)
         node = next
       }
-      if case .internet = node, !roots.contains(node) { roots.append(node) }
+      if links[node] == nil, !roots.contains(node) { roots.append(node) }
     }
     let leaves = names.filter { children[.device($0)] == nil }.count
     let height = max(size.height, CGFloat(leaves) * 112)
@@ -119,10 +113,10 @@ struct MeshPreview {
         row += 1
       }
       let x: CGFloat
-      if case .internet = node {
-        x = size.width - 92
-      } else {
+      if case .device = node {
         x = children[node] == nil ? 92 : size.width / 2
+      } else {
+        x = size.width - 92
       }
       points[node] = CGPoint(x: x, y: CGFloat(start + row) * step / 2)
     }

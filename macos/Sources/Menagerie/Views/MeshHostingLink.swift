@@ -15,10 +15,9 @@ struct MeshHostingLink: Shape {
   func path(in rect: CGRect) -> Path {
     var path = Path()
     let (a, b) = gateway.y < host.y ? (gateway, host) : (host, gateway)
-    let caption = a == gateway ? 30.0 : 50.0
-    if b.y - a.y > caption + 55 {
+    if b.y - a.y > 105 {
       let middle = (a.y + b.y) / 2
-      path.move(to: CGPoint(x: a.x, y: a.y + caption))
+      path.move(to: CGPoint(x: a.x, y: a.y + 50))
       path.addCurve(
         to: CGPoint(x: b.x, y: b.y - 55), control1: CGPoint(x: a.x, y: middle),
         control2: CGPoint(x: b.x, y: middle))

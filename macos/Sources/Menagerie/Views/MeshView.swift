@@ -25,7 +25,7 @@ struct MeshView: View {
       let points = layout.points.merging(moved) { _, manual in manual }
       let links = mesh.links
       let trace = hovered.map { mesh.trace(from: $0) } ?? []
-      let highlight = hovered.flatMap { node in links[node].map { color(node, $0) } }
+      let highlight = hovered.flatMap { node in links[node].map(color) }
       let nodes =
         mesh.names.map(Node.device)
         + MeshPreview.City.allCases.flatMap {
@@ -50,7 +50,7 @@ struct MeshView: View {
               let active = trace.contains(node)
               MeshLink(start: start, end: end).offset(y: -23)
                 .stroke(
-                  active ? (highlight ?? Palette.ink) : color(node, next),
+                  active ? (highlight ?? Palette.ink) : color(next),
                   style: StrokeStyle(lineWidth: active ? 3 : 2, lineCap: .round, lineJoin: .round)
                 )
                 .opacity(trace.isEmpty || active ? 1 : 0.2)
@@ -110,13 +110,16 @@ struct MeshView: View {
     }
   }
 
-  private func color(_ node: Node, _ next: Node) -> Color {
-    if case .vpn = node { return Palette.graphLines[1] }
+  private func color(_ next: Node) -> Color {
     switch next {
     case .device: return Palette.graphLines[2]
     case .vpn: return Palette.graphLines[1]
     case .internet: return Palette.muted
     }
+  }
+
+  @ViewBuilder private func address(_ city: MeshPreview.City) -> some View {
+    if showIPs { Text(city.ip).monospacedDigit().foregroundStyle(Palette.muted) }
   }
 
   @ViewBuilder private func vertex(_ node: Node) -> some View {
@@ -142,15 +145,16 @@ struct MeshView: View {
         MeshRoutePicker(mesh: mesh, name: name) { choice in
           arrange { mesh.select(choice, for: name) }
         }
-      case .vpn:
+      case .vpn(let city):
         if let host = mesh.host {
-          Text("NordVPN").fontWeight(.semibold)
+          Text("NordVPN · \(city.rawValue)").fontWeight(.semibold)
             .help("NordVPN runs on \(host)")
-            .accessibilityLabel("NordVPN on \(host)")
+            .accessibilityLabel("NordVPN in \(city.rawValue) on \(host)")
         }
+        address(city)
       case .internet(let city):
         Text(city.rawValue).fontWeight(.semibold)
-        if showIPs { Text(city.ip).monospacedDigit().foregroundStyle(Palette.muted) }
+        address(city)
       }
     }.lineLimit(1).truncationMode(.middle)
   }

@@ -27,6 +27,7 @@ private func preview() throws -> MeshPreview {
     #expect(mesh.links[.device("home")] == .internet(.budapest))
     let layout = mesh.layout(in: size)
     #expect(Set(layout.points.keys) == Set(mesh.links.keys).union(mesh.links.values))
+    #expect(layout.points.values.allSatisfy { (0...layout.height).contains($0.y) })
     for (from, to) in mesh.links {
       let start = try #require(layout.points[from])
       let end = try #require(layout.points[to])
@@ -47,9 +48,11 @@ private func preview() throws -> MeshPreview {
   #expect(mesh.links[.device("cloud")] == .device("server"))
   mesh.select(.vpn(.frankfurt), for: "cloud")
   let layout = mesh.layout(in: CGSize(width: 940, height: 300))
-  #expect(layout.points.count == 7)
+  #expect(layout.points.count == 6)
   #expect(layout.height >= 400)
-  #expect(mesh.links[.vpn(.frankfurt)] == .internet(.frankfurt))
+  #expect(mesh.links[.vpn(.frankfurt)] == nil)
+  #expect(layout.points[.internet(.frankfurt)] == nil)
+  #expect(layout.points[.vpn(.frankfurt)]?.x == layout.points[.internet(.budapest)]?.x)
   #expect(mesh.links[.device("cloud")] == mesh.links[.device("laptop")])
 }
 
@@ -62,7 +65,7 @@ private func preview() throws -> MeshPreview {
   #expect(mesh.trace(from: .device("home")) == [.device("home"), .internet(.budapest)])
   #expect(
     mesh.trace(from: .device("laptop")) == [
-      .device("laptop"), .vpn(.frankfurt), .internet(.frankfurt),
+      .device("laptop"), .vpn(.frankfurt),
     ])
 }
 
