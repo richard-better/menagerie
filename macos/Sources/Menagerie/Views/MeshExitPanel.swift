@@ -21,6 +21,8 @@ struct MeshExitPanel: View {
   var showsBack = false
   let close: () -> Void
   let select: @MainActor (Node, [String]) -> Void
+  @Namespace private var modeSelection
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var browsing: Mode?
   @State private var choices: [Mode: Node] = [:]
   @State private var query = ""
@@ -28,6 +30,7 @@ struct MeshExitPanel: View {
   @State private var confirming = false
   @State private var affected: [String] = []
   @FocusState private var searching: Bool
+  @FocusState private var focusedMode: Mode?
 
   private var current: Node { mesh.routes[name] ?? mesh.direct(name) }
   private var mode: Mode { browsing ?? Mode(current) }
@@ -55,12 +58,7 @@ struct MeshExitPanel: View {
         Spacer(minLength: 4)
         Text("Simulated").font(.caption).foregroundStyle(.secondary)
       }
-      Picker("Exit mode", selection: Binding(get: { mode }, set: { browsing = $0 })) {
-        ForEach(Mode.allCases, id: \.self) { item in
-          Text(item.rawValue).tag(item)
-        }
-      }.pickerStyle(.segmented).labelsHidden().controlSize(.large).fixedSize().tint(
-        Palette.segmentTint)
+      modePicker
       switch mode {
       case .direct:
         if case .internet(let city) = mesh.direct(name) {
@@ -106,6 +104,49 @@ struct MeshExitPanel: View {
     } message: {
       Text("This will also switch \(affected.formatted()) to Direct.")
     }
+  }
+
+  // Inline segmented pickers draw their own track. Match the toolbar’s single glass surface.
+  private var modePicker: some View {
+    HStack(spacing: 0) {
+      ForEach(Mode.allCases, id: \.self) { item in
+        Button {
+          browsing = item
+        } label: {
+          Text(item.rawValue)
+            .fontWeight(.medium)
+            .frame(width: 94, height: 28)
+            .contentShape(.capsule)
+            .background {
+              if item == mode {
+                Capsule().fill(Palette.ink.opacity(0.16))
+                  .matchedGeometryEffect(id: "selection", in: modeSelection)
+              }
+            }
+        }
+        .focused($focusedMode, equals: item)
+        .onKeyPress(.leftArrow) { step(from: item, by: -1) }
+        .onKeyPress(.rightArrow) { step(from: item, by: 1) }
+      }
+    }
+    .buttonStyle(.plain)
+    .padding(4)
+    .glassEffect(.regular.interactive(), in: .capsule)
+    .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: mode)
+    .accessibilityRepresentation {
+      Picker("Exit mode", selection: Binding(get: { mode }, set: { browsing = $0 })) {
+        ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+      }.pickerStyle(.segmented)
+    }
+  }
+
+  private func step(from item: Mode, by offset: Int) -> KeyPress.Result {
+    let modes = Mode.allCases
+    guard let index = modes.firstIndex(of: item), modes.indices.contains(index + offset)
+    else { return .ignored }
+    focusedMode = modes[index + offset]
+    browsing = modes[index + offset]
+    return .handled
   }
 
   private var footer: some View {
@@ -189,7 +230,7 @@ struct MeshExitPanel: View {
       cursor = search.isEmpty ? nil : nodes.first
     }.task {
       await Task.yield()
-      searching = true
+      if focusedMode == nil { searching = true }
     }
   }
 
