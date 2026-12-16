@@ -71,16 +71,18 @@ struct MeshExitPanel: View {
         }.lineLimit(1).truncationMode(.middle)
         Spacer(minLength: 0)
         VStack(alignment: .trailing, spacing: 3) {
-          Picker("Picker design", selection: $style) {
-            ForEach(Style.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-          }.labelsHidden().pickerStyle(.menu).controlSize(.small).fixedSize()
+          Menu(style.rawValue) {
+            Picker("Picker design", selection: $style) {
+              ForEach(Style.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.inline)
+          }.menuStyle(.button).buttonStyle(.glass).fixedSize()
           Text("Simulated").font(.caption).foregroundStyle(.secondary)
         }
       }
       ZStack(alignment: .top) {
         content.id(page)
           .transition(reduceMotion ? .identity : .push(from: returning ? .leading : .trailing))
-      }.clipped()
+      }.padding(6).clipped().padding(-6)
     }
     .padding(16).frame(width: 396)
     .onChange(of: style) {
@@ -231,7 +233,7 @@ struct MeshExitPanel: View {
         ForEach(Mode.allCases, id: \.self) { mode in
           Text(mode.rawValue).tag(mode).disabled(mode == .peer && peers.isEmpty)
         }
-      }.labelsHidden().pickerStyle(.segmented)
+      }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
       switch draft {
       case .internet(let city):
         group {
@@ -258,7 +260,8 @@ struct MeshExitPanel: View {
             }
           }
           Spacer()
-          Button("Apply Exit") { commit(draft) }.buttonStyle(.borderedProminent).tint(Palette.tint)
+          Button("Apply Exit") { commit(draft) }.buttonStyle(.glassProminent).controlSize(.large)
+            .tint(Palette.tint)
         }
       }
     }
@@ -296,7 +299,9 @@ struct MeshExitPanel: View {
           }
           .labelStyle(.iconOnly).buttonStyle(.plain)
         }
-      }.padding(9).background(.primary.opacity(0.07), in: .rect(cornerRadius: 9))
+      }
+      .padding(.horizontal, 12).padding(.vertical, 9)
+      .glassEffect(.regular, in: .capsule)
       ScrollViewReader { proxy in
         ScrollView {
           VStack(spacing: 0) {
@@ -316,7 +321,7 @@ struct MeshExitPanel: View {
         }
         .onAppear {
           if !quick && search.isEmpty, case .vpn(let country, _) = draft {
-            proxy.scrollTo(Node.vpn(country), anchor: .center)
+            proxy.scrollTo(Node.vpn(country), anchor: .top)
           }
         }
       }.frame(height: style == .segments ? 228 : 318).id(search)
