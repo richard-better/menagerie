@@ -53,7 +53,7 @@ struct MeshExitRow: View {
           ForEach(country.locations.cities, id: \.self) { place in
             Text(place).tag(Node.vpn(country, city: place))
           }
-        }.pickerStyle(.menu).labelsHidden().fixedSize()
+        }.pickerStyle(.menu).labelsHidden().buttonBorderShape(.capsule).fixedSize()
           .accessibilityLabel("City in \(country.rawValue)").help(
             "Choose a city in \(country.rawValue)")
       }

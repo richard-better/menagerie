@@ -16,7 +16,7 @@ struct MeshRoutePicker: View {
         Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
       }
     }
-    .buttonStyle(.bordered)
+    .buttonStyle(.bordered).buttonBorderShape(.capsule)
     .accessibilityLabel("Internet exit for \(name)").accessibilityValue(selected.title)
     .help("Preview a route for \(name)")
     .popover(isPresented: $showing) {
