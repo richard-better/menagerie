@@ -177,17 +177,34 @@ private func preview() throws -> MeshPreview {
   #expect(mesh.hops.filter { $0.to == tokyo }.count == 1)
   mesh.select(.vpn(.france, city: "Tokyo"), for: "cloud")
   #expect(mesh.routes["cloud"] == tokyo)
-  #expect(mesh.recent == [tokyo, .vpn(.japan), .vpn(.germany)])
+  #expect(mesh.recent == [tokyo, .vpn(.germany), .vpn(.unitedStates, city: "Chicago")])
 }
 
-@Test func quickSwitchFindsCitiesAndOnlyAvailablePeers() throws {
+@Test func vpnSearchFindsCountriesAndCities() throws {
   let mesh = try preview()
-  #expect(mesh.search(" tok ") == [.vpn(.japan, city: "Tokyo")])
-  #expect(mesh.search("sao") == [.vpn(.brazil, city: "São Paulo")])
-  #expect(mesh.search("Japan") == [.vpn(.japan)])
-  #expect(mesh.search("server").isEmpty)
-  #expect(mesh.search("server", includingExitsFor: "laptop") == [.device("server")])
-  #expect(mesh.search("server", includingExitsFor: "server").isEmpty)
-  #expect(mesh.search("cloud", includingExitsFor: "laptop").isEmpty)
-  #expect(mesh.search("Direct", includingExitsFor: "cloud") == [.internet(.vienna)])
+  #expect(mesh.locations(matching: " tok ") == [.vpn(.japan, city: "Tokyo")])
+  #expect(mesh.locations(matching: "sao") == [.vpn(.brazil, city: "São Paulo")])
+  #expect(mesh.locations(matching: "Japan") == [.vpn(.japan)])
+  #expect(mesh.locations(matching: "server").isEmpty)
+  #expect(mesh.locations(matching: "").count == MeshPreview.Country.allCases.count)
+}
+
+@Test func recentsKeepTheLastCityForEachCountry() throws {
+  var mesh = try preview()
+  mesh.select(.vpn(.japan, city: "Osaka"), for: "laptop")
+  mesh.select(.vpn(.france), for: "cloud")
+  mesh.select(.vpn(.japan), for: "laptop")
+  #expect(mesh.recent == [.vpn(.japan), .vpn(.france), .vpn(.germany)])
+  #expect(mesh.routes["cloud"] == .vpn(.france))
+}
+
+@Test func suggestionsKeepOneRowPerCountryAndPreferTheDraftCity() throws {
+  let mesh = try preview()
+  let current = MeshPreview.Node.vpn(.japan, city: "Osaka")
+  let draft = MeshPreview.Node.vpn(.germany, city: "Berlin")
+  let rows = mesh.suggestedLocations(current: current, draft: draft)
+  #expect(rows.count == MeshPreview.Country.allCases.count)
+  #expect(Set(rows.compactMap(\.country)) == Set(MeshPreview.Country.allCases))
+  #expect(rows.prefix(2) == [draft, current])
+  #expect(mesh.suggestedLocations(current: current, draft: .vpn(.japan))[1] == .vpn(.japan))
 }

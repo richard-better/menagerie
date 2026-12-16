@@ -6,17 +6,26 @@ struct MeshPreview {
   enum Node: Hashable {
     case device(String)
     case vpn(Country, city: String? = nil)
-
     case internet(City)
 
-    var title: String {
+    var country: Country? {
+      if case .vpn(let country, _) = self { return country }
+      return nil
+    }
+
+    var destination: String {
       switch self {
       case .internet: "Direct"
       case .device(let peer): peer
-      case .vpn(let country, let city): "NordVPN · \(city ?? country.rawValue)"
+      case .vpn(let country, let city): city ?? country.rawValue
       }
     }
+
+    var title: String {
+      country == nil ? destination : "NordVPN · \(destination)"
+    }
   }
+
   enum City: String, CaseIterable {
     case budapest = "Budapest"
     case vienna = "Vienna"
@@ -59,31 +68,31 @@ struct MeshPreview {
 
     var locations: (flag: String, cities: [String]) {
       switch self {
-      case .australia: ("🇦🇺", ["Sydney", "Melbourne"])
-      case .austria: ("🇦🇹", ["Vienna"])
-      case .belgium: ("🇧🇪", ["Brussels"])
-      case .brazil: ("🇧🇷", ["São Paulo"])
-      case .canada: ("🇨🇦", ["Toronto", "Montreal", "Vancouver"])
-      case .czechia: ("🇨🇿", ["Prague"])
-      case .denmark: ("🇩🇰", ["Copenhagen"])
-      case .finland: ("🇫🇮", ["Helsinki"])
-      case .france: ("🇫🇷", ["Paris", "Marseille"])
-      case .germany: ("🇩🇪", ["Frankfurt", "Berlin", "Hamburg"])
-      case .hungary: ("🇭🇺", ["Budapest"])
-      case .ireland: ("🇮🇪", ["Dublin"])
-      case .italy: ("🇮🇹", ["Milan", "Rome"])
-      case .japan: ("🇯🇵", ["Tokyo", "Osaka"])
-      case .netherlands: ("🇳🇱", ["Amsterdam"])
-      case .norway: ("🇳🇴", ["Oslo"])
-      case .poland: ("🇵🇱", ["Warsaw", "Kraków"])
-      case .portugal: ("🇵🇹", ["Lisbon"])
-      case .romania: ("🇷🇴", ["Bucharest"])
-      case .singapore: ("🇸🇬", ["Singapore"])
-      case .spain: ("🇪🇸", ["Madrid", "Barcelona"])
-      case .sweden: ("🇸🇪", ["Stockholm"])
-      case .switzerland: ("🇨🇭", ["Zurich"])
-      case .unitedKingdom: ("🇬🇧", ["London", "Manchester"])
-      case .unitedStates: ("🇺🇸", ["Chicago", "New York", "Los Angeles", "Seattle", "Miami"])
+      case .australia: ("au", ["Sydney", "Melbourne"])
+      case .austria: ("at", ["Vienna"])
+      case .belgium: ("be", ["Brussels"])
+      case .brazil: ("br", ["São Paulo"])
+      case .canada: ("ca", ["Toronto", "Montreal", "Vancouver"])
+      case .czechia: ("cz", ["Prague"])
+      case .denmark: ("dk", ["Copenhagen"])
+      case .finland: ("fi", ["Helsinki"])
+      case .france: ("fr", ["Paris", "Marseille"])
+      case .germany: ("de", ["Frankfurt", "Berlin", "Hamburg"])
+      case .hungary: ("hu", ["Budapest"])
+      case .ireland: ("ie", ["Dublin"])
+      case .italy: ("it", ["Milan", "Rome"])
+      case .japan: ("jp", ["Tokyo", "Osaka"])
+      case .netherlands: ("nl", ["Amsterdam"])
+      case .norway: ("no", ["Oslo"])
+      case .poland: ("pl", ["Warsaw", "Kraków"])
+      case .portugal: ("pt", ["Lisbon"])
+      case .romania: ("ro", ["Bucharest"])
+      case .singapore: ("sg", ["Singapore"])
+      case .spain: ("es", ["Madrid", "Barcelona"])
+      case .sweden: ("se", ["Stockholm"])
+      case .switzerland: ("ch", ["Zurich"])
+      case .unitedKingdom: ("gb", ["London", "Manchester"])
+      case .unitedStates: ("us", ["Chicago", "New York", "Los Angeles", "Seattle", "Miami"])
       }
     }
 
@@ -98,19 +107,18 @@ struct MeshPreview {
     .vpn(.germany), .vpn(.japan, city: "Tokyo"), .vpn(.unitedStates, city: "Chicago"),
   ]
 
-  func search(_ text: String, includingExitsFor name: String? = nil) -> [Node] {
+  func suggestedLocations(current: Node, draft: Node?) -> [Node] {
+    let countries = recent.compactMap(\.country)
+    return (countries + Country.allCases.filter { !countries.contains($0) }).map { country in
+      if let draft, draft.country == country { return draft }
+      if current.country == country { return current }
+      return recent.first { $0.country == country } ?? .vpn(country)
+    }
+  }
+
+  func locations(matching text: String) -> [Node] {
     let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
     var results: [Node] = []
-    if let name {
-      if case .internet(let city) = direct(name),
-        "Direct \(city.rawValue)".localizedStandardContains(query)
-      {
-        results.append(direct(name))
-      }
-      for peer in exits(for: name) where peer.localizedStandardContains(query) {
-        results.append(.device(peer))
-      }
-    }
     for country in Country.allCases {
       if query.isEmpty || country.rawValue.localizedStandardContains(query) {
         results.append(.vpn(country))
@@ -202,7 +210,7 @@ struct MeshPreview {
     case .vpn(let country, let city):
       guard host != nil, city == nil || country.locations.cities.contains(where: { $0 == city })
       else { return }
-      recent = [node] + recent.filter { $0 != node }.prefix(2)
+      recent = [node] + recent.filter { $0.country != country }.prefix(2)
     case .internet:
       routes[name] = nil
       return
