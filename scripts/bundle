@@ -57,6 +57,8 @@ cp target/ghostty/bin/MenageriePTYHost "$app/Contents/MacOS/MenageriePTYHost"
 cp assets/brand/menubar.png "$app/Contents/Resources/menubar.png"
 cp assets/brand/Menagerie.icns "$app/Contents/Resources/Menagerie.icns"
 cp -R assets/services "$app/Contents/Resources/services"
+# Circle Flags from https://github.com/HatScripts/circle-flags (MIT).
+cp -R assets/flags "$app/Contents/Resources/flags"
 # The asset catalog holds the accent colour, sage, which macOS uses for
 # selections and controls unless the person picked their own accent.
 xcrun actool assets/brand/Assets.xcassets --compile "$app/Contents/Resources" \
