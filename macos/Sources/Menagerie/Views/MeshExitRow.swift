@@ -3,8 +3,9 @@ import SwiftUI
 struct MeshExitRow: View {
   typealias Node = MeshPreview.Node
   let node: Node
-  let current: Node
+  static let height: CGFloat = 37
   let selected: Bool
+  let showsCityMenu: Bool
   let focused: Bool
   var detail: String = ""
   let choose: @MainActor (Node) -> Void
@@ -36,32 +37,23 @@ struct MeshExitRow: View {
               .font(.system(size: 16)).frame(width: 19).accessibilityHidden(true)
           }
           Text(node.country?.rawValue ?? node.title).lineLimit(1)
-          if current == node {
-            Image(systemName: "checkmark").font(.callout.bold()).foregroundStyle(Palette.accent)
-              .accessibilityLabel("Current exit")
-          }
           Spacer(minLength: 4)
+          if !showsCityMenu, case .vpn(_, let city?) = node {
+            Text(city).foregroundStyle(.secondary)
+          }
           if focused { Image(systemName: "return").foregroundStyle(.secondary) }
           if !detail.isEmpty { Text(detail).foregroundStyle(.primary.opacity(0.78)).font(.callout) }
-        }.frame(height: 37).contentShape(.rect)
+        }.frame(height: Self.height).contentShape(.rect)
       }.buttonStyle(.plain)
         .accessibilityValue(node.destination)
         .accessibilityAddTraits(selected ? .isSelected : [])
-      if case .vpn(let country, let city) = node {
-        Menu {
-          Picker("City", selection: Binding(get: { node }, set: { choose($0) })) {
-            Text("Automatic").tag(Node.vpn(country))
-            ForEach(country.locations.cities, id: \.self) { place in
-              Text(place).tag(Node.vpn(country, city: place))
-            }
-          }.pickerStyle(.inline)
-        } label: {
-          HStack(spacing: 5) {
-            if let city { Text(city) } else if selected { Text("Automatic") }
-            Image(systemName: "chevron.down").font(.caption.weight(.semibold))
-          }.padding(.horizontal, 6).frame(minWidth: 28, minHeight: 28).contentShape(.rect)
-        }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
-          .foregroundStyle(.primary.opacity(0.78)).font(.callout)
+      if showsCityMenu, case .vpn(let country, _) = node {
+        Picker("City", selection: Binding(get: { node }, set: { choose($0) })) {
+          Text("Automatic").tag(Node.vpn(country))
+          ForEach(country.locations.cities, id: \.self) { place in
+            Text(place).tag(Node.vpn(country, city: place))
+          }
+        }.pickerStyle(.menu).labelsHidden().fixedSize()
           .accessibilityLabel("City in \(country.rawValue)").help(
             "Choose a city in \(country.rawValue)")
       }

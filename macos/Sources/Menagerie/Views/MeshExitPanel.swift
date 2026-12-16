@@ -2,7 +2,6 @@ import SwiftUI
 
 struct MeshExitPanel: View {
   typealias Node = MeshPreview.Node
-  typealias Country = MeshPreview.Country
   private enum Mode: String, CaseIterable {
     case direct = "Direct"
     case peer = "Tailscale"
@@ -60,41 +59,41 @@ struct MeshExitPanel: View {
         ForEach(Mode.allCases, id: \.self) { item in
           Text(item.rawValue).tag(item)
         }
-      }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
-      Group {
-        switch mode {
-        case .direct:
-          if case .internet(let city) = mesh.direct(name) {
-            VStack(spacing: 8) {
-              Image(systemName: "globe").font(.system(size: 36)).foregroundStyle(.secondary)
-              Text(city.rawValue).font(.title2.weight(.medium))
-              Text(city.ip).monospacedDigit().foregroundStyle(.secondary)
-            }.frame(maxHeight: .infinity)
-          }
-        case .peer:
-          if peers.isEmpty {
-            ContentUnavailableView(
-              "No available exit nodes", systemImage: "desktopcomputer",
-              description: Text("Only machines using Direct can act as exit nodes."))
-          } else {
-            ScrollView {
-              VStack(spacing: 0) {
-                caption("Exit nodes")
-                ForEach(peers, id: \.self) { peer in
-                  if case .internet(let city) = mesh.direct(peer) {
-                    row(.device(peer), detail: city.rawValue)
-                  }
+      }.pickerStyle(.segmented).labelsHidden().controlSize(.large).fixedSize().tint(
+        Palette.segmentTint)
+      switch mode {
+      case .direct:
+        if case .internet(let city) = mesh.direct(name) {
+          HStack(spacing: 10) {
+            Image(systemName: "globe").font(.system(size: 16)).frame(width: 19)
+            Text(city.rawValue)
+            Spacer()
+            Text(city.ip).monospacedDigit().foregroundStyle(.secondary)
+          }.padding(.horizontal, 10).frame(height: MeshExitRow.height)
+        }
+      case .peer:
+        if peers.isEmpty {
+          Text("No exit nodes available. Set another machine to Direct to use it here.")
+            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        } else {
+          ScrollView {
+            VStack(spacing: 0) {
+              ForEach(peers, id: \.self) { peer in
+                if case .internet(let city) = mesh.direct(peer) {
+                  row(.device(peer), detail: city.rawValue)
                 }
               }
             }
-          }
-        case .vpn: locations
+          }.frame(height: listHeight(peers.count)).scrollBounceBehavior(.basedOnSize)
         }
-      }.frame(maxWidth: .infinity).frame(height: 316)
-      Divider()
-      footer.frame(height: 36)
+      case .vpn: locations
+      }
+      if mode == .vpn || (draft != nil && draft != current) {
+        Divider()
+        footer
+      }
     }
-    .padding(16).frame(width: 396)
+    .padding(16).frame(width: 396).fixedSize(horizontal: false, vertical: true)
     .onChange(of: mode) {
       query = ""
       cursor = nil
@@ -105,17 +104,14 @@ struct MeshExitPanel: View {
       if let draft { Button("Switch to \(draft.destination)") { apply(draft) } }
       Button("Cancel", role: .cancel) {}
     } message: {
-      Text("This will also switch \(affected.formatted()) to Direct in the preview.")
+      Text("This will also switch \(affected.formatted()) to Direct.")
     }
   }
 
   private var footer: some View {
     HStack {
-      VStack(alignment: .leading, spacing: 2) {
-        switch mode {
-        case .direct: Text("Use this machine’s connection")
-        case .peer: Text(draft == nil ? "Choose an exit node" : "Via Tailscale")
-        case .vpn:
+      if mode == .vpn {
+        VStack(alignment: .leading, spacing: 2) {
           Label(
             mesh.host == name ? "Hosted here" : "Via \(mesh.host ?? name)",
             systemImage: "server.rack")
@@ -123,8 +119,8 @@ struct MeshExitPanel: View {
             let others = mesh.sharing(draft, excluding: name)
             if !others.isEmpty { Text("Shared with \(others.formatted())") }
           }
-        }
-      }.font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        }.font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+      }
       Spacer(minLength: 4)
       if search.isEmpty, let draft, draft != current {
         Button("Switch to \(draft.destination)") {
@@ -141,10 +137,15 @@ struct MeshExitPanel: View {
     close()
   }
 
+  private func listHeight(_ count: Int) -> CGFloat {
+    CGFloat(min(count, 7)) * MeshExitRow.height
+  }
+
   private var locations: some View {
-    let nodes =
-      search.isEmpty
-      ? mesh.suggestedLocations(current: current, draft: draft) : mesh.locations(matching: search)
+    let nodes = mesh.locations(matching: search).map { node in
+      if search.isEmpty, let draft, draft.country == node.country { return draft }
+      return node
+    }
     return VStack(spacing: 8) {
       HStack {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -163,28 +164,29 @@ struct MeshExitPanel: View {
           .labelStyle(.iconOnly).buttonStyle(.plain)
         }
       }.padding(.horizontal, 12).padding(.vertical, 9).glassEffect(.regular, in: .capsule)
-      ScrollViewReader { proxy in
-        ScrollView {
-          VStack(spacing: 0) {
-            if nodes.isEmpty { ContentUnavailableView.search(text: search) }
-            ForEach(nodes, id: \.self) { node in
-              if search.isEmpty {
-                if node == nodes.first { caption("Recent") }
-                if node == nodes.dropFirst(mesh.recent.count).first {
-                  caption("Other countries").padding(.top, 8)
-                }
+      if nodes.isEmpty {
+        Text("No matching countries or cities").foregroundStyle(.secondary).padding(.vertical, 10)
+      } else {
+        ScrollViewReader { proxy in
+          ScrollView {
+            VStack(spacing: 0) {
+              ForEach(nodes, id: \.self) { node in
+                row(node).id(node)
               }
-              row(node).id(node)
             }
           }
+          .frame(height: listHeight(nodes.count)).scrollBounceBehavior(.basedOnSize)
+          .id(search)
+          .onAppear {
+            if search.isEmpty, let draft {
+              proxy.scrollTo(draft, anchor: .center)
+            }
+          }
+          .onChange(of: cursor) { if let cursor { proxy.scrollTo(cursor) } }
         }
-        .id(search)
-        .onChange(of: search) {
-          cursor = search.isEmpty ? nil : nodes.first
-          if search.isEmpty, let draft { proxy.scrollTo(draft) }
-        }
-        .onChange(of: cursor) { if let cursor { proxy.scrollTo(cursor) } }
       }
+    }.onChange(of: search) {
+      cursor = search.isEmpty ? nil : nodes.first
     }.task {
       await Task.yield()
       searching = true
@@ -206,12 +208,9 @@ struct MeshExitPanel: View {
 
   private func row(_ node: Node, detail: String = "") -> some View {
     MeshExitRow(
-      node: node, current: current, selected: node == draft,
-      focused: searching && cursor == node, detail: detail, choose: choose)
-  }
-
-  private func caption(_ title: String) -> some View {
-    Text(title).font(.callout.weight(.medium)).foregroundStyle(.secondary)
-      .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10).frame(height: 24)
+      node: node, selected: node == draft,
+      showsCityMenu: search.isEmpty && node == draft,
+      focused: searching && cursor == node, detail: detail,
+      choose: choose)
   }
 }

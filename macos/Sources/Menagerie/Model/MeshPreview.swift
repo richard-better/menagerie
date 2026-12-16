@@ -103,19 +103,6 @@ struct MeshPreview {
     }
   }
 
-  private(set) var recent: [Node] = [
-    .vpn(.germany), .vpn(.japan, city: "Tokyo"), .vpn(.unitedStates, city: "Chicago"),
-  ]
-
-  func suggestedLocations(current: Node, draft: Node?) -> [Node] {
-    let countries = recent.compactMap(\.country)
-    return (countries + Country.allCases.filter { !countries.contains($0) }).map { country in
-      if let draft, draft.country == country { return draft }
-      if current.country == country { return current }
-      return recent.first { $0.country == country } ?? .vpn(country)
-    }
-  }
-
   func locations(matching text: String) -> [Node] {
     let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
     var results: [Node] = []
@@ -210,7 +197,6 @@ struct MeshPreview {
     case .vpn(let country, let city):
       guard host != nil, city == nil || country.locations.cities.contains(where: { $0 == city })
       else { return }
-      recent = [node] + recent.filter { $0.country != country }.prefix(2)
     case .internet:
       routes[name] = nil
       return

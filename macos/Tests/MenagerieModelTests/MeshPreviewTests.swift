@@ -160,7 +160,7 @@ private func preview() throws -> MeshPreview {
   #expect(home.y > server.y + 100)
 }
 
-@Test func cityExitsShareOnlyMatchingRoutesAndTrackRecentCountries() throws {
+@Test func cityExitsShareOnlyMatchingRoutes() throws {
   var mesh = try preview()
   let tokyo = MeshPreview.Node.vpn(.japan, city: "Tokyo")
   mesh.select(tokyo, for: "laptop")
@@ -177,7 +177,6 @@ private func preview() throws -> MeshPreview {
   #expect(mesh.hops.filter { $0.to == tokyo }.count == 1)
   mesh.select(.vpn(.france, city: "Tokyo"), for: "cloud")
   #expect(mesh.routes["cloud"] == tokyo)
-  #expect(mesh.recent == [tokyo, .vpn(.germany), .vpn(.unitedStates, city: "Chicago")])
 }
 
 @Test func vpnSearchFindsCountriesAndCities() throws {
@@ -189,22 +188,10 @@ private func preview() throws -> MeshPreview {
   #expect(mesh.locations(matching: "").count == MeshPreview.Country.allCases.count)
 }
 
-@Test func recentsKeepTheLastCityForEachCountry() throws {
+@Test func unfilteredLocationsOfferEveryCountryOnceInNameOrder() throws {
   var mesh = try preview()
   mesh.select(.vpn(.japan, city: "Osaka"), for: "laptop")
-  mesh.select(.vpn(.france), for: "cloud")
-  mesh.select(.vpn(.japan), for: "laptop")
-  #expect(mesh.recent == [.vpn(.japan), .vpn(.france), .vpn(.germany)])
-  #expect(mesh.routes["cloud"] == .vpn(.france))
-}
-
-@Test func suggestionsKeepOneRowPerCountryAndPreferTheDraftCity() throws {
-  let mesh = try preview()
-  let current = MeshPreview.Node.vpn(.japan, city: "Osaka")
-  let draft = MeshPreview.Node.vpn(.germany, city: "Berlin")
-  let rows = mesh.suggestedLocations(current: current, draft: draft)
-  #expect(rows.count == MeshPreview.Country.allCases.count)
-  #expect(Set(rows.compactMap(\.country)) == Set(MeshPreview.Country.allCases))
-  #expect(rows.prefix(2) == [draft, current])
-  #expect(mesh.suggestedLocations(current: current, draft: .vpn(.japan))[1] == .vpn(.japan))
+  let countries = MeshPreview.Country.allCases.sorted { $0.rawValue < $1.rawValue }
+  #expect(mesh.locations(matching: "  ") == countries.map { .vpn($0) })
+  #expect(mesh.locations(matching: "Osaka") == [.vpn(.japan, city: "Osaka")])
 }
