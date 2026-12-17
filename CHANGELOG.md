@@ -2,6 +2,18 @@
 
 What changed in each release of the Mac app and its agent.
 
+## 0.5.0 - 2026-12-17
+
+### Added
+
+- **Nix Explorer** brings generations, store usage, build history, flake inputs, configuration options and Sync Preview together for each machine. Compare generations, trace dependencies and see what Nix expects to build or download before you sync. Available tabs depend on the machine’s profile and checkout.
+- **Separate SSH terminals per login.** Add `ssh_users` to a machine in your fleet file to keep a terminal open for each account. Sync still uses the configured `ssh` destination.
+
+### Fixed
+
+- Selecting a machine keeps its sidebar icon and name in place.
+- Local checkout notices now appear only on this Mac.
+
 ## 0.4.0 - 2026-12-15
 
 ### Added
