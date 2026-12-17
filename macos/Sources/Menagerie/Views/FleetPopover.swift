@@ -22,7 +22,7 @@ struct FleetPopover: View {
   var body: some View {
     ZStack(alignment: .top) {
       if choosingExit, let name = local, let mesh = model.mesh {
-        MeshExitPanel(mesh: mesh, name: name, showsBack: true, close: { choosingExit = false }) {
+        MeshExitPanel(mesh: mesh, name: name, close: { choosingExit = false }) {
           model.mesh?.select($0, for: name, releasing: $1)
         }
         .frame(width: 420)

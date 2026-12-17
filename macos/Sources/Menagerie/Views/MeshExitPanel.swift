@@ -2,7 +2,7 @@ import SwiftUI
 
 struct MeshExitPanel: View {
   typealias Node = MeshPreview.Node
-  private enum Mode: String, CaseIterable {
+  enum Mode: String, CaseIterable {
     case direct = "Direct"
     case peer = "Tailscale"
     case vpn = "NordVPN"
@@ -16,11 +16,12 @@ struct MeshExitPanel: View {
     }
   }
 
-  let mesh: MeshPreview
+  var mesh: MeshPreview
   let name: String
-  var showsBack = false
-  let close: () -> Void
-  let select: @MainActor (Node, [String]) -> Void
+  var toolbarMode: Mode?
+  var close: () -> Void
+  var resize: ((CGSize) -> Void)?
+  var select: @MainActor (Node, [String]) -> Void
   @State private var browsing: Mode?
   @State private var choices: [Mode: Node] = [:]
   @State private var query = ""
@@ -30,7 +31,7 @@ struct MeshExitPanel: View {
   @FocusState private var searching: Bool
 
   private var current: Node { mesh.routes[name] ?? mesh.direct(name) }
-  private var mode: Mode { browsing ?? Mode(current) }
+  private var mode: Mode { toolbarMode ?? browsing ?? Mode(current) }
   private var draft: Node? {
     if mode == .direct { return mesh.direct(name) }
     return choices[mode] ?? (mode == Mode(current) ? current : nil)
@@ -41,7 +42,7 @@ struct MeshExitPanel: View {
   var body: some View {
     VStack(spacing: 12) {
       HStack(spacing: 10) {
-        if showsBack {
+        if toolbarMode == nil {
           Button("Back", systemImage: "chevron.left", action: close)
             .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(
               .large
@@ -55,11 +56,13 @@ struct MeshExitPanel: View {
         Spacer(minLength: 4)
         Text("Simulated").font(.caption).foregroundStyle(.secondary)
       }
-      Picker("Exit mode", selection: Binding(get: { mode }, set: { browsing = $0 })) {
-        ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+      if toolbarMode == nil {
+        Picker("Exit mode", selection: Binding(get: { mode }, set: { browsing = $0 })) {
+          ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden().controlSize(.extraLarge)
+        .buttonBorderShape(.capsule).fixedSize()
       }
-      .pickerStyle(.segmented).labelsHidden().controlSize(.extraLarge)
-      .buttonBorderShape(.capsule).fixedSize()
       switch mode {
       case .direct:
         if case .internet(let city) = mesh.direct(name) {
@@ -92,7 +95,14 @@ struct MeshExitPanel: View {
         footer
       }
     }
-    .padding(16).frame(width: 396).fixedSize(horizontal: false, vertical: true)
+    .padding([.horizontal, .bottom], 16)
+    .padding(.top, toolbarMode == nil ? 16 : 0)
+    .frame(width: 396).fixedSize(horizontal: false, vertical: true)
+    .onGeometryChange(for: CGSize.self) {
+      $0.size
+    } action: {
+      resize?($0)
+    }
     .onChange(of: mode) {
       query = ""
       cursor = nil

@@ -9,7 +9,7 @@ struct MeshRoutePicker: View {
   var body: some View {
     let selected = mesh.routes[name] ?? mesh.direct(name)
     Button {
-      showing = true
+      showing.toggle()
     } label: {
       HStack(spacing: 5) {
         Text(selected.title)
@@ -19,9 +19,8 @@ struct MeshRoutePicker: View {
     .buttonStyle(.bordered).buttonBorderShape(.capsule)
     .accessibilityLabel("Internet exit for \(name)").accessibilityValue(selected.title)
     .help("Preview a route for \(name)")
-    .popover(isPresented: $showing) {
-      MeshExitPanel(mesh: mesh, name: name, close: { showing = false }, select: select)
-        .controlSize(.regular).lineLimit(nil)
+    .background {
+      MeshExitAnchor(showing: $showing, mesh: mesh, name: name, select: select)
     }
     .onChange(of: name) { showing = false }
   }
