@@ -68,6 +68,12 @@ import Observation
   }
   var showsTailnet: Bool { displayedFocus == .tailnet }
   var discoveryRevision = 0
+  var inventory: Tailnet?
+  var discoveryProblem: String?
+  var addingPeer: String?
+  var shouldReadTailnet: Bool {
+    showsTailnet || fleet?.machines.values.contains { $0.tailscale != nil } == true
+  }
   private var peerSessions: [TerminalID: TerminalSession] = [:]
   var peerSession: TerminalSession? {
     guard case .peerShell(let id, _) = focus else { return nil }
@@ -269,7 +275,7 @@ import Observation
     if deploy(selected, action: .sync) != nil { focus = .sync }
   }
   func refresh() {
-    if showsTailnet { discoveryRevision += 1 }
+    if shouldReadTailnet { discoveryRevision += 1 }
     Task {
       await reload()
       await poll()
@@ -323,6 +329,9 @@ import Observation
   var attention: Int { fleet?.order.filter { status($0).needsSync }.count ?? 0 }
   func status(_ name: String) -> MachineStatus {
     guard let machine = fleet?.machines[name] else { return .noAgent }
+    if machine.agent == nil, let peer = discoveredPeer(machine) {
+      return peer.online ? .online : .offline
+    }
     return (observations[name] ?? LiveReport()).status(machine: machine, drift: drift)
   }
   func detailsReport(_ name: String, now: Date = Date()) -> AgentStatus? {

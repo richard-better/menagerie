@@ -24,9 +24,9 @@ struct MachineColumn: View {
     .frame(maxWidth: .infinity)
     .safeAreaInset(edge: .bottom) {
       if Tailnet.executable != nil {
-        Button("Tailscale", systemImage: "network") { model.focus = .tailnet }
+        Button("Add", systemImage: "plus") { model.focus = .tailnet }
           .buttonStyle(.glass).controlSize(.large).padding(.bottom, 14)
-          .help("Browse devices on your tailnet")
+          .help("Add machines from Tailscale")
       }
     }
     #if MENAGERIE_MESH

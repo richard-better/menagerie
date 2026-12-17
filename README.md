@@ -38,9 +38,11 @@ Or download the notarized `Menagerie-<version>.zip` from the [latest release](ht
 
 ## Discovering Tailscale devices on Mac
 
-With Tailscale installed and connected, open **Tailscale** at the bottom of the machine column. Without a fleet file, Menagerie opens this view directly. It reads `tailscale status --json` locally every 15 seconds while the view is open. Online and offline reflect Tailscale's view of each peer. No agent or fleet entry is required.
+With Tailscale installed and connected, click **+ Add** below the machine column. Without a fleet file, Menagerie opens **Add Machines** directly. Devices on your account appear first, tagged devices have their own section, and other people’s devices are collapsed by owner. Search by owner, name, address, tag or OS. Right-click a device to change its grouping on this Mac, copy its address or open SSH on an online computer.
 
-Search by name, address or OS. Click an address to copy it, or right-click a device to copy its DNS name. **SSH** opens a login prompt for online computers. Leave the username blank for your SSH default. Menagerie connects only when you choose Connect, using the peer's Tailscale IP. The remote computer must allow SSH. Back keeps the session alive until the fleet window closes.
+Click **+** on a card to save the device in the fleet file. The first addition creates the usual starter file with this Mac. A checkmark opens an existing entry. Menagerie matches the Tailscale node ID first, then SSH and agent hostnames or addresses. New computers use their Tailscale IP for SSH. Adding a device neither installs an agent nor starts an SSH session.
+
+Menagerie reads local Tailscale status every 15 seconds while the fleet window shows discovery or has saved Tailscale nodes. For devices without an agent, the status badge reflects Tailscale availability. Owner names and photos stay out of the fleet file.
 
 ## The fleet file
 
@@ -52,6 +54,7 @@ The file is reloaded every 10 seconds. If an edit fails to parse, Menagerie keep
 | --- | --- |
 | `repo`, `branch` | Local checkout of your configuration repo and the branch machines follow (`main` by default). Machines are compared with `origin/<branch>`. |
 | `commit_message` | Optional command that drafts a commit message from the diff on stdin (runs in `repo`). |
+| `machines.<name>.tailscale` | Stable node ID saved by Add Machines for Tailscale discovery and status on Mac. |
 | `machines.<name>.agent` | Machine's agent URL, such as `http://server:9184`. Without it, health and revision are omitted. |
 | `machines.<name>.ssh` | SSH destination for syncing and the terminal, such as `me@server`. |
 | `machines.<name>.ssh_users` | Optional extra Mac terminal logins, e.g. `[deploy, media]`. Sync and history keep using `ssh`. |

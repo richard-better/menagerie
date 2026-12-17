@@ -51,6 +51,9 @@ struct FleetView: View {
         }
     }
     .navigationSplitViewStyle(.balanced)
+    .task(id: model.shouldReadTailnet ? model.discoveryRevision : nil) {
+      if model.shouldReadTailnet { await model.watchTailnet() }
+    }
     .id(model.singleMachine)
     // The terminal and the log run dark up to the top of the window, so the
     // window, toolbar included, turns dark with them.
@@ -156,7 +159,7 @@ struct FleetView: View {
     #if MENAGERIE_MESH
       case .mesh: "Mesh"
     #endif
-    case .tailnet: "Tailscale"
+    case .tailnet: "Add Machines"
     case .peerShell(_, let title): title
     case .inputs: "Flake Updates"
     case .history: "History"

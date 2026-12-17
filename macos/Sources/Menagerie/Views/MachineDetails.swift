@@ -29,6 +29,8 @@ struct MachineDetails: View {
           } else {
             MachineVitals(report: report, showDisk: model.showDisk)
           }
+        } else if machine.agent == nil, let peer = model.discoveredPeer(machine) {
+          TailnetRow(model: model, peer: peer, detail: true)
         } else {
           ContentUnavailableView(
             "No Agent Report", systemImage: "network.slash",

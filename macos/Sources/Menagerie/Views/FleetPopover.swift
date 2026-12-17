@@ -45,9 +45,12 @@ struct FleetPopover: View {
           }
         #endif
         if model.fleet?.order.isEmpty ?? true {
-          if model.showsTailnet {
-            Button("Browse Tailscale Devices", systemImage: "network", action: open)
-              .buttonStyle(.glass).padding()
+          if Tailnet.executable != nil && model.fleetProblemNote == nil {
+            Button("Add Machines", systemImage: "plus") {
+              if model.fleet != nil { model.focus = .tailnet }
+              open()
+            }
+            .buttonStyle(.glass).padding()
           } else {
             FleetSetup(model: model)
           }
