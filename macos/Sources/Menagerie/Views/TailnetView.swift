@@ -62,7 +62,7 @@ struct TailnetView: View {
           heading("Other People")
           ForEach(owners, id: \.id) { owner in
             ownerHeading(owner)
-            cards(groups[.person(owner)] ?? []).padding(.leading, 24)
+            cards(groups[.person(owner)] ?? [])
           }
         }
         if let unknown = groups[.unknown] {
