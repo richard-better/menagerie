@@ -9,10 +9,25 @@ struct MachineToolbar: ToolbarContent {
   var openTerminal: (String?) -> Void
   var openTerminalWindow: () -> Void
   var body: some ToolbarContent {
-    if let focus = model.focus {
+    if model.showsTailnet {
+      if model.focus == .tailnet {
+        ToolbarItem(placement: .navigation) {
+          Button("Back", systemImage: "chevron.left", action: model.goBack)
+            .keyboardShortcut(.cancelAction)
+        }
+      } else {
+        ToolbarItem(placement: .primaryAction) {
+          Button("Create Fleet File…", systemImage: "doc.badge.plus", action: model.editFleet)
+            .labelStyle(.titleAndIcon)
+        }
+      }
+      ToolbarItem(placement: .primaryAction) {
+        Button("Refresh", systemImage: "arrow.clockwise") { model.discoveryRevision += 1 }
+      }
+    } else if let focus = model.focus {
       ToolbarItem(placement: .navigation) {
         Button("Back", systemImage: "chevron.left", action: model.goBack)
-          .keyboardShortcut(focus == .terminal ? nil : .cancelAction)
+          .keyboardShortcut(model.isShell ? nil : .cancelAction)
       }
       if focus == .history {
         ToolbarItem(placement: .primaryAction) {

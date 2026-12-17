@@ -103,7 +103,9 @@ struct FleetView: View {
     }
   }
   @ViewBuilder private var content: some View {
-    switch model.focus {
+    switch model.displayedFocus {
+    case .tailnet: TailnetView(model: model)
+    case .peerShell: PanelTerminal(model: model, target: nil)
     #if MENAGERIE_MESH
       case .mesh:
         if let fleet = model.fleet, let mesh = model.mesh {
@@ -148,12 +150,14 @@ struct FleetView: View {
       .animation(.easeOut(duration: 0.15), value: model.selected)
     }
   }
-  private var isDark: Bool { model.focus == .terminal || model.focus == .sync }
+  private var isDark: Bool { model.isShell || model.focus == .sync }
   private var title: String {
-    switch model.focus {
+    switch model.displayedFocus {
     #if MENAGERIE_MESH
       case .mesh: "Mesh"
     #endif
+    case .tailnet: "Tailscale"
+    case .peerShell(_, let title): title
     case .inputs: "Flake Updates"
     case .history: "History"
     case .explorer: "Nix Explorer"
@@ -182,6 +186,8 @@ struct FleetView: View {
     if model.focus == .inputs, let fleet = model.fleet, let repo = fleet.repoPath {
       return URL(fileURLWithPath: repo).lastPathComponent + " · " + fleet.branch
     }
+    if model.showsTailnet { return "" }
+    if case .peerShell = model.focus { return "SSH" }
     if model.focus == .terminal { return model.isRemote ? "SSH" : "Terminal" }
     if model.focus != nil { return model.selected }
     guard let machine = model.fleet?.machines[model.selected] else { return "" }

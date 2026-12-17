@@ -36,6 +36,12 @@ brew install --cask richard-better/tap/menagerie
 
 Or download the notarized `Menagerie-<version>.zip` from the [latest release](https://github.com/richard-better/menagerie/releases/latest). Update with `brew upgrade --cask menagerie`.
 
+## Discovering Tailscale devices on Mac
+
+With Tailscale installed and connected, open **Tailscale** at the bottom of the machine column. Without a fleet file, Menagerie opens this view directly. It reads `tailscale status --json` locally every 15 seconds while the view is open. Online and offline reflect Tailscale's view of each peer. No agent or fleet entry is required.
+
+Search by name, address or OS. Click an address to copy it, or right-click a device to copy its DNS name. **SSH** opens a login prompt for online computers. Leave the username blank for your SSH default. Menagerie connects only when you choose Connect, using the peer's Tailscale IP. The remote computer must allow SSH. Back keeps the session alive until the fleet window closes.
+
 ## The fleet file
 
 Menagerie reads `~/.config/menagerie/fleet.yaml` (or the path in `$MENAGERIE_FLEET`). If no fleet file exists on first launch, the app opens its window and offers to create a starter file for this Mac. See [examples/fleet.yaml](examples/fleet.yaml) for a fuller example.

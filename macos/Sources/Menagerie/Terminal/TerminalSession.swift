@@ -34,6 +34,10 @@ import Observation
     }
     return Command("/usr/bin/ssh", arguments + ["--", ssh])
   }
+  init(shell: Command) {
+    destination = shell
+    transport.start(shell)
+  }
   init(machine: Machine, name: String, user: String? = nil) {
     destination = Self.command(machine: machine, name: name, user: user)
     if let destination { transport.start(destination) }

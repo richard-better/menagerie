@@ -56,14 +56,40 @@ import Observation
   var nixProfile: NixProfile? {
     fleet?.machines[selected].flatMap { NixProfile(selected, machine: $0) }
   }
-  /// What fills the window for the selected machine instead of its details:
-  /// its history, its terminal, its sync's log, or a saved trace of an earlier
-  /// one. Nil shows the fleet.
+  var isShell: Bool {
+    if case .peerShell = focus { return true }
+    return focus == .terminal
+  }
+  var displayedFocus: Focus? {
+    if focus == nil && fleet == nil && fleetProblem == .missing && Tailnet.executable != nil {
+      return .tailnet
+    }
+    return focus
+  }
+  var showsTailnet: Bool { displayedFocus == .tailnet }
+  var discoveryRevision = 0
+  private var peerSessions: [TerminalID: TerminalSession] = [:]
+  var peerSession: TerminalSession? {
+    guard case .peerShell(let id, _) = focus else { return nil }
+    return peerSessions[id]
+  }
+
+  func connect(_ peer: Tailnet.Peer, user: String) {
+    guard let command = peer.shell(user: user) else { return }
+    let id = TerminalID(peer.id, user: user)
+    if peerSessions[id]?.destination != command || peerSessions[id]?.transport.finished == true {
+      peerSessions[id] = TerminalSession(shell: command)
+    }
+    focus = .peerShell(id, peer.name)
+  }
+
   var focus: Focus?
   enum Focus: Equatable {
     #if MENAGERIE_MESH
       case mesh
     #endif
+    case tailnet
+    case peerShell(TerminalID, String)
     case history, terminal, sync, disk, inputs
     indirect case explorer(returnTo: Focus?)
     case trace(TraceStore.Record.ID)
@@ -73,6 +99,7 @@ import Observation
 
   func goBack() {
     switch focus {
+    case .peerShell: focus = fleet == nil ? nil : .tailnet
     case .trace: focus = .history
     case .explorer(returnTo: .disk) where canShowDisk: showDisk()
     case .explorer(returnTo: .disk): focus = nil
@@ -210,6 +237,8 @@ import Observation
     for name in Array(terminals.keys) where !detachedTerminals.contains(name) {
       closeTerminal(name)
     }
+    peerSessions.removeAll()
+    if case .peerShell = focus { goBack() }
     if focus == .terminal { focus = nil }
     if isCommitSheetPresented { isCommitSheetPresented = false }
     if commitContext != nil && !committing { invalidateCommitPage() }
@@ -240,6 +269,7 @@ import Observation
     if deploy(selected, action: .sync) != nil { focus = .sync }
   }
   func refresh() {
+    if showsTailnet { discoveryRevision += 1 }
     Task {
       await reload()
       await poll()

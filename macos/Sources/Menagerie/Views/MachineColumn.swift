@@ -22,6 +22,13 @@ struct MachineColumn: View {
     }
     .scrollBounceBehavior(.basedOnSize)
     .frame(maxWidth: .infinity)
+    .safeAreaInset(edge: .bottom) {
+      if Tailnet.executable != nil {
+        Button("Tailscale", systemImage: "network") { model.focus = .tailnet }
+          .buttonStyle(.glass).controlSize(.large).padding(.bottom, 14)
+          .help("Browse devices on your tailnet")
+      }
+    }
     #if MENAGERIE_MESH
       .safeAreaInset(edge: .bottom) {
         Button("Mesh", systemImage: "point.3.connected.trianglepath.dotted") {
