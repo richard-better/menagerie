@@ -4,13 +4,12 @@ import SwiftUI
 struct TailnetView: View {
   let model: Model
   @State private var search = ""
-  @State private var expanded = Set<Int64>()
   @State private var overrides =
     UserDefaults.standard.dictionary(forKey: "tailnetOwnership") as? [String: Bool] ?? [:]
 
   var body: some View {
     VStack(spacing: 0) {
-      FleetNotes(model: model).padding(.horizontal, 28)
+      FleetNotes(model: model).padding(.horizontal, Metrics.panelPadding)
       if let problem = model.discoveryProblem {
         ContentUnavailableView(
           "Tailscale Unavailable", systemImage: "network.slash", description: Text(problem))
@@ -62,11 +61,8 @@ struct TailnetView: View {
         if !owners.isEmpty {
           heading("Other People")
           ForEach(owners, id: \.id) { owner in
-            let devices = groups[.person(owner)] ?? []
-            ownerRow(owner, count: devices.count)
-            if expanded.contains(owner.id) || !search.isEmpty {
-              cards(devices)
-            }
+            ownerHeading(owner)
+            cards(groups[.person(owner)] ?? []).padding(.leading, 24)
           }
         }
         if let unknown = groups[.unknown] {
@@ -75,9 +71,10 @@ struct TailnetView: View {
         }
         if matches.isEmpty { ContentUnavailableView.search(text: search) }
       }
-      .padding(.horizontal, 28).padding(.bottom, 20)
+      .padding(.horizontal, Metrics.panelPadding).padding(.bottom, Metrics.sectionSpacing)
+      .frame(maxWidth: 924).frame(maxWidth: .infinity)
     }
-    .searchable(text: $search, prompt: "Search Tailscale")
+    .searchable(text: $search, prompt: "Search devices")
   }
 
   private func heading(_ title: String) -> some View {
@@ -85,39 +82,31 @@ struct TailnetView: View {
   }
 
   private func cards(_ peers: [Tailnet.Peer]) -> some View {
-    ForEach(peers) { peer in
-      TailnetRow(model: model, peer: peer, override: $overrides[peer.id])
+    let column = GridItem(.flexible(), spacing: 10)
+    return LazyVGrid(columns: [column, column], spacing: 6) {
+      ForEach(peers) { peer in
+        TailnetRow(model: model, peer: peer, override: $overrides[peer.id])
+      }
     }
   }
 
-  private func ownerRow(_ owner: Tailnet.Owner, count: Int) -> some View {
-    let open = expanded.contains(owner.id) || !search.isEmpty
-    return Button {
-      if open { expanded.remove(owner.id) } else { expanded.insert(owner.id) }
-    } label: {
-      HStack(spacing: 12) {
-        AsyncImage(url: owner.photo) { phase in
-          if let image = phase.image {
-            image.resizable().scaledToFill()
-          } else {
-            Circle().fill(Palette.selection).overlay {
-              Text(
-                owner.name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init)
-                  .joined()
-              )
-              .font(.caption.bold()).foregroundStyle(Palette.accent)
-            }
+  private func ownerHeading(_ owner: Tailnet.Owner) -> some View {
+    HStack(spacing: 10) {
+      AsyncImage(url: owner.photo) { phase in
+        if let image = phase.image {
+          image.resizable().scaledToFill()
+        } else {
+          Circle().fill(Palette.selection).overlay {
+            Text(
+              owner.name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init)
+                .joined().uppercased()
+            )
+            .font(.caption.bold()).foregroundStyle(Palette.accent).lineLimit(1)
           }
-        }.frame(width: 30, height: 30).clipShape(.circle)
-        Text(owner.name).fontWeight(.medium)
-        Spacer()
-        Text(count == 1 ? "1 device" : "\(count) devices").foregroundStyle(Palette.muted)
-        if search.isEmpty {
-          Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption.bold()).frame(
-            width: 12)
         }
-      }.padding(.horizontal, 16).padding(.vertical, 7).contentShape(.rect)
-        .background(Palette.raised.opacity(0.55), in: .rect(cornerRadius: 12))
-    }.buttonStyle(.plain).disabled(!search.isEmpty)
+      }.frame(width: 28, height: 28).clipShape(.circle).accessibilityHidden(true)
+      Text(owner.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+        .accessibilityAddTraits(.isHeader)
+    }.padding(.top, 4)
   }
 }

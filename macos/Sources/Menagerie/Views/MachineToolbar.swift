@@ -21,9 +21,6 @@ struct MachineToolbar: ToolbarContent {
             .labelStyle(.titleAndIcon)
         }
       }
-      ToolbarItem(placement: .primaryAction) {
-        Button("Refresh", systemImage: "arrow.clockwise") { model.discoveryRevision += 1 }
-      }
     } else if let focus = model.focus {
       ToolbarItem(placement: .navigation) {
         Button("Back", systemImage: "chevron.left", action: model.goBack)
