@@ -30,3 +30,59 @@ import Testing
     try Tailnet(data: Data(#"{"BackendState":"Stopped"}"#.utf8))
   }
 }
+
+private func devices() throws -> [Tailnet.Peer] {
+  try Tailnet(
+    data: Data(
+      """
+      {"BackendState":"Running","Self":{"UserID":7},"User":{"8":{"DisplayName":"Sam","ProfilePicURL":"http://localhost/"}},"Peer":{
+        "a":{"ID":"1","HostName":"atlas","UserID":7,"OS":"linux","TailscaleIPs":["100.70.0.1"]},
+        "b":{"ID":"2","HostName":"mobile","UserID":8,"OS":"iOS","TailscaleIPs":["100.70.0.2"]},
+        "c":{"ID":"3","HostName":"server","UserID":7,"Tags":["tag:lab"],"TailscaleIPs":["100.70.0.3"]},
+        "d":{"ID":"4","HostName":"unknown","TailscaleIPs":["100.70.0.4"]}
+      }}
+      """.utf8)
+  ).peers
+}
+
+@Test func ownershipIsAccountBasedUnlessTagged() throws {
+  let peers = try devices()
+  #expect(peers[0].ownership == .mine)
+  #expect(peers[1].ownership == .person(.init(id: 8, name: "Sam", photo: nil)))
+  #expect(peers[2].ownership == .tagged)
+  #expect(peers[3].ownership == .unknown)
+}
+
+@Test func additionsPreserveFleetAndAvoidDuplicates() throws {
+  let peer = try devices()[0]
+  for source in [
+    "version: 1", "version: 1\nmachines: {} # empty\n",
+    "version: 1\nmachines: {old: {device: laptop}}\n",
+    "version: 1\nmachines:\n    old: {} # keep\nbranch: custom\n",
+    "version: 1\r\nmachines:\r\n  old: {}\r\n",
+  ] {
+    let update = try peer.adding(to: source, hostname: "atlas")
+    let fleet = try Fleet.parse(update)
+    #expect(fleet.machines["atlas-2"]?.ssh == "100.70.0.1")
+    #expect(try peer.adding(to: update, hostname: "atlas") == update)
+    #expect(!source.contains("# keep") || update.contains("# keep"))
+  }
+  let existing = "version: 1\nmachines:\n  alias: {ssh: me@atlas}\n"
+  #expect(try peer.adding(to: existing, hostname: "mac") == existing)
+}
+
+@Test func addingToDiskCreatesAStarterAndProtectsBrokenFiles() throws {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let file = folder.appendingPathComponent("fleet.yaml")
+  let peers = try devices()
+  try peers[1].add(to: file.path, hostname: "local")
+  try peers[0].add(to: file.path, hostname: "local")
+  let fleet = try Fleet.load(path: file.path)
+  #expect(fleet.order == ["local", "mobile", "atlas"])
+  #expect(fleet.machines["mobile"]?.ssh == nil)
+  #expect(fleet.machines["mobile"]?.tailscale == "2")
+  try "broken".write(to: file, atomically: true, encoding: .utf8)
+  #expect(throws: (any Error).self) { try peers[2].add(to: file.path) }
+  #expect(try String(contentsOf: file, encoding: .utf8) == "broken")
+}

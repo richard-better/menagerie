@@ -37,6 +37,7 @@ public struct Machine: Decodable, Equatable, Sendable {
   }
   public var role: String?
   public var device: Device = .other
+  public var tailscale: String?
   public var agent: String?
   public var ssh: String?
   public var sshUsers: [String]
@@ -46,13 +47,14 @@ public struct Machine: Decodable, Equatable, Sendable {
   public var sync: SyncConfiguration?
   public var services: [Service] = []
   enum CodingKeys: String, CodingKey {
-    case role, device, agent, ssh, sync, services
+    case role, device, tailscale, agent, ssh, sync, services
     case sshUsers = "ssh_users"
   }
   public init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     role = try c.decodeIfPresent(String.self, forKey: .role)
     device = try c.decodeIfPresent(Device.self, forKey: .device) ?? .other
+    tailscale = try c.decodeIfPresent(String.self, forKey: .tailscale)
     agent = try c.decodeIfPresent(String.self, forKey: .agent)
     ssh = try c.decodeIfPresent(String.self, forKey: .ssh)
     sshUsers = try c.decodeIfPresent([String].self, forKey: .sshUsers) ?? []
@@ -98,7 +100,9 @@ public struct Fleet: Sendable, Equatable {
         guard let name = key.string else { throw FleetError("Machine name must be text") }
         guard !order.contains(name) else { throw FleetError("Duplicate machine \(name)") }
         order.append(name)
-        try check(value, keys: ["role", "device", "agent", "ssh", "ssh_users", "sync", "services"])
+        try check(
+          value,
+          keys: ["role", "device", "tailscale", "agent", "ssh", "ssh_users", "sync", "services"])
         if let sync = value.mapping?["sync"], sync.mapping != nil {
           try check(sync, keys: ["preset", "repo", "command", "flake"])
         }
