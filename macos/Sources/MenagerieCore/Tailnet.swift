@@ -149,8 +149,9 @@ public struct Tailnet: Sendable {
         online: node.online == true, ownership: ownership(node), tags: node.tags ?? [],
         addresses: addresses)
     }.sorted {
-      if $0.online != $1.online { return $0.online }
-      return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+      // A status refresh must not move an Add button under the pointer.
+      let order = $0.name.localizedStandardCompare($1.name)
+      return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
     }
   }
 }

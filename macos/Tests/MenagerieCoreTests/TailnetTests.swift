@@ -15,12 +15,12 @@ import Testing
     }}
     """.utf8)
   let peers = try Tailnet(data: data).peers
-  #expect(peers.map(\.name) == ["studio", "archive", "vault"])
-  let first = try #require(peers.first)
-  #expect(first.dns == "studio.example.ts.net")
-  #expect(first.shell(user: "me")?.arguments == ["-tt", "-l", "me", "--", "100.70.0.2"])
-  #expect(first.shell(user: "")?.arguments == ["-tt", "--", "100.70.0.2"])
-  #expect(first.shell(user: "-oBad") == nil)
+  #expect(peers.map(\.name) == ["archive", "studio", "vault"])
+  let studio = try #require(peers.first { $0.name == "studio" })
+  #expect(studio.dns == "studio.example.ts.net")
+  #expect(studio.shell(user: "me")?.arguments == ["-tt", "-l", "me", "--", "100.70.0.2"])
+  #expect(studio.shell(user: "")?.arguments == ["-tt", "--", "100.70.0.2"])
+  #expect(studio.shell(user: "-oBad") == nil)
   #expect(peers.last?.shell(user: "me") == nil)
 }
 
@@ -85,4 +85,30 @@ private func devices() throws -> [Tailnet.Peer] {
   try "broken".write(to: file, atomically: true, encoding: .utf8)
   #expect(throws: (any Error).self) { try peers[2].add(to: file.path) }
   #expect(try String(contentsOf: file, encoding: .utf8) == "broken")
+}
+
+@Test func peerStatusChangesKeepGridOrderAndOwnerPhoto() throws {
+  func peers(online: Bool) throws -> [Tailnet.Peer] {
+    try Tailnet(
+      data: Data(
+        """
+        {"BackendState":"Running","Self":{"UserID":1},
+        "User":{"2":{"DisplayName":"Sam","ProfilePicURL":"https://lh3.googleusercontent.com/avatar"}},
+        "Peer":{
+          "b":{"ID":"b","UserID":2,"HostName":"lab","Online":true,"TailscaleIPs":["100.70.0.2"]},
+          "a":{"ID":"a","UserID":2,"HostName":"lab","Online":\(online),"TailscaleIPs":["100.70.0.1"]}
+        }}
+        """.utf8)
+    ).peers
+  }
+  let before = try peers(online: true)
+  let after = try peers(online: false)
+  #expect(before.map(\.id) == ["a", "b"])
+  #expect(after.map(\.id) == before.map(\.id))
+  #expect(
+    after.first?.ownership
+      == .person(
+        .init(
+          id: 2, name: "Sam",
+          photo: URL(string: "https://lh3.googleusercontent.com/avatar"))))
 }
