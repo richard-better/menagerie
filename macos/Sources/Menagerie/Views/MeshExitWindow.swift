@@ -5,17 +5,22 @@ import SwiftUI
 final class MeshExitWindow: NSPanel, NSToolbarDelegate {
   typealias Mode = MeshExitPanel.Mode
   private static let modeID = NSToolbarItem.Identifier("exitMode")
+  private static let backID = NSToolbarItem.Identifier("exitBack")
+  private var onBack: (() -> Void)?
   private weak var anchor: NSView?
   private var onDismiss: (() -> Void)?
   private let hosting: NSHostingView<MeshExitPanel>
+  private let routeLabel = NSTextField(labelWithString: "")
   private let group: NSToolbarItemGroup
 
   init(
     mesh: MeshPreview, name: String, anchor: NSView,
+    onBack: (() -> Void)? = nil,
     select: @escaping @MainActor (MeshPreview.Node, [String]) -> Void,
     onDismiss: @escaping () -> Void
   ) {
     self.anchor = anchor
+    self.onBack = onBack
     self.onDismiss = onDismiss
     let mode = Mode(mesh.routes[name] ?? mesh.direct(name))
     hosting = NSHostingView(
@@ -33,32 +38,52 @@ final class MeshExitWindow: NSPanel, NSToolbarDelegate {
     isReleasedWhenClosed = false
     isMovable = false
     hidesOnDeactivate = false
-    title = "Internet exit for \(name)"
-    titleVisibility = .hidden
+    title = name
     titlebarAppearsTransparent = true
     backgroundColor = NSColor(Palette.panel)
     group.controlRepresentation = .expanded
     group.selectedIndex = Mode.allCases.firstIndex(of: mode) ?? 0
     group.target = self
     group.action = #selector(changeExitMode)
-    let bar = NSToolbar(identifier: "MeshExit")
+    let bar = NSToolbar(identifier: onBack == nil ? "MeshExit" : "MenuMeshExit")
+    bar.displayMode = .iconOnly
     bar.delegate = self
     bar.centeredItemIdentifiers = [Self.modeID]
-    toolbarStyle = .unified
+    toolbarStyle = .expanded
     toolbar = bar
+    routeLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    routeLabel.textColor = .secondaryLabelColor
+    routeLabel.lineBreakMode = .byTruncatingMiddle
+    routeLabel.alignment = .right
+    let accessory = NSTitlebarAccessoryViewController()
+    accessory.layoutAttribute = .right
+    accessory.view = NSView(frame: CGRect(x: 0, y: 0, width: 220, height: 32))
+    accessory.view.addSubview(routeLabel)
+    routeLabel.frame = CGRect(x: 0, y: 8, width: 204, height: 16)
+    routeLabel.autoresizingMask = [.width, .minYMargin, .maxYMargin]
+    addTitlebarAccessoryViewController(accessory)
+    updateRouteLabel(mesh)
     hosting.sizingOptions = []
     contentView = hosting
-    hosting.rootView.close = { [weak self] in self?.finish() }
+    hosting.rootView.close = { [weak self] in self?.goBack() }
     hosting.rootView.resize = { [weak self] size in self?.place(size) }
     place(initialSize)
   }
 
   func update(mesh: MeshPreview, select: @escaping @MainActor (MeshPreview.Node, [String]) -> Void)
   {
+    updateRouteLabel(mesh)
     var content = hosting.rootView
     content.mesh = mesh
     content.select = select
     hosting.rootView = content
+  }
+
+  private func updateRouteLabel(_ mesh: MeshPreview) {
+    let name = hosting.rootView.name
+    let current = mesh.routes[name] ?? mesh.direct(name)
+    routeLabel.stringValue = "Simulated · " + current.title
+    routeLabel.toolTip = "Current exit for \(name) · " + current.title
   }
 
   @objc private func changeExitMode() {
@@ -67,16 +92,25 @@ final class MeshExitWindow: NSPanel, NSToolbarDelegate {
   }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [Self.modeID]
+    onBack == nil ? [Self.modeID] : [Self.backID, Self.modeID]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [Self.modeID]
+    toolbarDefaultItemIdentifiers(toolbar)
   }
   func toolbar(
     _ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
     willBeInsertedIntoToolbar flag: Bool
   ) -> NSToolbarItem? {
-    id == Self.modeID ? group : nil
+    if id == Self.modeID { return group }
+    guard id == Self.backID else { return nil }
+    let back = NSToolbarItem(itemIdentifier: id)
+    back.label = "Back"
+    back.toolTip = "Back to fleet"
+    back.image = NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: "Back")
+    back.target = self
+    back.action = #selector(goBack)
+    back.isNavigational = true
+    return back
   }
 
   private func place(_ size: CGSize) {
@@ -99,7 +133,13 @@ final class MeshExitWindow: NSPanel, NSToolbarDelegate {
     ).integral
   }
 
-  override func cancelOperation(_ sender: Any?) { finish() }
+  override func cancelOperation(_ sender: Any?) { goBack() }
+
+  @objc private func goBack() {
+    let back = onBack
+    finish()
+    back?()
+  }
 
   override func resignKey() {
     super.resignKey()
@@ -116,6 +156,7 @@ final class MeshExitWindow: NSPanel, NSToolbarDelegate {
   }
 
   func dismiss() {
+    onBack = nil
     onDismiss = nil
     parent?.removeChildWindow(self)
     orderOut(nil)

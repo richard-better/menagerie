@@ -4,11 +4,12 @@ import SwiftUI
 struct PopoverRoot: View {
   var model: Model
   var dismiss: () -> Void
+  var chooseExit: (String) -> Void
   var register: (SceneActions) -> Void
   @Environment(\.openWindow) private var openWindow
   @Environment(\.openSettings) private var openSettings
   var body: some View {
-    FleetPopover(model: model, open: openFleet)
+    FleetPopover(model: model, open: openFleet, chooseExit: chooseExit)
       .onAppear { register(SceneActions(openFleet: openFleet, openSettings: showSettings)) }
       #if MENAGERIE_BENCHMARK
         .onReceive(NotificationCenter.default.publisher(for: .init("MenagerieBenchmarkOpen"))) {

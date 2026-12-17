@@ -18,11 +18,10 @@ struct MeshExitPanel: View {
 
   var mesh: MeshPreview
   let name: String
-  var toolbarMode: Mode?
+  var toolbarMode: Mode
   var close: () -> Void
   var resize: ((CGSize) -> Void)?
   var select: @MainActor (Node, [String]) -> Void
-  @State private var browsing: Mode?
   @State private var choices: [Mode: Node] = [:]
   @State private var query = ""
   @State private var cursor: Node?
@@ -31,39 +30,16 @@ struct MeshExitPanel: View {
   @FocusState private var searching: Bool
 
   private var current: Node { mesh.routes[name] ?? mesh.direct(name) }
-  private var mode: Mode { toolbarMode ?? browsing ?? Mode(current) }
   private var draft: Node? {
-    if mode == .direct { return mesh.direct(name) }
-    return choices[mode] ?? (mode == Mode(current) ? current : nil)
+    if toolbarMode == .direct { return mesh.direct(name) }
+    return choices[toolbarMode] ?? (toolbarMode == Mode(current) ? current : nil)
   }
   private var search: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
   private var peers: [String] { mesh.exits(for: name) }
 
   var body: some View {
     VStack(spacing: 12) {
-      HStack(spacing: 10) {
-        if toolbarMode == nil {
-          Button("Back", systemImage: "chevron.left", action: close)
-            .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(
-              .large
-            )
-            .keyboardShortcut(.cancelAction).help("Back")
-        }
-        VStack(alignment: .leading, spacing: 3) {
-          Text(name).font(.headline)
-          Text("Current · \(current.title)").foregroundStyle(.secondary).font(.callout)
-        }.lineLimit(1).truncationMode(.middle)
-        Spacer(minLength: 4)
-        Text("Simulated").font(.caption).foregroundStyle(.secondary)
-      }
-      if toolbarMode == nil {
-        Picker("Exit mode", selection: Binding(get: { mode }, set: { browsing = $0 })) {
-          ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-        }
-        .pickerStyle(.segmented).labelsHidden().controlSize(.extraLarge)
-        .buttonBorderShape(.capsule).fixedSize()
-      }
-      switch mode {
+      switch toolbarMode {
       case .direct:
         if case .internet(let city) = mesh.direct(name) {
           HStack(spacing: 10) {
@@ -90,20 +66,19 @@ struct MeshExitPanel: View {
         }
       case .vpn: locations
       }
-      if mode == .vpn || (draft != nil && draft != current) {
+      if toolbarMode == .vpn || (draft != nil && draft != current) {
         Divider()
         footer
       }
     }
     .padding([.horizontal, .bottom], 16)
-    .padding(.top, toolbarMode == nil ? 16 : 0)
     .frame(width: 396).fixedSize(horizontal: false, vertical: true)
     .onGeometryChange(for: CGSize.self) {
       $0.size
     } action: {
       resize?($0)
     }
-    .onChange(of: mode) {
+    .onChange(of: toolbarMode) {
       query = ""
       cursor = nil
     }
@@ -119,7 +94,7 @@ struct MeshExitPanel: View {
 
   private var footer: some View {
     HStack {
-      if mode == .vpn {
+      if toolbarMode == .vpn {
         VStack(alignment: .leading, spacing: 2) {
           Label(
             mesh.host == name ? "Hosted here" : "Via \(mesh.host ?? name)",
@@ -210,7 +185,7 @@ struct MeshExitPanel: View {
   }
 
   private func choose(_ node: Node) {
-    choices[mode] = node
+    choices[toolbarMode] = node
     cursor = nil
     query = ""
   }

@@ -65,3 +65,33 @@ import Testing
   panel.dismiss()
   #expect(dismissed == 1)
 }
+
+@MainActor
+@Test func menuExitToolbarReturnsToFleetOnlyOnExplicitNavigation() throws {
+  let mesh = MeshPreview(try Fleet.parse("version: 1\nmachines:\n  laptop: {}"))
+  for action in ["back", "escape", "apply", "dismiss"] {
+    var events: [String] = []
+    let anchor = NSView()
+    let panel = MeshExitWindow(
+      mesh: mesh, name: "laptop", anchor: anchor,
+      onBack: { events.append("fleet") },
+      select: { _, _ in Issue.record("Unexpected route change") },
+      onDismiss: { events.append("dismissed") })
+    let bar = try #require(panel.toolbar)
+    let back = try #require(bar.items.first)
+    #expect(back.isNavigational)
+    #expect(bar.items.last is NSToolbarItemGroup)
+    switch action {
+    case "back":
+      let selector = try #require(back.action)
+      #expect(NSApplication.shared.sendAction(selector, to: back.target, from: back))
+    case "escape": panel.cancelOperation(nil)
+    case "apply":
+      let view = try #require(panel.contentView as? NSHostingView<MeshExitPanel>)
+      view.rootView.close()
+    default: panel.dismiss()
+    }
+    panel.cancelOperation(nil)
+    #expect(events == (action == "dismiss" ? [] : ["dismissed", "fleet"]))
+  }
+}
