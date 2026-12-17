@@ -6,6 +6,13 @@ import PackageDescription
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .path
 
+let mesh = Context.environment["MENAGERIE_MESH"] == "1"
+let meshFiles = [
+  "Model/MeshPreview.swift", "Views/MeshView.swift", "Views/MeshLink.swift",
+  "Views/MeshRoutePicker.swift", "Views/MeshExitAnchor.swift", "Views/MeshExitPanel.swift",
+  "Views/MeshExitRow.swift", "Views/MeshExitWindow.swift",
+]
+
 let package = Package(
   name: "Menagerie",
   platforms: [.macOS("27.0"), .iOS("27.0")],
@@ -31,8 +38,11 @@ let package = Package(
       name: "Menagerie", dependencies: ["MenagerieCore"],
       // The vendored Xit code's license and notes ship in the app bundle, not
       // as SwiftPM resources.
-      exclude: ["Vendor/Xit/LICENSE", "Vendor/Xit/README.md"]),
+      exclude: ["Vendor/Xit/LICENSE", "Vendor/Xit/README.md"] + (mesh ? [] : meshFiles),
+      swiftSettings: mesh ? [.define("MENAGERIE_MESH")] : []),
     .testTarget(name: "MenagerieCoreTests", dependencies: ["MenagerieCore"]),
-    .testTarget(name: "MenagerieModelTests", dependencies: ["Menagerie", "MenagerieCore"]),
+    .testTarget(
+      name: "MenagerieModelTests", dependencies: ["Menagerie", "MenagerieCore"],
+      exclude: mesh ? [] : ["MeshPreviewTests.swift", "MeshExitWindowTests.swift"]),
   ]
 )

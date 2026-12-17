@@ -6,7 +6,9 @@ import SwiftUI
   let model = Model(store: .standard, traces: .standard)
   private var item: NSStatusItem!
   private let popover = NSPopover()
-  private var exitPanel: MeshExitWindow?
+  #if MENAGERIE_MESH
+    private var exitPanel: MeshExitWindow?
+  #endif
   private var terminating = false
   /// Opens the fleet window and settings. Only SwiftUI views can open scenes, so
   /// the popover hands these over when it first appears; until then the menu's
@@ -137,38 +139,42 @@ import SwiftUI
     popover.contentViewController = hosting
   }
   private func showExit(for name: String) {
-    guard let button = item.button, let mesh = model.mesh else { return }
-    let panel = MeshExitWindow(
-      mesh: mesh, name: name, anchor: button,
-      onBack: { [weak self] in
-        guard let self, let button = item.button else { return }
-        popover.animates = false
-        showPopover(from: button)
-        popover.animates = true
-        push(popover.contentViewController?.view, from: .fromLeft)
-      },
-      select: { [weak self] in self?.model.mesh?.select($0, for: name, releasing: $1) },
-      onDismiss: { [weak self] in self?.exitPanel = nil })
-    panel.appearance = popover.contentViewController?.view.effectiveAppearance
-    panel.level = .popUpMenu
-    exitPanel = panel
-    popover.animates = false
-    popover.close()
-    popover.animates = true
-    panel.makeKeyAndOrderFront(nil)
-    push(panel.contentView, from: .fromRight)
+    #if MENAGERIE_MESH
+      guard let button = item.button, let mesh = model.mesh else { return }
+      let panel = MeshExitWindow(
+        mesh: mesh, name: name, anchor: button,
+        onBack: { [weak self] in
+          guard let self, let button = item.button else { return }
+          popover.animates = false
+          showPopover(from: button)
+          popover.animates = true
+          push(popover.contentViewController?.view, from: .fromLeft)
+        },
+        select: { [weak self] in self?.model.mesh?.select($0, for: name, releasing: $1) },
+        onDismiss: { [weak self] in self?.exitPanel = nil })
+      panel.appearance = popover.contentViewController?.view.effectiveAppearance
+      panel.level = .popUpMenu
+      exitPanel = panel
+      popover.animates = false
+      popover.close()
+      popover.animates = true
+      panel.makeKeyAndOrderFront(nil)
+      push(panel.contentView, from: .fromRight)
+    #endif
   }
 
-  private func push(_ view: NSView?, from edge: CATransitionSubtype) {
-    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-    let transition = CATransition()
-    transition.type = .push
-    transition.subtype = edge
-    transition.duration = 0.22
-    transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
-    view?.layer?.add(transition, forKey: "exitNavigation")
-  }
+  #if MENAGERIE_MESH
+    private func push(_ view: NSView?, from edge: CATransitionSubtype) {
+      guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+      let transition = CATransition()
+      transition.type = .push
+      transition.subtype = edge
+      transition.duration = 0.22
+      transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      view?.layer?.add(transition, forKey: "exitNavigation")
+    }
 
+  #endif
   /// Shows the popover already key, so its controls look and respond as active
   /// from the first frame, prominent Sync buttons and keyboard focus included.
   /// macOS grants a status item's activation late, after the frontmost app
@@ -264,11 +270,13 @@ import SwiftUI
   @objc private func openSettings() { perform { $0.openSettings() } }
   @objc private func editFleet() { model.editFleet() }
   @objc private func click() {
-    if let exitPanel {
-      exitPanel.dismiss()
-      self.exitPanel = nil
-      if NSApp.currentEvent?.type != .rightMouseUp { return }
-    }
+    #if MENAGERIE_MESH
+      if let exitPanel {
+        exitPanel.dismiss()
+        self.exitPanel = nil
+        if NSApp.currentEvent?.type != .rightMouseUp { return }
+      }
+    #endif
     if NSApp.currentEvent?.type == .rightMouseUp {
       let menu = NSMenu()
       menu.addItem(withTitle: "Open Menagerie", action: #selector(openWindow), keyEquivalent: "o")

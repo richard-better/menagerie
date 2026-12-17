@@ -35,37 +35,41 @@ struct MachineDetails: View {
             description: Text(
               model.observations[model.selected]?.error ?? "This machine does not run an agent."))
         }
-        if let mesh = model.mesh {
-          Divider()
-          HStack(spacing: 10) {
-            Image(systemName: "network").font(.system(size: 16)).frame(width: 20)
-            VStack(alignment: .leading, spacing: 3) {
-              Text("Internet exit").font(Metrics.heading)
-              Text("Simulated route").font(.callout).foregroundStyle(Palette.muted)
+        #if MENAGERIE_MESH
+          if let mesh = model.mesh {
+            Divider()
+            HStack(spacing: 10) {
+              Image(systemName: "network").font(.system(size: 16)).frame(width: 20)
+              VStack(alignment: .leading, spacing: 3) {
+                Text("Internet exit").font(Metrics.heading)
+                Text("Simulated route").font(.callout).foregroundStyle(Palette.muted)
+              }
+              Spacer()
+              let name = model.selected
+              MeshRoutePicker(mesh: mesh, name: name) {
+                model.mesh?.select($0, for: name, releasing: $1)
+              }
             }
-            Spacer()
-            let name = model.selected
-            MeshRoutePicker(mesh: mesh, name: name) {
-              model.mesh?.select($0, for: name, releasing: $1)
-            }
-          }
-          if model.selected == mesh.host && !mesh.vpnExits.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-              Text("Hosted VPN exits").font(.callout.weight(.medium)).foregroundStyle(Palette.muted)
+            if model.selected == mesh.host && !mesh.vpnExits.isEmpty {
+              VStack(alignment: .leading, spacing: 8) {
+                Text("Hosted VPN exits").font(.callout.weight(.medium)).foregroundStyle(
+                  Palette.muted
+                )
                 .padding(.leading, 30)
-              ForEach(mesh.vpnExits, id: \.self) { route in
-                HStack(spacing: 10) {
-                  Image(systemName: "shield.lefthalf.filled").font(.system(size: 16)).frame(
-                    width: 20)
-                  Text(route.title)
-                  Spacer()
-                  Text(mesh.sharing(route).formatted()).foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.trailing)
+                ForEach(mesh.vpnExits, id: \.self) { route in
+                  HStack(spacing: 10) {
+                    Image(systemName: "shield.lefthalf.filled").font(.system(size: 16)).frame(
+                      width: 20)
+                    Text(route.title)
+                    Spacer()
+                    Text(mesh.sharing(route).formatted()).foregroundStyle(Palette.muted)
+                      .multilineTextAlignment(.trailing)
+                  }
                 }
               }
             }
           }
-        }
+        #endif
         ConfigurationSection(model: model)
         if !machine.services.isEmpty {
           Divider()

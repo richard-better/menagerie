@@ -10,14 +10,16 @@ struct FleetPopover: View {
   var open: () -> Void
   var chooseExit: (String) -> Void
 
-  private var local: String? {
-    guard let fleet = model.fleet else { return nil }
-    return fleet.order.first { name in
-      guard let machine = fleet.machines[name] else { return false }
-      return Deployment.isLocal(name, machine)
+  #if MENAGERIE_MESH
+    private var local: String? {
+      guard let fleet = model.fleet else { return nil }
+      return fleet.order.first { name in
+        guard let machine = fleet.machines[name] else { return false }
+        return Deployment.isLocal(name, machine)
+      }
     }
-  }
 
+  #endif
   var body: some View {
     VStack(spacing: 0) {
       VStack(spacing: 2) {
@@ -27,19 +29,21 @@ struct FleetPopover: View {
             PopoverMachineRow(model: model, name: name, machine: machine, open: open)
           }
         }
-        if let name = local, let mesh = model.mesh {
-          Divider().padding(.horizontal, 8)
-          Button {
-            chooseExit(name)
-          } label: {
-            HStack {
-              Label("This Mac · Simulated", systemImage: "network")
-              Spacer()
-              Text((mesh.routes[name] ?? mesh.direct(name)).title).foregroundStyle(.secondary)
-              Image(systemName: "chevron.right").font(.callout)
-            }.padding(.horizontal, 12).padding(.vertical, 8).contentShape(.rect)
-          }.buttonStyle(.plain).help("Preview this Mac’s internet exit")
-        }
+        #if MENAGERIE_MESH
+          if let name = local, let mesh = model.mesh {
+            Divider().padding(.horizontal, 8)
+            Button {
+              chooseExit(name)
+            } label: {
+              HStack {
+                Label("This Mac · Simulated", systemImage: "network")
+                Spacer()
+                Text((mesh.routes[name] ?? mesh.direct(name)).title).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.callout)
+              }.padding(.horizontal, 12).padding(.vertical, 8).contentShape(.rect)
+            }.buttonStyle(.plain).help("Preview this Mac’s internet exit")
+          }
+        #endif
         if model.fleet?.order.isEmpty ?? true {
           FleetSetup(model: model)
         }

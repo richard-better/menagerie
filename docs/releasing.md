@@ -10,6 +10,10 @@ It runs on GitHub's `xcode-27` runner (macOS 27, Xcode 27.2). It refuses a versi
 
 The app has no updater of its own: Homebrew updates it with `brew upgrade --cask menagerie`.
 
+## Experimental Mesh preview
+
+Standard builds omit the simulated Mesh graph, exit controls and country flags. For a local preview, run `MENAGERIE_MESH=1 scripts/bundle`. Run `MENAGERIE_MESH=1 swift test --package-path macos` to include the Mesh tests. The flag is read at build time.
+
 ## Screenshots
 
 `docs/screenshots` holds the README's and the site's screenshots, each a whole window or the whole popover. Retake them for a release that changes what they show: build with `scripts/bundle`, run `scripts/gallery` (or `scripts/gallery --show-popover`), which opens a separate copy of the app on a made-up fleet, and capture each window with `screencapture -o -l <window id>`. Sync the home server to fill the sync log and its trace, and open studio's disk (`Command-Shift-D`), which the gallery has scanned, for the treemap and the rings. Take the iPhone app's disk from the Simulator, in dark appearance, on the demo fleet.

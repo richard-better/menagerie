@@ -22,13 +22,15 @@ struct MachineColumn: View {
     }
     .scrollBounceBehavior(.basedOnSize)
     .frame(maxWidth: .infinity)
-    .safeAreaInset(edge: .bottom) {
-      Button("Mesh", systemImage: "point.3.connected.trianglepath.dotted") {
-        model.focus = .mesh
+    #if MENAGERIE_MESH
+      .safeAreaInset(edge: .bottom) {
+        Button("Mesh", systemImage: "point.3.connected.trianglepath.dotted") {
+          model.focus = .mesh
+        }
+        .buttonStyle(.glass).controlSize(.large).padding(.bottom, 14)
+        .help("Preview internet routes across the fleet")
       }
-      .buttonStyle(.glass).controlSize(.large).padding(.bottom, 14)
-      .help("Preview internet routes across the fleet")
-    }
+    #endif
     .background(Palette.background.ignoresSafeArea())
     .contextMenu {
       Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)

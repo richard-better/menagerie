@@ -3,14 +3,18 @@ import MenagerieCore
 import Observation
 
 @MainActor @Observable final class Model {
-  var fleet: Fleet? {
-    didSet {
-      guard fleet != oldValue else { return }
-      let preview = fleet.map(MeshPreview.init)
-      if preview?.names != mesh?.names || preview?.host != mesh?.host { mesh = preview }
+  #if MENAGERIE_MESH
+    var fleet: Fleet? {
+      didSet {
+        guard fleet != oldValue else { return }
+        let preview = fleet.map(MeshPreview.init)
+        if preview?.names != mesh?.names || preview?.host != mesh?.host { mesh = preview }
+      }
     }
-  }
-  var mesh: MeshPreview?
+    var mesh: MeshPreview?
+  #else
+    var fleet: Fleet?
+  #endif
   var singleMachine: Bool { fleet?.machines.count == 1 }
   /// Why the fleet file is not in use. A file that stops parsing leaves the
   /// last fleet it gave in place, with its terminals and reports.
@@ -57,7 +61,10 @@ import Observation
   /// one. Nil shows the fleet.
   var focus: Focus?
   enum Focus: Equatable {
-    case mesh, history, terminal, sync, disk, inputs
+    #if MENAGERIE_MESH
+      case mesh
+    #endif
+    case history, terminal, sync, disk, inputs
     indirect case explorer(returnTo: Focus?)
     case trace(TraceStore.Record.ID)
   }
