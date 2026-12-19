@@ -1,0 +1,42 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "iconPath": "assets/brand/app-icon.svg",
+  "ignoreRepositories": ["target/ghostty-src"],
+  "scripts": [
+    {
+      "name": "Set up Swift builds",
+      "command": "mise install && scripts/build-ghostty",
+      "icon": "configure"
+    },
+    {
+      "name": "Build and relaunch macOS app",
+      "command": "scripts/bundle --relaunch",
+      "icon": "play"
+    },
+    {
+      "name": "Build for iOS Simulator",
+      "command": "scripts/ios --build",
+      "icon": "build"
+    },
+    {
+      "name": "Test Swift",
+      "command": "swift test --package-path macos",
+      "icon": "test"
+    },
+    {
+      "name": "Lint Swift",
+      "command": "swift format lint --strict --recursive macos/Sources macos/Tests macos/Package.swift",
+      "icon": "lint"
+    },
+    {
+      "name": "Test Rust",
+      "command": "cargo test --workspace",
+      "icon": "test"
+    },
+    {
+      "name": "Lint Rust",
+      "command": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings",
+      "icon": "lint"
+    }
+  ]
+}
