@@ -14,7 +14,7 @@ use serde::de::DeserializeOwned;
 
 use crate::probes;
 use crate::snapshot::now_ms;
-use crate::tailnet::{Owner, Peer, Tailnet};
+use crate::tailnet::{self, Owner, Peer, Tailnet};
 
 const EVERY: Duration = Duration::from_secs(60);
 /// How long to leave a machine alone that has never answered as an agent.
@@ -30,6 +30,8 @@ pub struct Shared(Arc<Mutex<State>>);
 struct State {
     /// The last look at the tailnet that worked: addresses keep their owners.
     tailnet: Option<Tailnet>,
+    /// Whether there is a Tailscale client here to look with.
+    installed: bool,
     error: Option<String>,
     seen: HashMap<String, Seen>,
     /// When to next try a machine that did not answer, by ID.
@@ -54,9 +56,15 @@ impl Shared {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Whose device is asking, as far as Tailscale knows.
+    /// Whose device is asking, as far as Tailscale knows. Until it has been
+    /// asked, no device on the tailnet is known to be ours.
     pub fn owner(&self, address: IpAddr) -> Option<Owner> {
-        self.state().tailnet.as_ref()?.owner(address)
+        let state = self.state();
+        match &state.tailnet {
+            Some(tailnet) => tailnet.owner(address),
+            None => (state.installed && tailnet::in_tailscale_range(address.to_canonical()))
+                .then_some(Owner::Other),
+        }
     }
 
     pub fn report(&self) -> Network {
@@ -90,7 +98,9 @@ impl Shared {
     /// Looks at the tailnet, so callers can be told apart from the start.
     pub fn look(&self) {
         let looked = Tailnet::read();
+        let installed = tailnet::is_installed();
         let mut state = self.state();
+        state.installed = installed;
         match looked {
             Ok(tailnet) => {
                 state.tailnet = Some(tailnet);
@@ -259,6 +269,17 @@ pub mod tests {
         let shared = Shared::default();
         shared.state().tailnet = Some(sample());
         shared
+    }
+
+    #[test]
+    fn a_tailnet_not_yet_read_has_no_devices_of_ours() {
+        let shared = Shared::default();
+        let owner = |ip: &str| shared.owner(ip.parse().unwrap());
+        // With no client to ask, there is nothing to tell callers apart by.
+        assert_eq!(owner("100.64.0.3"), None);
+        shared.state().installed = true;
+        assert_eq!(owner("100.64.0.3"), Some(Owner::Other));
+        assert_eq!(owner("192.168.1.4"), None);
     }
 
     fn status(host: &str) -> Status {

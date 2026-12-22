@@ -137,11 +137,17 @@ impl Tailnet {
 }
 
 /// The ranges Tailscale gives its devices addresses from.
-fn in_tailscale_range(address: IpAddr) -> bool {
+pub fn in_tailscale_range(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(ip) => ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1]),
         IpAddr::V6(ip) => ip.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
     }
+}
+
+/// Whether this machine has a Tailscale client to ask. A container, such as
+/// the Home Assistant add-on, has none, though its host may be on a tailnet.
+pub fn is_installed() -> bool {
+    executable().is_some()
 }
 
 /// A service manager's `PATH` often lacks the client, so look where the

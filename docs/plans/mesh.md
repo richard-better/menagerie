@@ -25,7 +25,7 @@ In scope: the iPhone app on a real phone, the mesh, Screen, the agent, and the w
 
 - Controllers hold SSH keys. Menagerie never puts a key on a reporter. SSH access set up outside Menagerie still works, so the app should point it out rather than claim to prevent it.
 - `/network` answers this machine and devices on the same Tailscale account. Tagged devices belong to no account, so they do not get it. A Tailscale grant can widen this later.
-- Every endpoint refuses a device that Tailscale says belongs to someone else. `/status` still answers callers Tailscale does not know, such as those on a private LAN, as it did before.
+- Every endpoint refuses a device that Tailscale says belongs to someone else. The Home Assistant add-on has no Tailscale client to ask, so it cannot do this yet. `/status` still answers callers Tailscale does not know, such as those on a private LAN, as it did before.
 - Agents listen on loopback and are published with `tailscale serve`, which names the caller in `X-Forwarded-For` and replaces anything the caller put there. Tailscale takes the connection, so macOS never asks about incoming connections and nothing listens on the LAN. Putting any other proxy in front is unsupported.
 
 ## The agent
