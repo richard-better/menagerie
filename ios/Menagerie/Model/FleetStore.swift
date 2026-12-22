@@ -80,8 +80,24 @@ import Observation
         "Could not keep access to \(url.lastPathComponent): \(error.localizedDescription)"
       return
     }
+    PairedFleet.forget()
     UserDefaults.standard.set("file", forKey: Self.sourceKey)
     switchTo(FleetFile.location.map(Source.file) ?? .none)
+  }
+  /// The Mac this iPhone follows.
+  private(set) var pairedMac = PairedFleet.pairing?.mac
+  /// Takes the fleet of the Mac that showed `invitation`, in place of any other.
+  func pair(_ invitation: PairingInvitation) async throws {
+    switch try await PairingClient.pair(invitation) {
+    case .refused(let reason): throw FleetError(reason)
+    case .paired(let pairing, let fleet, let hostKeys):
+      try Task.checkCancellation()
+      try PairedFleet.save(pairing, fleet: fleet)
+      HostKeys.trust(hostKeys)
+      FleetFile.forget()
+      UserDefaults.standard.set("file", forKey: Self.sourceKey)
+      switchTo(.file(PairedFleet.file))
+    }
   }
   private func switchTo(_ source: Source) {
     for job in jobs.values { job.task?.cancel() }
@@ -91,6 +107,7 @@ import Observation
     signIn = nil
     signInDismissed = false
     self.source = source
+    pairedMac = PairedFleet.pairing?.mac
     fleet = .empty
     fleetProblem = nil
     reports = [:]

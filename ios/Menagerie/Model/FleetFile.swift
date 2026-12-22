@@ -2,8 +2,8 @@ import FleetKit
 import Foundation
 
 /// Where the iPhone finds the fleet file: one picked in Files, such as the
-/// Mac's in iCloud Drive, read again on every refresh so edits show up; or
-/// `fleet.yaml` dropped into the app's own folder.
+/// Mac's in iCloud Drive, read again on every refresh so edits show up; the
+/// copy of a paired Mac's; or `fleet.yaml` dropped into the app's own folder.
 enum FleetFile {
   /// The app's folder in Files, which a Mac's Finder can also copy into.
   static var inDocuments: URL { URL.documentsDirectory.appending(path: "fleet.yaml") }
@@ -20,7 +20,9 @@ enum FleetFile {
         return url
       }
     }
-    return FileManager.default.fileExists(atPath: inDocuments.path) ? inDocuments : nil
+    return [PairedFleet.file, inDocuments].first {
+      FileManager.default.fileExists(atPath: $0.path)
+    }
   }
   /// Remembers a file picked in Files.
   static func choose(_ url: URL) throws {
@@ -47,33 +49,7 @@ enum FleetFile {
         }
       }
       if let failure { throw FleetError(failure.localizedDescription) }
-      return forPhone(try result.get())
+      return try result.get()
     }.value
-  }
-
-  /// The fleet as the phone reaches it. The Mac that owns the file reaches its
-  /// own agent and services on loopback; from the phone that Mac is the
-  /// machine of that name on the tailnet.
-  nonisolated static func forPhone(_ fleet: Fleet) -> Fleet {
-    var fleet = fleet
-    for (name, var machine) in fleet.machines where machine.ssh == nil {
-      let reach = { (url: String?) in url.map { onTailnet($0, as: name) } }
-      machine.agent = reach(machine.agent)
-      machine.services = machine.services.map { service in
-        var service = service
-        service.url = onTailnet(service.url, as: name)
-        service.health = reach(service.health)
-        return service
-      }
-      fleet.machines[name] = machine
-    }
-    return fleet
-  }
-  nonisolated private static func onTailnet(_ url: String, as name: String) -> String {
-    guard var parts = URLComponents(string: url), let host = parts.host?.lowercased(),
-      host == "localhost" || host == "::1" || host == "[::1]" || host.hasPrefix("127.")
-    else { return url }
-    parts.host = name
-    return parts.string ?? url
   }
 }

@@ -7,14 +7,20 @@ import Synchronization
 /// checkouts with the Mac's own scripts.
 @MainActor final class LiveBackend: FleetBackend {
   private let file: URL
+  /// Keeps the file in step with the Mac's, when it is a paired Mac's copy.
+  private let follower: FleetFollower?
   /// Tailscale's sign-in link while it holds a connection, then nil.
   private let signIn: @Sendable (URL?) -> Void
   init(file: URL, signIn: @escaping @Sendable (URL?) -> Void) {
     self.file = file
+    follower = file == PairedFleet.file ? PairedFleet.pairing.map(FleetFollower.init) : nil
     self.signIn = signIn
   }
 
-  func loadFleet() async throws -> Fleet { try await FleetFile.read(file) }
+  func loadFleet() async throws -> Fleet {
+    follower?.follow()
+    return try await FleetFile.read(file).forPhone(follower?.pairing)
+  }
 
   func poll(_ fleet: Fleet, known: [String: LiveReport]) async -> PollResult {
     await Poller.poll(fleet, known: known)

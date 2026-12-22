@@ -1,20 +1,22 @@
 import SwiftUI
 
-/// Before there is a fleet file: open the one the Mac uses, or look around
-/// the demo.
+/// Before there is a fleet: pair with the Mac that has one, open its file, or
+/// look around the demo.
 struct Welcome: View {
+  var pair: () -> Void
   var open: () -> Void
   var demo: () -> Void
   var body: some View {
     ContentUnavailableView {
-      Label("No Fleet File", systemImage: "server.rack")
+      Label("Pair with Your Mac", systemImage: "laptopcomputer.and.iphone")
     } description: {
       Text(
-        "Open your fleet file from iCloud Drive or Files, or copy fleet.yaml into Menagerie’s "
-          + "folder. The iPhone reaches your machines over Tailscale.")
+        "On the Mac, choose Pair iPhone… from the Menagerie menu and scan the code. Both reach your "
+          + "machines over Tailscale, signed in to the same account.")
     } actions: {
-      Button("Open Fleet File", action: open)
+      Button("Scan Code", action: pair)
         .buttonStyle(.glassProminent).tint(Palette.tint)
+      Button("Open Fleet File", action: open)
       Button("Show the Demo", action: demo)
     }
   }

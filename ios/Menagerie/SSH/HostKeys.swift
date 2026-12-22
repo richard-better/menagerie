@@ -19,11 +19,18 @@ enum HostKeys {
       UserDefaults.standard.set(keys, forKey: key)
       return
     }
-    guard known == hostKey else {
+    // A machine has a key of each kind, and may show any of them.
+    guard known.split(separator: "\n").contains(Substring(hostKey)) else {
       throw FleetError(
         "\(host) shows a different host key than before. If it was reinstalled, forget its key "
           + "from the fleet menu; otherwise something else answers in its place.")
     }
+  }
+  /// Trusts the keys a paired Mac knows `host` by, in place of what it showed.
+  static func trust(_ hostKeys: [String: [String]]) {
+    var keys = stored
+    for (host, known) in hostKeys { keys[host] = known.joined(separator: "\n") }
+    UserDefaults.standard.set(keys, forKey: key)
   }
   /// Forgets every machine's key, to trust whatever each shows next.
   static func forgetAll() { UserDefaults.standard.removeObject(forKey: key) }

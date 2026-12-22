@@ -1,3 +1,4 @@
+import FleetKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -8,11 +9,13 @@ struct FleetList: View {
   @Environment(\.scenePhase) private var phase
   @State private var path = NavigationPath()
   @State private var choosing = false
+  @State private var pairing: PairingScreen.Step?
   var body: some View {
     NavigationStack(path: $path) {
       Group {
         if store.source == .none {
-          Welcome(open: { choosing = true }, demo: store.useDemo)
+          Welcome(
+            pair: { pairing = .scan }, open: { choosing = true }, demo: store.useDemo)
         } else {
           machines
         }
@@ -35,6 +38,7 @@ struct FleetList: View {
     .fileImporter(isPresented: $choosing, allowedContentTypes: [.yaml, .plainText, .data]) {
       if case .success(let url) = $0 { store.open(url) }
     }
+    .sheet(item: $pairing) { PairingScreen(step: $0) }
     .task(id: phase == .background) {
       // Agents report every few seconds; poll on the same beat while in view. A
       // screenshot or Control Center only makes the app inactive.
@@ -47,6 +51,11 @@ struct FleetList: View {
       }
     }
     .onOpenURL { url in
+      // menagerie://pair, from a Mac's code in the Camera app.
+      if let invitation = PairingInvitation(url) {
+        pairing = .confirm(invitation)
+        return
+      }
       // menagerie://machine/<name>, from the widget.
       guard url.scheme == "menagerie", url.host() == "machine" else { return }
       let name = url.lastPathComponent
@@ -73,7 +82,10 @@ struct FleetList: View {
   }
   private var menu: some View {
     Menu("Fleet", systemImage: "ellipsis") {
-      Button("Open Fleet File…", systemImage: "doc") { choosing = true }
+      Section(store.pairedMac.map { "Paired with \($0)" } ?? "") {
+        Button("Pair with Mac…", systemImage: "qrcode.viewfinder") { pairing = .scan }
+        Button("Open Fleet File…", systemImage: "doc") { choosing = true }
+      }
       if store.source != .demo {
         Button("Show the Demo", systemImage: "sparkles") { store.useDemo() }
       }

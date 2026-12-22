@@ -108,6 +108,7 @@ targets:
             ts.net:
               NSIncludesSubdomains: true
               NSExceptionAllowsInsecureHTTPLoads: true
+        NSCameraUsageDescription: Menagerie scans the code your Mac shows to pair with it.
         NSLocalNetworkUsageDescription: Menagerie reads your machines' agents and services, and shows their screens.
   MenagerieWidget:
     type: app-extension
