@@ -5,8 +5,9 @@
 #   scripts/ios --build    # ...then build for the iOS Simulator into target/ios/build
 #   scripts/ios --device   # ...then build, sign and install on the paired iPhone
 #
-# --device needs an Apple account for the team in Xcode's settings. With more than one
-# iPhone paired, name one in MENAGERIE_IPHONE by its identifier.
+# --device needs an Apple account for the team in Xcode's settings, and registers the
+# iPhone with the team the first time. With more than one iPhone paired, name one in
+# MENAGERIE_IPHONE by its identifier.
 #
 # The asset catalog is made from assets/: the accent colour, the iOS app icon,
 # and the service glyphs as template images, so both apps share one copy.
@@ -83,7 +84,7 @@ if $device; then
   fi
   xcodebuild -project ios/Menagerie.xcodeproj -scheme Menagerie \
     -destination "id=$phone" -derivedDataPath target/ios/device \
-    -allowProvisioningUpdates -quiet build
+    -allowProvisioningUpdates -allowProvisioningDeviceRegistration -quiet build
   xcrun devicectl device install app --device "$phone" \
     target/ios/device/Build/Products/Debug-iphoneos/Menagerie.app
 fi
