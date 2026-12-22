@@ -23,11 +23,7 @@ struct MachineColumn: View {
     .scrollBounceBehavior(.basedOnSize)
     .frame(maxWidth: .infinity)
     .safeAreaInset(edge: .bottom) {
-      if Tailnet.executable != nil {
-        Button("Add", systemImage: "plus") { model.focus = .tailnet }
-          .buttonStyle(.glass).controlSize(.large).padding(.bottom, 14)
-          .help("Add machines from Tailscale")
-      }
+      FleetActions(model: model).padding(.bottom, 14)
     }
     #if MENAGERIE_MESH
       .safeAreaInset(edge: .bottom) {
