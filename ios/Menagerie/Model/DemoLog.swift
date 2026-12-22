@@ -47,13 +47,32 @@ enum DemoLog {
     for drv in ["radarr-5.14.0", "unit-radarr.service", "etc", system + "-26.05"] {
       say("  /nix/store/\(storeHash(drv))-\(drv).drv")
     }
-    for path in ["dotnet-runtime-8.0.11", "sqlite-3.47.0", "radarr-5.14.0"] {
-      say("copying path '/nix/store/\(storeHash(path))-\(path)' from 'https://cache.nixos.org'...")
-      out[out.count - 1].0 = 0.45
+    // Nix's own events from here, as a real rebuild logs them, for the trace.
+    var id = 1
+    func nix(_ type: Int, _ text: String, _ path: String, for seconds: Double) {
+      id += 1
+      let start: [String: Any] = [
+        "action": "start", "id": id, "level": 3, "parent": 1, "type": type, "text": text,
+        "fields": [path, "https://cache.nixos.org"],
+      ]
+      event(start, after: 0.1)
+      event(["action": "stop", "id": id], after: seconds)
     }
-    for drv in ["unit-radarr.service", "etc", system + "-26.05"] {
-      say("building '/nix/store/\(storeHash(drv))-\(drv).drv'...", after: 0.7)
+    func event(_ event: [String: Any], after delay: Double) {
+      guard let json = try? JSONSerialization.data(withJSONObject: event) else { return }
+      say("@nix " + String(decoding: json, as: UTF8.self), after: delay)
     }
+    event(
+      ["action": "start", "id": 1, "level": 3, "parent": 0, "type": 102, "text": ""], after: 0.1)
+    for name in ["dotnet-runtime-8.0.11", "sqlite-3.47.0", "radarr-5.14.0"] {
+      let path = "/nix/store/\(storeHash(name))-\(name)"
+      nix(108, "copying path '\(path)' from 'https://cache.nixos.org'", path, for: 0.45)
+    }
+    for (drv, seconds) in [("unit-radarr.service", 0.4), ("etc", 0.6), (system + "-26.05", 1.4)] {
+      let path = "/nix/store/\(storeHash(drv))-\(drv).drv"
+      nix(105, "building '\(path)'", path, for: seconds)
+    }
+    event(["action": "stop", "id": 1], after: 0.1)
     say("activating the configuration...", after: 0.9)
     say("setting up /etc...", after: 0.3)
     say("reloading user units for me...", after: 0.4)

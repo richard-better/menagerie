@@ -48,6 +48,20 @@ targets:
       # The Mac's disk views: the treemap, the rings, their motion and what
       # sits beside them.
       - ../macos/Sources/Menagerie/Views/Disk
+      # A job's trace: its outline, colours, bars and summary. The rows are
+      # the iPhone's own, for its width.
+      - path: ../macos/Sources/Menagerie/Support/TraceOutline.swift
+        group: Trace
+      - path: ../macos/Sources/Menagerie/Support/DurationText.swift
+        group: Trace
+      - path: ../macos/Sources/Menagerie/Views/TraceColors.swift
+        group: Trace
+      - path: ../macos/Sources/Menagerie/Views/TraceAxis.swift
+        group: Trace
+      - path: ../macos/Sources/Menagerie/Views/TraceBar.swift
+        group: Trace
+      - path: ../macos/Sources/Menagerie/Views/TraceSummary.swift
+        group: Trace
       - path: ../target/ios/Assets.xcassets
         buildPhase: resources
     dependencies:

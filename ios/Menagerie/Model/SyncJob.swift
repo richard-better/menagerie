@@ -13,9 +13,13 @@ import Observation
   let machine: String
   let action: RebuildAction
   let started = Date()
-  private(set) var lines: [String] = []
-  /// The end of the log that has no newline yet.
-  private var partial = ""
+  /// When it ended, however it went.
+  private(set) var ended: Date?
+  private var log = JobLog()
+  /// The log's lines, the unfinished one included.
+  private(set) var shown: [Substring] = []
+  /// Where its time has gone so far.
+  var trace: Trace { log.trace }
   var state = State.running
   /// Where to sign in while Tailscale holds the job's connection for a check.
   var signIn: URL?
@@ -47,23 +51,29 @@ import Observation
   }
   /// The last line with something on it, for a one-line summary.
   var lastLine: String? {
-    let tail = partial.trimmingCharacters(in: .whitespaces)
-    return tail.isEmpty ? lines.last { !$0.trimmingCharacters(in: .whitespaces).isEmpty } : tail
+    shown.last { !$0.allSatisfy(\.isWhitespace) }?.trimmingCharacters(in: .whitespaces)
   }
-  /// Every line, the unfinished one included.
-  var shown: [String] { partial.isEmpty ? lines : lines + [partial] }
   /// Adds output as it arrives, in pieces that need not end lines.
-  func append(_ text: String) {
-    var pieces = (partial + text).split(separator: "\n", omittingEmptySubsequences: false)
-    partial = String(pieces.removeLast())
-    lines += pieces.map { String($0.replacing("\r", with: "")) }
+  func append(_ text: String) { append([.text(text)]) }
+  /// Adds output with the times its machine gave its lines.
+  func append(_ pieces: [StampedLines.Piece]) {
+    for piece in pieces {
+      switch piece {
+      case .text(let text): log.append(text)
+      case .line(let line, let time): log.append(line: line, at: time)
+      }
+    }
+    show()
   }
   func finish(_ state: State) {
-    if !partial.isEmpty {
-      lines.append(partial)
-      partial = ""
-    }
+    log.finish()
+    show()
     signIn = nil
+    ended = .now
     self.state = state
+  }
+  private func show() {
+    shown = log.text.text.split(separator: "\n", omittingEmptySubsequences: false)
+    if shown.last?.isEmpty == true { shown.removeLast() }
   }
 }

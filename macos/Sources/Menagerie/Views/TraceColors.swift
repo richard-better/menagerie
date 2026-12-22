@@ -1,4 +1,4 @@
-import MenagerieCore
+import FleetKit
 import SwiftUI
 
 /// Each kind of work keeps one colour in the trace, its bars and its summary

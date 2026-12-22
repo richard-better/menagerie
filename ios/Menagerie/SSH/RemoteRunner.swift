@@ -12,7 +12,8 @@ enum RemoteRunner {
   struct Events: Sendable {
     /// Tailscale's sign-in link while it holds a connection, then nil.
     var signIn: @Sendable (URL?) -> Void = { _ in }
-    var output: @Sendable (String) -> Void = { _ in }
+    /// What the rebuild printed, with the times its machine gave the lines.
+    var output: @Sendable ([StampedLines.Piece]) -> Void = { _ in }
     /// The job that is running, once known: this one, or one already running.
     var began: @Sendable (RemoteJob) -> Void = { _ in }
   }
@@ -57,7 +58,7 @@ enum RemoteRunner {
     if status == 4, let running = RemoteScripts.running(in: said) {
       let other = RemoteJob(ssh: job.ssh, id: running)
       guard other.isValid else { throw FleetError("Another rebuild is running on the machine") }
-      events.output("A rebuild is already running on this machine. Following it.\n")
+      events.output([.text("A rebuild is already running on this machine. Following it.\n")])
       return other
     }
     guard status == 0 else {
@@ -80,16 +81,8 @@ enum RemoteRunner {
     guard job.isValid else { throw FleetError("Invalid job id") }
     let reader = Mutex(
       (stream: JobStream(id: job.id), text: UTF8Chunks(), lines: StampedLines()))
-    // The machine stamps each line with its time; the log shows the lines, and
-    // Nix's events as Nix would have printed them.
     let show: @Sendable ([StampedLines.Piece]) -> Void = { pieces in
-      let shown = pieces.map { piece in
-        switch piece {
-        case .text(let text): text
-        case .line(let line, _): JobLog.shown(Substring(line))
-        }
-      }.joined()
-      if !shown.isEmpty { events.output(shown) }
+      if !pieces.isEmpty { events.output(pieces) }
     }
     var failures = 0
     while true {
@@ -120,7 +113,7 @@ enum RemoteRunner {
         throw FleetError("Lost the connection. The rebuild carries on there.")
       }
       if failures == 1 {
-        events.output("\nConnection lost. The rebuild carries on; reconnecting…\n")
+        events.output([.text("\nConnection lost. The rebuild carries on; reconnecting…\n")])
       }
       try await Task.sleep(for: .seconds(5))
     }

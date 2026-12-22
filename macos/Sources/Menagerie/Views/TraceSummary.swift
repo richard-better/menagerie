@@ -1,4 +1,4 @@
-import MenagerieCore
+import FleetKit
 import SwiftUI
 
 /// The whole job at a glance: one bar split by the kind of work, the time each
@@ -19,21 +19,35 @@ struct TraceSummary: View {
       }
       .frame(height: 8)
       .accessibilityHidden(true)
-      HStack(spacing: 16) {
-        ForEach(parts, id: \.part) { part in
-          HStack(spacing: 6) {
-            Circle().fill(part.part.color).frame(width: 8, height: 8)
-            Text(part.part.rawValue).foregroundStyle(Palette.muted)
-            Text(durationText(part.seconds)).monospacedDigit()
-          }
-          .accessibilityElement(children: .combine)
+      #if os(macOS)
+        HStack(spacing: 16) {
+          legend
+          Spacer(minLength: 0)
+          whole
         }
-        Spacer(minLength: 0)
-        Text(durationText(total)).monospacedDigit().fontWeight(.semibold)
-          .accessibilityLabel("\(durationText(total)) in all")
-      }
-      .font(.callout)
+        .font(.callout)
+      #else
+        FlowLayout(spacing: 16) {
+          legend
+          whole
+        }
+        .font(.footnote)
+      #endif
     }
+  }
+  private var legend: some View {
+    ForEach(parts, id: \.part) { part in
+      HStack(spacing: 6) {
+        Circle().fill(part.part.color).frame(width: 8, height: 8)
+        Text(part.part.rawValue).foregroundStyle(Palette.muted)
+        Text(durationText(part.seconds)).monospacedDigit()
+      }
+      .accessibilityElement(children: .combine)
+    }
+  }
+  private var whole: some View {
+    Text(durationText(total)).monospacedDigit().fontWeight(.semibold)
+      .accessibilityLabel("\(durationText(total)) in all")
   }
   /// The parts share the width less the gaps between them.
   private func width(_ seconds: TimeInterval, in width: CGFloat) -> CGFloat {

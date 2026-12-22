@@ -116,7 +116,9 @@ import Synchronization
         signIn(url)
         DispatchQueue.main.async { MainActor.assumeIsolated { job.signIn = url } }
       },
-      output: { text in DispatchQueue.main.async { MainActor.assumeIsolated { job.append(text) } } }
+      output: { output in
+        DispatchQueue.main.async { MainActor.assumeIsolated { job.append(output) } }
+      }
     )
   }
 

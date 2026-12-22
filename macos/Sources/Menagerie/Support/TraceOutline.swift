@@ -1,5 +1,5 @@
+import FleetKit
 import Foundation
-import MenagerieCore
 
 /// A trace as its view shows it: the spans as rows, each under its parent and
 /// in the order they started, and the time spent on each kind of work.
@@ -29,6 +29,14 @@ enum TraceOutline {
   /// hundreds of downloads or a build's phases, start closed.
   static func opensAtFirst(_ span: Trace.Span) -> Bool {
     [.step, .section, .realisation].contains(span.kind)
+  }
+
+  /// Work, not a step or section that only holds it, taking a fifth or more
+  /// of a job long enough for that to matter: where to look.
+  static func isHot(_ row: Row, total: TimeInterval, now: Date) -> Bool {
+    let holds = row.hasChildren && [.step, .section, .realisation].contains(row.span.kind)
+    return !holds && row.span.kind != .phase && total >= 10
+      && row.span.duration(at: now) >= total * 0.2
   }
 
   enum Part: String, CaseIterable {

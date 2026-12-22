@@ -39,7 +39,11 @@ struct TraceRow: View {
         .foregroundStyle(hot ? Palette.amber : Palette.muted)
         .frame(width: columns.duration, alignment: .trailing)
         .padding(.trailing, columns.gap)
-      bar.frame(width: columns.timeline, height: 10, alignment: .leading)
+      TraceBar(
+        span: span, start: start, total: total, now: now, width: columns.timeline,
+        activation: activation
+      )
+      .frame(height: 10)
     }
     .font(.callout)
     .frame(height: Self.height)
@@ -58,21 +62,7 @@ struct TraceRow: View {
   }
   private var span: Trace.Span { row.span }
   private var seconds: TimeInterval { span.duration(at: now) }
-  /// Work, not a step or section that only holds it, taking a fifth or more
-  /// of a job long enough for that to matter.
-  private var hot: Bool {
-    let holds = row.hasChildren && [.step, .section, .realisation].contains(span.kind)
-    return !holds && span.kind != .phase && total >= 10 && seconds >= total * 0.2
-  }
-  private var bar: some View {
-    let width = columns.timeline
-    let offset = total > 0 ? width * span.start.timeIntervalSince(start) / total : 0
-    let length = total > 0 ? width * seconds / total : 0
-    return RoundedRectangle(cornerRadius: 3)
-      .fill(activation ? TraceOutline.Part.activate.color : span.kind.color)
-      .frame(width: max(2, min(length, width - offset)), height: 10)
-      .offset(x: min(max(0, offset), width - 2))
-  }
+  private var hot: Bool { TraceOutline.isHot(row, total: total, now: now) }
   private var help: String {
     let share = total > 0 ? Int((seconds / total * 100).rounded()) : 0
     let at = durationText(span.start.timeIntervalSince(start))
