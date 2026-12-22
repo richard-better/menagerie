@@ -1,0 +1,30 @@
+---
+import '@fontsource-variable/inter-tight/wght.css';
+import '../styles.css';
+import appIcon from '../../../assets/brand/app-icon.svg?url';
+import { repository, version } from '../release';
+
+interface Props { title: string; description: string }
+const { title, description } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#10120f" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href={appIcon} />
+  </head>
+  <body>
+    <slot name="header" />
+    <main><slot /></main>
+    <footer>
+      <span>Menagerie {version}</span>
+      <a href={repository}>GitHub</a>
+      <a href={`${repository}/blob/main/LICENSE`}>MIT license</a>
+    </footer>
+  </body>
+</html>

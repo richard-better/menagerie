@@ -1,0 +1,125 @@
+---
+import appIcon from '../../../assets/brand/app-icon.svg?url';
+import Apple from '../icons/apple.svg';
+import HomeAssistant from '../icons/home-assistant.svg';
+import Homebrew from '../icons/homebrew.svg';
+import IPhone from '../icons/iphone.svg';
+import Linux from '../icons/linux.svg';
+import Nix from '../icons/nixos.svg';
+import Page from '../layouts/Page.astro';
+import { download, repository, version } from '../release';
+
+const brew = 'brew install --cask richard-better/tap/menagerie';
+const nixRun = 'nix run github:richard-better/menagerie';
+---
+<Page title="Download Menagerie" description="Download Menagerie for macOS, or run its agent with Nix or Home Assistant.">
+  <header slot="header">
+    <a class="brand" href="/"><span class="icon"><img src={appIcon} alt="" /></span>Menagerie</a>
+    <nav aria-label="Main navigation">
+      <a href="/#features">Features</a>
+      <a href={repository}>GitHub <span class="arrow" aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <section class="panel intro">
+    <h1>Download Menagerie</h1>
+    <p>Free and open source.</p>
+  </section>
+  <div class="rows">
+    <section class="row tall halves">
+      <div class="panel label"><h2>App</h2><p>Does not include the agent</p></div>
+      <div class="panel card">
+        <span class="icon app-icon"><img src={appIcon} alt="" /></span>
+        <h3><Apple class="glyph inline" aria-hidden="true" />macOS</h3>
+        <p>Requires macOS 27 on Apple silicon</p>
+        <div class="actions">
+          <a class="action" href={download} aria-label={`Download Menagerie ${version} for macOS`}>Download <span class="arrow" aria-hidden="true">↓</span></a>
+          <a class="action" href={`${repository}/releases/latest`}>Changes <span class="sr-only">in version {version}</span><span class="arrow" aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <div class="panel card end">
+        <h3><Homebrew class="glyph inline" aria-hidden="true" />Homebrew</h3>
+        <p>Installs the same app</p>
+        <div class="actions">
+          <button type="button" class="action" data-copy={brew} title={brew} hidden><span data-label>Copy command</span><span class="sr-only"> for Homebrew</span></button>
+          <a class="action" href="https://github.com/richard-better/homebrew-tap">Tap <span class="arrow" aria-hidden="true">↗</span></a>
+        </div>
+        <noscript><code>{brew}</code></noscript>
+      </div>
+    </section>
+    <section class="row">
+      <div class="panel label"><h2>Mobile</h2></div>
+      <div class="panel card whole">
+        <IPhone class="glyph" aria-hidden="true" />
+        <h3>iPhone <span class="badge">Coming soon</span></h3>
+        <p>In development</p>
+      </div>
+    </section>
+    <section class="row">
+      <div class="panel label"><h2>Agent only</h2><p>Reports a machine's health to the app</p></div>
+      <div class="panel card">
+        <Nix class="glyph" aria-hidden="true" />
+        <h3>Nix</h3>
+        <p>macOS or Linux</p>
+        <div class="actions">
+          <button type="button" class="action" data-copy={nixRun} title={nixRun} hidden><span data-label>Copy command</span><span class="sr-only"> for Nix</span></button>
+          <a class="action" href={`${repository}#1-run-the-agent`}>Guide <span class="sr-only">to the agent with Nix</span><span class="arrow" aria-hidden="true">↗</span></a>
+        </div>
+        <noscript><code>{nixRun}</code></noscript>
+      </div>
+      <div class="panel card">
+        <HomeAssistant class="glyph" aria-hidden="true" />
+        <h3>Home Assistant</h3>
+        <p>Home Assistant OS on x86-64 or ARM64</p>
+        <div class="actions">
+          <a class="action" href={`${repository}/tree/main/deploy/home-assistant/menagerie_agent`}>Guide <span class="sr-only">to the Home Assistant add-on</span><span class="arrow" aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <div class="panel card">
+        <Linux class="glyph" aria-hidden="true" />
+        <h3>Linux <span class="badge">Coming soon</span></h3>
+        <p>x86-64 and ARM64, without Nix</p>
+      </div>
+    </section>
+  </div>
+  <p class="sr-only" role="status" id="copy-status"></p>
+  <script>
+    // Copying needs a script; without one the commands stay selectable text.
+    const status = document.querySelector<HTMLElement>('#copy-status')!;
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+      const label = button.querySelector<HTMLElement>('[data-label]')!;
+      let reset: ReturnType<typeof setTimeout>;
+      button.hidden = false;
+      button.addEventListener('click', async () => {
+        let result = 'Copied';
+        try {
+          await navigator.clipboard.writeText(button.dataset.copy ?? '');
+        } catch {
+          result = 'Could not copy';
+        }
+        label.textContent = result;
+        status.textContent = result;
+        clearTimeout(reset);
+        reset = setTimeout(() => { label.textContent = 'Copy command'; status.textContent = ''; }, 1500);
+      });
+    }
+  </script>
+</Page>
+
+<style>
+  .intro { padding: clamp(4rem, 9vw, 7.5rem) var(--pad) clamp(2.5rem, 5vw, 4rem); }
+  .intro h1 { max-width: 14em; font-size: clamp(2.25rem, 1.4rem + 2.6vw, 3.75rem); font-weight: 350; line-height: 1.06; letter-spacing: -.03em; text-wrap: balance; }
+  .intro p { max-width: 27em; margin-top: 1rem; color: var(--muted); font-size: clamp(1.25rem, 1rem + .8vw, 1.75rem); line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
+  .card { min-height: 17rem; }
+  .end h3 { margin-top: auto; }
+  .end .actions { margin-top: 0; }
+  code { display: block; margin-top: 1rem; font: 400 .8125rem/1.5 ui-monospace, Menlo, monospace; letter-spacing: 0; overflow-wrap: anywhere; }
+  @media (width >= 64rem) {
+    .intro { padding-left: calc((100% - 3 * var(--gap)) / 4 + var(--gap) + var(--pad)); }
+    .halves { grid-template-columns: calc((100% - 3 * var(--gap)) / 4) repeat(2, minmax(0, 1fr)); }
+  }
+  @media (width < 40rem) {
+    .intro { padding-block: 2.5rem 2rem; }
+    .card { min-height: 0; }
+    .end h3 { margin-top: 0; }
+  }
+</style>

@@ -1,5 +1,4 @@
 ---
-import '@fontsource-variable/inter-tight/wght.css';
 import { Image } from 'astro:assets';
 import fleet from '../../../docs/screenshots/fleet.png';
 import popover from '../../../docs/screenshots/popover.png';
@@ -9,23 +8,15 @@ import history from '../../../docs/screenshots/history.png';
 import trace from '../../../docs/screenshots/trace.png';
 import disk from '../../../docs/screenshots/disk.png';
 import diskRings from '../../../docs/screenshots/disk-rings.png';
-import iphoneDisk from '../../../docs/screenshots/iphone-disk.png';
 import appIcon from '../../../assets/brand/app-icon.svg?url';
-import versionFile from '../../../macos/VERSION?raw';
 import Apple from '../icons/apple.svg';
 import HomeAssistant from '../icons/home-assistant.svg';
-import Homebrew from '../icons/homebrew.svg';
-import IPhone from '../icons/iphone.svg';
 import Linux from '../icons/linux.svg';
 import Nix from '../icons/nixos.svg';
-
-const repository = 'https://github.com/richard-better/menagerie';
-const version = versionFile.trim();
-// The release workflow publishes the version in macos/VERSION, so the site
-// built from the same commit names the file it published.
-const download = `${repository}/releases/latest/download/Menagerie-${version}.zip`;
-const brew = 'brew install --cask richard-better/tap/menagerie';
-const nixRun = 'nix run github:richard-better/menagerie';
+import iphone from '../images/iphone.png';
+import mac from '../images/mac.png';
+import Page from '../layouts/Page.astro';
+import { repository } from '../release';
 
 const features = [
   {
@@ -60,101 +51,28 @@ const features = [
       { title: 'Disk rings', image: diskRings, caption: 'See the same folders as rings around their total.' },
     ],
   },
-];
----
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#10120f" />
-    <title>Menagerie | All your machines, in one app</title>
-    <meta name="description" content="A macOS menu bar app that shows the health of your machines and rebuilds their Nix configurations." />
-    <link rel="icon" href={appIcon} />
-  </head>
-  <body>
-    <header>
-      <a class="brand" href="/"><span class="icon"><img src={appIcon} alt="" /></span>Menagerie</a>
-      <nav aria-label="Main navigation">
-        <a href="#features">Features</a>
-        <a href={repository}>GitHub <span class="arrow" aria-hidden="true">↗</span></a>
-        <a class="pill" href="#download">Download</a>
-      </nav>
-    </header>
-    <main>
-      <section class="panel intro">
-        <h1>All your machines, in one app.</h1>
-        <p>See which machines are offline or behind your Nix configuration. Rebuild them or roll them back.</p>
-      </section>
-
-      <section class="rows" id="download" aria-label="Downloads">
-        <div class="row tall">
-          <div class="panel label">
-            <h2>App</h2>
-            <p>Does not include the agent</p>
+];---
+<Page title="Menagerie | All your machines, in one app" description="A macOS menu bar app that shows the health of your machines and rebuilds their Nix configurations.">
+      <section class="hero">
+        <div class="panel intro">
+          <span class="icon app-icon"><img src={appIcon} alt="" /></span>
+          <h1><strong>Menagerie</strong> <span>All your machines, in one app.</span></h1>
+          <div class="buttons">
+            <a class="pill" href="/download"><span class="arrow" aria-hidden="true">↓</span>Download</a>
+            <a class="pill quiet" href={repository}>GitHub</a>
           </div>
-          <div class="panel card">
-            <span class="icon app-icon"><img src={appIcon} alt="" /></span>
-            <h3><Apple class="glyph inline" aria-hidden="true" />macOS</h3>
-            <p>Requires macOS 27 on Apple silicon</p>
-            <div class="actions">
-              <a class="action" href={download} aria-label={`Download Menagerie ${version} for macOS`}>Download <span class="arrow" aria-hidden="true">↓</span></a>
-              <a class="action" href={`${repository}/releases/latest`}>Changes <span class="sr-only">in version {version}</span><span class="arrow" aria-hidden="true">↗</span></a>
-            </div>
-          </div>
-          <div class="panel card wide">
-            <Homebrew class="glyph" aria-hidden="true" />
-            <h3>Homebrew</h3>
-            <p>Installs the same app. Update it with <span class="nowrap">brew upgrade</span>.</p>
-            <code>{brew}</code>
-            <div class="actions">
-              <button type="button" class="action" data-copy={brew} hidden><span data-label>Copy</span><span class="sr-only"> Homebrew command</span></button>
-              <a class="action" href="https://github.com/richard-better/homebrew-tap">Tap <span class="arrow" aria-hidden="true">↗</span></a>
-            </div>
+          <div class="platforms" role="img" aria-label="The app runs on macOS. Its agent also runs on Linux, with Nix or Home Assistant.">
+            <Apple /><Linux /><Nix /><HomeAssistant />
           </div>
         </div>
-
-        <div class="row">
-          <div class="panel label"><h2>Mobile</h2></div>
-          <div class="panel card wide phone">
-            <div>
-              <IPhone class="glyph" aria-hidden="true" />
-              <h3>iPhone <span class="badge">Coming soon</span></h3>
-              <p>An app to check and sync your machines over Tailscale</p>
-            </div>
-            <Image src={iphoneDisk} widths={[260, 520, 780]} sizes="260px" alt="A machine's disk usage in the iPhone app" />
-          </div>
+        <div class="panel stage desktop">
+          <Image src={mac} widths={[800, 1200, mac.width]} sizes="(width < 40rem) 125vw, (width < 64rem) 83vw, 63vw" loading="eager" fetchpriority="high" alt="The Mac app showing a machine's load, memory, disk, temperature and services" />
         </div>
-
-        <div class="row">
-          <div class="panel label">
-            <h2>Agent only</h2>
-            <p>Reports a machine's health to the app</p>
+        <div class="panel stage mobile">
+          <div class="phone">
+            <Image src={iphone} widths={[300, 600, 900]} sizes="300px" loading="eager" alt="The iPhone app showing a home server that is four commits behind, with one service down" />
           </div>
-          <div class="panel card">
-            <Nix class="glyph" aria-hidden="true" />
-            <h3>Nix</h3>
-            <p>Runs on macOS or Linux, with or without Home Manager</p>
-            <code>{nixRun}</code>
-            <div class="actions">
-              <button type="button" class="action" data-copy={nixRun} hidden><span data-label>Copy</span><span class="sr-only"> Nix command</span></button>
-              <a class="action" href={`${repository}#1-run-the-agent`}>Guide <span class="sr-only">to the agent with Nix</span><span class="arrow" aria-hidden="true">↗</span></a>
-            </div>
-          </div>
-          <div class="panel card">
-            <HomeAssistant class="glyph" aria-hidden="true" />
-            <h3>Home Assistant</h3>
-            <p>An add-on for Home Assistant OS on x86-64 or ARM64</p>
-            <div class="actions">
-              <a class="action" href={`${repository}/tree/main/deploy/home-assistant/menagerie_agent`}>Guide <span class="sr-only">to the Home Assistant add-on</span><span class="arrow" aria-hidden="true">↗</span></a>
-            </div>
-          </div>
-          <div class="panel card">
-            <Linux class="glyph" aria-hidden="true" />
-            <h3>Linux <span class="badge">Coming soon</span></h3>
-            <p>Builds for x86-64 and ARM64 that don't need Nix</p>
-          </div>
+          <p>iPhone app coming soon</p>
         </div>
       </section>
 
@@ -173,138 +91,39 @@ const features = [
           </div>
         ))}
       </section>
-    </main>
-    <footer>
-      <span>Menagerie {version}</span>
-      <a href={repository}>GitHub</a>
-      <a href={`${repository}/blob/main/LICENSE`}>MIT license</a>
-    </footer>
-    <p class="sr-only" role="status" id="copy-status"></p>
-    <script>
-      // Copying needs a script; without one the commands stay selectable text.
-      const status = document.querySelector<HTMLElement>('#copy-status')!;
-      for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
-        const label = button.querySelector<HTMLElement>('[data-label]')!;
-        let reset: ReturnType<typeof setTimeout>;
-        button.hidden = false;
-        button.addEventListener('click', async () => {
-          let result = 'Copied';
-          try {
-            await navigator.clipboard.writeText(button.dataset.copy ?? '');
-          } catch {
-            result = 'Could not copy';
-          }
-          label.textContent = result;
-          status.textContent = result;
-          clearTimeout(reset);
-          reset = setTimeout(() => { label.textContent = 'Copy'; status.textContent = ''; }, 1500);
-        });
-      }
-    </script>
-  </body>
-</html>
+</Page>
 
 <style>
-  :root {
-    color-scheme: dark;
-    --page: #10120f;
-    --panel: #191b18;
-    --ink: #ecece9;
-    --muted: #8b8f88;
-    --sage: #c5dcc0;
-    --hover: #ecece912;
-    --gap: 6px;
-    --radius: 14px;
-    --pad: clamp(1.75rem, 3vw, 2.5rem);
-    --inset: calc(var(--gap) + var(--pad));
-  }
-  :global(*) { box-sizing: border-box; }
-  body { margin: 0; background: var(--page); color: var(--ink); font: 300 clamp(1.0625rem, .9rem + .5vw, 1.375rem)/1.3 'Inter Tight Variable', system-ui, sans-serif; letter-spacing: -.01em; -webkit-font-smoothing: antialiased; }
-  ::selection { background: var(--sage); color: var(--page); }
-  h1, h2, h3, p, figure { margin: 0; font-size: inherit; font-weight: inherit; }
-  a { color: inherit; text-decoration: none; }
-  :is(a, button):focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
-  .arrow { font-family: system-ui, sans-serif; font-size: .85em; }
-  .nowrap { white-space: nowrap; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) calc((100% - var(--gap)) / 2) minmax(0, 1fr); gap: var(--gap); height: clamp(36rem, 100svh - 2 * var(--gap), 64rem); padding-top: var(--gap); }
+  .intro { display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(1.5rem, 2.6vw, 3.25rem); }
+  .app-icon { width: clamp(52px, 3.6vw, 72px); margin-bottom: 2rem; }
+  h1 { color: var(--muted); font-size: clamp(1.875rem, 2.3vw, 3rem); font-weight: 350; line-height: 1.06; letter-spacing: -.03em; }
+  h1 > * { display: block; font-weight: inherit; text-wrap: balance; }
+  h1 strong { color: var(--ink); }
+  .buttons { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.75rem; }
+  .buttons .pill { display: inline-flex; gap: .45rem; padding: .55rem 1.2rem; font-size: 1.0625rem; }
+  .buttons .quiet { background: #ecece914; color: var(--ink); }
+  .platforms { display: flex; gap: 1.25rem; margin-top: 2rem; color: var(--muted); }
+  .platforms :global(svg) { width: auto; height: 18px; fill: currentColor; }
 
-  header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem var(--inset); }
-  .brand { display: inline-flex; align-items: center; gap: .65rem; border-radius: 8px; font-size: 1.25rem; }
-  nav { display: flex; align-items: center; gap: 1.75rem; font-size: .875rem; letter-spacing: 0; }
-  nav a { border-radius: 4px; transition: color .15s; }
-  nav a:not(.pill):hover, footer a:hover { color: var(--sage); }
-  nav .pill { padding: .35rem 1rem; border-radius: 99px; background: var(--sage); color: var(--page); font-weight: 450; transition: opacity .15s; }
-  .pill:hover { opacity: .82; }
+  .stage { position: relative; container-type: size; overflow: hidden; }
+  .desktop { background: radial-gradient(90% 70% at 15% 0%, #a9c7a2, transparent), radial-gradient(90% 80% at 100% 100%, #28324f, transparent), linear-gradient(#5f8a74, #1f3f40); }
+  .mobile { background: radial-gradient(120% 60% at 0% 0%, #5f8a74, transparent), radial-gradient(120% 60% at 100% 100%, #3b3558, transparent), linear-gradient(#3c6a5d, #1f3340); }
+  .desktop img { position: absolute; top: 50%; left: 8cqw; width: max(125cqw, 100cqh); max-width: none; height: auto; translate: 0 -50%; filter: drop-shadow(0 24px 40px #0007); }
+  .phone { position: absolute; top: 48%; left: 50%; width: min(78cqw, 39cqh); padding: 2.4cqw; translate: -50% -50%; border: 2px solid #80867d; border-radius: 15cqw; background: #050605; box-shadow: 0 24px 48px #0007; }
+  .phone img { display: block; width: 100%; height: auto; border-radius: 12.5cqw; }
+  /* A screenshot leaves the camera's cutout blank. */
+  .phone::after { content: ''; position: absolute; top: 3.6%; left: 50%; width: 29%; aspect-ratio: 125 / 37; translate: -50% 0; border-radius: 99px; background: #000; }
+  .mobile p { position: absolute; inset: auto 0 1.1rem; color: #ecece9d9; font-size: .8125rem; letter-spacing: 0; text-align: center; }
 
-  main { display: grid; gap: var(--gap); padding-inline: var(--gap); }
-  .rows { display: grid; gap: var(--gap); }
-  .panel { border-radius: var(--radius); background: var(--panel); }
-  .intro { padding: clamp(4rem, 9vw, 7.5rem) var(--pad) clamp(2.5rem, 5vw, 4rem); }
-  .intro h1 { max-width: 14em; font-size: clamp(2.25rem, 1.4rem + 2.6vw, 3.75rem); font-weight: 350; line-height: 1.06; letter-spacing: -.03em; text-wrap: balance; }
-  .intro p { max-width: 27em; margin-top: 1rem; color: var(--muted); font-size: clamp(1.25rem, 1rem + .8vw, 1.75rem); line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
-
-  .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
-  .pair { grid-template-columns: calc((100% - 3 * var(--gap)) / 4) repeat(2, minmax(0, 1fr)); }
-  .label, .card { min-width: 0; padding: var(--pad); }
-  .label { color: var(--muted); }
-  .label p { margin-top: .3rem; font-size: .875rem; line-height: 1.45; letter-spacing: 0; text-wrap: pretty; }
-  .card { display: flex; flex-direction: column; min-height: 15rem; }
-  .tall .card { min-height: 22rem; }
-  .card p { margin-top: .3rem; color: var(--muted); text-wrap: pretty; }
-  /* The icon's artwork leaves a tenth of its canvas clear on every side: crop to the tile. */
-  .icon { position: relative; flex: none; display: block; width: 32px; aspect-ratio: 1; border-radius: 22.5%; background: #232d28; box-shadow: 0 0 0 1px #ecece91f; overflow: hidden; }
-  .icon img { position: absolute; inset: -12.2%; width: 124.4%; }
-  .app-icon { width: 72px; margin-bottom: auto; }
-  .app-icon + h3 { margin-top: 2rem; }
-  .glyph { flex: none; width: auto; height: 26px; margin-bottom: 1.1rem; align-self: flex-start; fill: currentColor; }
-  .glyph.inline { display: inline-block; height: 1em; margin: 0 .4rem 0 0; vertical-align: -.1em; }
-  .badge { display: inline-block; margin-left: .3rem; padding: .1rem .5rem; border: 1px solid #ecece929; border-radius: 99px; color: var(--muted); font-size: .75rem; line-height: 1rem; letter-spacing: 0; vertical-align: .2em; white-space: nowrap; }
-  code { margin-top: 1.25rem; font: 400 .8125rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0; overflow-wrap: anywhere; }
-  .actions { display: flex; flex-wrap: wrap; gap: .15rem; margin: auto 0 -.45rem -.85rem; padding-top: 1.25rem; }
-  .action { display: inline-flex; align-items: center; gap: .35rem; padding: .45rem .85rem; border: 0; border-radius: 99px; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; transition: background-color .15s; }
-  .action[hidden] { display: none; }
-  .action:hover { background: var(--hover); }
-  .action .arrow { color: var(--sage); }
-
-  .wide { grid-column: span 2; }
-  .phone { grid-column: span 3; flex-direction: row; justify-content: space-between; gap: 2rem; height: 20rem; padding-bottom: 0; overflow: hidden; }
-  .phone > img { flex: none; width: 260px; height: auto; align-self: flex-start; margin-right: clamp(0rem, 6vw, 6rem); border: 1px solid #ecece91f; border-radius: 32px; }
-
-  .shot { display: grid; place-items: center; aspect-ratio: 1880 / 1144; margin-bottom: 1.75rem; border-radius: 10px; }
-  .shot img { display: block; width: auto; max-width: 100%; height: auto; max-height: 100%; transition: opacity .15s; }
-  .shot:hover img { opacity: .85; }
-
-  footer { display: flex; gap: 1.5rem; padding: 2.5rem var(--inset); color: var(--muted); font-size: .875rem; letter-spacing: 0; }
-  footer span { margin-right: auto; }
-
-  @media (width >= 64rem) {
-    .intro { padding-left: calc((100% - 3 * var(--gap)) / 4 + var(--gap) + var(--pad)); }
-  }
   @media (width < 64rem) {
-    .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .label, .phone, .row:not(.tall) > .label + .card:nth-last-child(3) { grid-column: 1 / -1; }
-    .label p { max-width: 40em; }
-    .tall .wide { grid-column: auto; }
-    .card { min-height: 12rem; }
+    .hero { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: auto 30rem; height: auto; }
+    .intro { grid-column: 1 / -1; padding-top: 5rem; }
   }
   @media (width < 40rem) {
-    :root { --pad: 1.25rem; }
-    nav .pill { display: none; }
-    .intro { padding-block: 2.5rem 2rem; }
-    .rows { gap: 1.25rem; }
-    #features { margin-top: 1.25rem; }
-    .row { grid-template-columns: minmax(0, 1fr); }
-    .row > * { grid-column: auto !important; }
-    .label { padding-block: .25rem .1rem; background: none; }
-    .card, .tall .card { min-height: 0; }
-    .phone { height: 16rem; gap: 1rem; }
-    .phone > img { width: 150px; margin-right: 0; border-radius: 20px; }
-    .shot { margin-bottom: 1.25rem; }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    :global(html) { scroll-behavior: smooth; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    :global(*) { transition: none !important; }
+    .hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 21rem 34rem; }
+    .intro { padding: 4rem 1.25rem 1.75rem; }
+    .phone { width: 14rem; padding: 7px; border-radius: 2.6rem; }
+    .phone img { border-radius: 2.15rem; }
   }
 </style>
