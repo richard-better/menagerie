@@ -1,22 +1,27 @@
 import SwiftUI
 
-/// The selected machine's latest sync or rollback, above its details, for one
-/// that runs or finished while its log was not in focus.
+/// The selected machine's sync or rollback when it needs a person: it failed,
+/// or waits for a sign-in. In amber, as the checkout's notice is.
 struct JobBanner: View {
   var job: Job
   var showLog: () -> Void
   var dismiss: () -> Void
   var body: some View {
     HStack(spacing: 10) {
-      JobState(job: job)
+      Image(systemName: job.signIn == nil ? "xmark.octagon.fill" : "person.badge.key")
+        .foregroundStyle(Palette.amber).accessibilityHidden(true)
+      Text(job.signIn == nil ? JobState.words(job) : "Tailscale asks you to sign in")
       Spacer()
-      Button("Show Log", action: showLog).buttonStyle(.glass)
-      if !job.running {
+      if let signIn = job.signIn {
+        Link("Sign In", destination: signIn).buttonStyle(.glass)
+      } else {
+        Button("Show Log", action: showLog).buttonStyle(.glass)
         Button("Dismiss", systemImage: "xmark", action: dismiss)
           .labelStyle(.iconOnly).buttonStyle(.borderless).help("Dismiss")
       }
     }
-    .padding(.horizontal, Metrics.rowPadding).padding(.vertical, 10)
-    .background(Palette.raised.opacity(0.5), in: .rect(cornerRadius: Metrics.cornerRadius))
+    .font(.callout)
+    .padding(Metrics.rowPadding)
+    .attention()
   }
 }

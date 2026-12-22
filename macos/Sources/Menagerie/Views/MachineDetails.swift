@@ -10,7 +10,9 @@ struct MachineDetails: View {
       FleetNotes(model: model)
       if let machine = model.fleet?.machines[model.selected] {
         let report = model.detailsReport(model.selected)
-        if let job = model.jobs[model.selected] {
+        // The Sync button shows one that runs, and the drift that goes away one
+        // that worked: only what needs a person takes room here.
+        if let job = model.jobs[model.selected], job.signIn != nil || JobState.failed(job) {
           JobBanner(job: job) {
             model.focus = .sync
           } dismiss: {
@@ -84,6 +86,7 @@ struct MachineDetails: View {
         FleetSetup(model: model)
       }
     }
-    .animation(.snappy, value: model.jobs[model.selected].map(ObjectIdentifier.init))
+    .animation(.snappy, value: model.jobs[model.selected]?.running)
+    .animation(.snappy, value: model.jobs[model.selected]?.signIn)
   }
 }

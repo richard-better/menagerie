@@ -165,15 +165,21 @@ struct MachineToolbar: ToolbarContent {
       .accessibilityLabel(running ? "Show the log" : "Sync")
       .accessibilityValue(running ? "" : drift ?? "")
       .help(help)
-      if !running && model.canPreviewSync {
+      if !running && (model.canPreviewSync || job != nil) {
         Divider().frame(height: 16).overlay(.white.opacity(0.35))
         Menu {
-          Button("Preview Sync", systemImage: "list.bullet.rectangle") { model.explore(.preview) }
+          if model.canPreviewSync {
+            Button("Preview Sync", systemImage: "list.bullet.rectangle") { model.explore(.preview) }
+          }
+          if job != nil {
+            Button("Show Last Log", systemImage: "text.alignleft") { model.focus = .sync }
+          }
         } label: {
           Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(.white)
             .frame(width: 30, height: 36).contentShape(.rect)
         }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-          .accessibilityLabel("Sync options").help("Preview builds and downloads")
+          .accessibilityLabel("Sync options").help(
+            "Preview builds and downloads, or see the last log")
       }
     }.glassEffect(.regular.tint(Palette.tint).interactive(), in: .capsule)
   }

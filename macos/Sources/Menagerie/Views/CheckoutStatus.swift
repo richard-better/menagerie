@@ -7,6 +7,15 @@ struct CheckoutStatus: View {
   var checkout: Checkout
   var commit: () -> Void
   var body: some View {
+    // Uncommitted changes need attention, so they take amber; a clean checkout
+    // sits quietly on the raised colour.
+    if checkout.dirty {
+      row.attention()
+    } else {
+      row.background(Palette.raised, in: .rect(cornerRadius: Metrics.cornerRadius))
+    }
+  }
+  private var row: some View {
     HStack(spacing: 10) {
       Image(systemName: checkout.dirty ? "square.and.pencil" : "arrow.up.arrow.down")
         .foregroundStyle(checkout.dirty ? Palette.amber : Palette.muted).accessibilityHidden(true)
@@ -18,18 +27,6 @@ struct CheckoutStatus: View {
     }
     .font(.callout)
     .padding(Metrics.rowPadding)
-    // Uncommitted changes need attention, so they take amber; a clean checkout
-    // sits quietly on the raised colour.
-    .background(
-      checkout.dirty ? AnyShapeStyle(Palette.amber.opacity(0.14)) : AnyShapeStyle(Palette.raised),
-      in: .rect(cornerRadius: Metrics.cornerRadius)
-    )
-    .overlay {
-      if checkout.dirty {
-        RoundedRectangle(cornerRadius: Metrics.cornerRadius)
-          .strokeBorder(Palette.amber.opacity(0.35), lineWidth: 1)
-      }
-    }
   }
   private var summary: String {
     if checkout.dirty { return "Your checkout has uncommitted changes" }
