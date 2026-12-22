@@ -26,7 +26,7 @@ In scope: the iPhone app on a real phone, the mesh, Screen, the agent, and the w
 - Controllers hold SSH keys. Menagerie never puts a key on a reporter. SSH access set up outside Menagerie still works, so the app should point it out rather than claim to prevent it.
 - `/network` answers this machine and devices on the same Tailscale account. Tagged devices belong to no account, so they do not get it. A Tailscale grant can widen this later.
 - Every endpoint refuses a device that Tailscale says belongs to someone else. `/status` still answers callers Tailscale does not know, such as those on a private LAN, as it did before.
-- A request that came through a proxy such as `tailscale serve` arrives from loopback, so `/network` refuses it: the caller is hidden. Agents listen on the Tailscale address instead.
+- Agents listen on loopback and are published with `tailscale serve`, which names the caller in `X-Forwarded-For` and replaces anything the caller put there. Tailscale takes the connection, so macOS never asks about incoming connections and nothing listens on the LAN. Putting any other proxy in front is unsupported.
 
 ## The agent
 
@@ -38,8 +38,7 @@ In scope: the iPhone app on a real phone, the mesh, Screen, the agent, and the w
 - It finds other agents from `tailscale status --json`, with no configuration, and asks only computers on the same account.
 - It reads each machine's `/status`. For a machine it cannot reach, it uses the freshest reading from the other agents' `/network`.
 - Ages, not timestamps, cross the network, so machines need not agree on the time.
-- `--tailnet` makes it listen on the machine's Tailscale address as well as loopback.
-- The Mac app bundles the agent and runs it as a login item, so it keeps sharing with the window closed. Where Home Manager already runs one, the app uses that.
+- The Mac app bundles the agent and runs it as a login item, published with `tailscale serve`, so it keeps sharing with the window closed. Where Home Manager already runs one, the app uses that.
 - Releases gain static Linux builds for x86-64 and ARM64, with an installer for systemd. "Install agent" in the app runs the same installer over SSH.
 
 ## Pairing the iPhone
@@ -68,7 +67,7 @@ Switching a machine between existing Tailscale exits, over SSH. The change is ma
 ## Order
 
 1. iPhone: signed builds installed on a real phone, then TestFlight.
-2. Agent: `/network`, access checks, `--tailnet`; then bundled in the Mac app.
+2. Agent: `/network`, access checks; then bundled in the Mac app.
 3. Screen: the test above, alongside 1 and 2.
 4. iPhone: pairing, the cached fleet and its key.
 5. Linux builds, the installer, and "Install agent". Basic readings over SSH for machines without an agent.

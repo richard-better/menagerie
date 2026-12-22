@@ -78,12 +78,20 @@ The agent is read-only and serves `/status` on `127.0.0.1:9184`. It also scans i
   # In your Home Manager modules:
   imports = [ inputs.menagerie.homeManagerModules.agent ];
   services.menagerie-agent.enable = true;
-  # To reach it from another machine, bind to its Tailscale address:
-  # services.menagerie-agent.listen = "100.64.0.12:9184";
 }
 ```
 
-Without Home Manager, run `nix run github:richard-better/menagerie -- --listen ADDR` under your service manager. Because the agent has no authentication, keep it on a private network such as a tailnet. For Home Assistant OS, see [deploy/home-assistant](deploy/home-assistant/menagerie_agent/README.md).
+To reach it from another machine, publish it on your tailnet, once:
+
+```sh
+tailscale serve --bg --http 9184 http://127.0.0.1:9184
+```
+
+The agent also reads your other machines' agents every minute and serves what it last knew of them, with each reading's age, at `/network`. It finds them through the machine's own Tailscale client, asks only computers on the same account, and takes from another agent only a reading of a machine it cannot reach itself.
+
+Tailscale tells the agent whose device is asking. `/network` answers the machine itself and devices on the same account; other people's devices on the tailnet get nothing at all. The rest answers anyone else who can reach the port, so keep it off public networks, and put no proxy but `tailscale serve` in front of it.
+
+Without Home Manager, run `nix run github:richard-better/menagerie` under your service manager. For Home Assistant OS, see [deploy/home-assistant](deploy/home-assistant/menagerie_agent/README.md).
 
 ### 2. Record the built commit
 

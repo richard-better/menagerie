@@ -190,6 +190,47 @@ pub struct SystemInfo {
     pub uptime_s: u64,
 }
 
+/// What an agent reports at `GET /network`: the owner's other machines, as it
+/// last knew them.
+///
+/// It is information only. The machines, their names and their addresses come
+/// from the agent's own Tailscale client; other agents fill in readings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Network {
+    pub version: u32,
+    /// The hostname of the machine that answered.
+    pub host: String,
+    pub machines: Vec<NetworkMachine>,
+    /// Why the agent could not look at the tailnet, if it could not.
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NetworkMachine {
+    /// Tailscale's stable ID for the device.
+    pub id: String,
+    pub name: String,
+    /// Its Tailscale address.
+    pub address: String,
+    /// Whether Tailscale says the device is connected.
+    pub online: bool,
+    /// The newest reading of its agent, if any agent has reached it.
+    pub reading: Option<Reading>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Reading {
+    /// How long ago the reading was taken, when this was answered: machines
+    /// need not agree on the time.
+    pub age_ms: u64,
+    /// The machine whose agent took the reading. Absent when the agent that
+    /// answered took it itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
+    /// What the machine reported, without its load history.
+    pub status: Status,
+}
+
 /// What an agent reports at `GET /disk`, and answers `POST /disk/scan` with:
 /// what fills the disk its `disk` probe measures.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

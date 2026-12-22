@@ -39,11 +39,11 @@ in
     listen = lib.mkOption {
       type = lib.types.str;
       default = "127.0.0.1:9184";
-      example = "100.64.0.12:9184";
+      example = "127.0.0.1:9200";
       description = ''
-        Address to serve `/status`, `/metrics` and `/disk` on. The default is reachable
-        only from this machine; to reach it from another, listen on the
-        machine's Tailscale address or publish it with `tailscale serve`.
+        Address to serve `/status`, `/network`, `/metrics` and `/disk` on. The
+        default is reachable only from this machine; to reach it from another,
+        publish it with `tailscale serve`.
       '';
     };
   };

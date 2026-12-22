@@ -1,18 +1,22 @@
 //! menagerie-agent: reports this machine's health and configuration
-//! revision over HTTP. Read-only: it changes nothing on request, and the only
-//! work a request starts is a scan of the disk, one at a time.
+//! revision over HTTP, and what it knows of the owner's other machines.
+//! Read-only: it changes nothing on request, and the only work a request
+//! starts is a scan of the disk, one at a time.
 //!
-//!     menagerie-agent [--listen ADDR]   serve /status, /metrics and /disk
+//!     menagerie-agent [--listen ADDR]   serve /status, /network, /metrics and /disk
 //!     menagerie-agent --once            print one /status as JSON and exit
 //!
 //! ADDR defaults to 127.0.0.1:9184 (or $MENAGERIE_AGENT_LISTEN). Publish it
-//! with `tailscale serve`, or listen on the machine's Tailscale address.
+//! with `tailscale serve`, which says who is asking; see `access`.
 
+mod access;
 mod disk;
 mod metrics;
+mod network;
 mod probes;
 mod revision;
 mod snapshot;
+mod tailnet;
 
 use std::net::SocketAddr;
 
@@ -20,6 +24,7 @@ use anyhow::Context;
 use axum::Router;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
+use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Json};
 use axum::routing::{get, post};
 
@@ -69,17 +74,14 @@ fn main() -> anyhow::Result<()> {
         .unwrap_or(DEFAULT_LISTEN)
         .parse()
         .context("--listen must be an address such as 127.0.0.1:9184")?;
-    let app = Router::new()
-        .route("/", get(index))
-        .route("/status", get(status))
-        .route("/metrics", get(metrics_text))
-        .with_state(shared)
-        .merge(
-            Router::new()
-                .route("/disk", get(disk_report))
-                .route("/disk/scan", post(disk_scan))
-                .with_state(Disk::default()),
-        );
+    let network = network::Shared::default();
+    network.look();
+    let watcher = network.clone();
+    std::thread::Builder::new()
+        .name("network".into())
+        .spawn(move || watcher.run_forever(addr.port()))?;
+
+    let app = app(shared, network);
 
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -89,17 +91,40 @@ fn main() -> anyhow::Result<()> {
                 .await
                 .with_context(|| format!("listen on {addr}"))?;
             eprintln!("menagerie-agent listening on http://{addr}");
-            axum::serve(listener, app)
-                .with_graceful_shutdown(async {
-                    let _ = tokio::signal::ctrl_c().await;
-                })
-                .await?;
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(async {
+                let _ = tokio::signal::ctrl_c().await;
+            })
+            .await?;
             anyhow::Ok(())
         })
 }
 
+fn app(shared: Shared, network: network::Shared) -> Router {
+    let owner_only = Router::new()
+        .route("/network", get(network_report))
+        .route_layer(from_fn_with_state(network.clone(), access::owner_only))
+        .with_state(network.clone());
+    Router::new()
+        .route("/", get(index))
+        .route("/status", get(status))
+        .route("/metrics", get(metrics_text))
+        .with_state(shared)
+        .merge(
+            Router::new()
+                .route("/disk", get(disk_report))
+                .route("/disk/scan", post(disk_scan))
+                .with_state(Disk::default()),
+        )
+        .merge(owner_only)
+        .layer(from_fn_with_state(network, access::not_a_stranger))
+}
+
 async fn index() -> &'static str {
-    "menagerie-agent: GET /status (JSON), /metrics (Prometheus), or /disk (JSON; POST /disk/scan to scan)\n"
+    "menagerie-agent: GET /status or /network (JSON), /metrics (Prometheus), or /disk (JSON; POST /disk/scan to scan)\n"
 }
 
 async fn disk_report(State(disk): State<Disk>, headers: HeaderMap) -> axum::response::Response {
@@ -130,9 +155,63 @@ async fn status(State(shared): State<Shared>) -> impl IntoResponse {
     Json(shared.status())
 }
 
+async fn network_report(State(network): State<network::Shared>) -> impl IntoResponse {
+    Json(network.report())
+}
+
 async fn metrics_text(State(shared): State<Shared>) -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/plain; version=0.0.4")],
         metrics::render(&shared.status()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the server answers a connection from `caller`, and the same
+    /// caller through `tailscale serve`.
+    async fn answers(caller: &str, path: &str) -> [StatusCode; 2] {
+        let served = ask("127.0.0.1", Some(caller), path).await;
+        [ask(caller, None, path).await, served]
+    }
+
+    async fn ask(caller: &str, forwarded: Option<&str>, path: &str) -> StatusCode {
+        use axum::body::Body;
+        use axum::extract::ConnectInfo;
+        use tower::ServiceExt;
+
+        let mut request = axum::http::Request::get(path);
+        if let Some(address) = forwarded {
+            request = request.header("x-forwarded-for", address);
+        }
+        let mut request = request.body(Body::empty()).unwrap();
+        let caller = SocketAddr::new(caller.parse().unwrap(), 1);
+        request.extensions_mut().insert(ConnectInfo(caller));
+        app(Shared::new(), network::tests::shared())
+            .oneshot(request)
+            .await
+            .unwrap()
+            .status()
+    }
+
+    #[tokio::test]
+    async fn each_caller_reads_only_what_it_may() {
+        const OK: StatusCode = StatusCode::OK;
+        const NO: StatusCode = StatusCode::FORBIDDEN;
+        assert_eq!(ask("127.0.0.1", None, "/network").await, OK);
+        for (caller, status, network) in [
+            // The owner's phone, a tagged device, and another person's Mac.
+            ("100.64.0.3", OK, OK),
+            ("100.64.0.4", OK, NO),
+            ("100.64.0.5", NO, NO),
+            // A home network.
+            ("192.168.1.4", OK, NO),
+        ] {
+            assert_eq!(answers(caller, "/status").await, [status; 2], "{caller}");
+            assert_eq!(answers(caller, "/disk").await, [status; 2], "{caller}");
+            assert_eq!(answers(caller, "/network").await, [network; 2], "{caller}");
+        }
+    }
 }
