@@ -1,7 +1,8 @@
 //! menagerie-agent: reports this machine's health and configuration
 //! revision over HTTP, and what it knows of the owner's other machines.
 //! Read-only: it changes nothing on request, and the only work a request
-//! starts is a scan of the disk, one at a time.
+//! starts is a scan of the disk, one at a time. An iPhone paired with the Mac
+//! app here also reads the fleet file from it.
 //!
 //!     menagerie-agent [--listen ADDR]   serve /status, /network, /metrics and /disk
 //!     menagerie-agent --once            print one /status as JSON and exit
@@ -11,6 +12,7 @@
 
 mod access;
 mod disk;
+mod fleet_copy;
 mod metrics;
 mod network;
 mod probes;
@@ -107,7 +109,13 @@ fn app(shared: Shared, network: network::Shared) -> Router {
     let owner_only = Router::new()
         .route("/network", get(network_report))
         .route_layer(from_fn_with_state(network.clone(), access::owner_only))
-        .with_state(network.clone());
+        .with_state(network.clone())
+        .merge(
+            Router::new()
+                .route("/fleet/{phone}", get(fleet_copy::answer))
+                .route_layer(from_fn_with_state(network.clone(), access::owner_only))
+                .with_state(fleet_copy::phones_file()),
+        );
     Router::new()
         .route("/", get(index))
         .route("/status", get(status))
@@ -212,6 +220,13 @@ mod tests {
             assert_eq!(answers(caller, "/status").await, [status; 2], "{caller}");
             assert_eq!(answers(caller, "/disk").await, [status; 2], "{caller}");
             assert_eq!(answers(caller, "/network").await, [network; 2], "{caller}");
+            let fleet = if network == OK {
+                StatusCode::NOT_FOUND
+            } else {
+                NO
+            };
+            let path = "/fleet/nobody?nonce=1";
+            assert_eq!(answers(caller, path).await, [fleet; 2], "{caller}");
         }
     }
 }
