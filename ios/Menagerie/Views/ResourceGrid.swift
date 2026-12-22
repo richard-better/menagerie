@@ -10,15 +10,12 @@ struct ResourceGrid: View {
     var value: String
     var fraction: Double?
     var color: Color
-    var opens: DiskRoute? = nil
+    var opens: (() -> Void)? = nil
     var id: String { name }
   }
   var report: AgentStatus
-  /// The disk the disk's meter opens, as a sheet; nil for a machine whose
-  /// disk cannot be scanned.
-  var disk: DiskRoute?
-  /// The disk open over the machine.
-  @State private var sheet: DiskRoute?
+  /// Opens what fills the disk; nil for a machine whose disk cannot be scanned.
+  var openDisk: (() -> Void)?
   var body: some View {
     Grid(horizontalSpacing: 24, verticalSpacing: 18) {
       ForEach(Array(stride(from: 0, to: meters.count, by: 2)), id: \.self) { start in
@@ -27,21 +24,14 @@ struct ResourceGrid: View {
             let usage = UsageMeter(
               name: meter.name, value: meter.value, fraction: meter.fraction, color: meter.color,
               opens: meter.opens != nil)
-            if let route = meter.opens {
-              Button {
-                sheet = route
-              } label: {
-                usage.contentShape(.rect)
-              }.buttonStyle(.plain)
+            if let open = meter.opens {
+              Button(action: open) { usage.contentShape(.rect) }.buttonStyle(.plain)
             } else {
               usage
             }
           }
         }
       }
-    }
-    .sheet(item: $sheet) { route in
-      NavigationStack { DiskScreen(name: route.machine) }
     }
   }
   private var meters: [Meter] {
@@ -62,7 +52,7 @@ struct ResourceGrid: View {
         name: "Disk",
         value: probes.disk.value.map { usageText($0, memory: false) } ?? "Unavailable",
         fraction: probes.disk.value?.fraction, color: color(probes.disk.value?.fraction),
-        opens: disk),
+        opens: openDisk),
       battery,
       Meter(
         name: "Temperature", value: celsius.map(temperatureText) ?? "Unavailable",

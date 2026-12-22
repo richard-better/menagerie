@@ -3,12 +3,13 @@ import ScreenKit
 import SwiftUI
 
 /// One machine: its build in the title, a job if one runs, load and resources,
-/// services, and the top of its history. Sync sits in the toolbar beside the
-/// drift it fixes.
+/// services, and the top of its history. The bar at the bottom opens its disk,
+/// history and screen, with Sync apart from them; the drift is at the top.
 struct MachineDetail: View {
   @Environment(FleetStore.self) private var store
   var name: String
   @State private var log: SyncJob?
+  @State private var disk: DiskRoute?
   @State private var screen: ScreenConnection?
   /// Where the machine shares its screen, once it has answered there.
   @State private var shared: ScreenAddress?
@@ -25,10 +26,7 @@ struct MachineDetail: View {
             OfflineNote(received: store.snapshot.reports[name]?.received)
           } else if let report {
             LoadSection(report: report).card()
-            ResourceGrid(
-              report: report, disk: store.canShowDisk(name) ? DiskRoute(machine: name) : nil
-            )
-            .card()
+            ResourceGrid(report: report, openDisk: meterAction).card()
           }
           if !machine.services.isEmpty {
             ServiceSection(name: name, services: machine.services)
@@ -54,21 +52,15 @@ struct MachineDetail: View {
           }
           .sharedBackgroundVisibility(.hidden)
         }
-        if let shared {
-          ToolbarItem(placement: .topBarTrailing) {
-            Button("Screen", systemImage: "display") {
-              screen = ScreenConnection(machine: name, address: shared)
-            }
-            .accessibilityLabel("Show \(name)’s screen")
-          }
-        }
-        if store.canSync(name) {
-          ToolbarItem(placement: .topBarTrailing) {
-            SyncButton(name: name, status: status) { log = store.run(.sync, on: name) }
-          }
-        }
+        MachineBar(
+          name: name, status: status, openDisk: openDisk,
+          openScreen: shared.map { address in
+            { screen = ScreenConnection(machine: name, address: address) }
+          },
+          sync: { log = store.run(.sync, on: name) })
       }
       .sheet(item: $log) { SyncLog(job: $0) }
+      .sheet(item: $disk) { route in NavigationStack { DiskScreen(name: route.machine) } }
       .fullScreenCover(item: $screen) { ScreenView(screen: $0) }
       .task(id: status.online) {
         guard status.online || machine.agent == nil, store.source != .demo,
@@ -78,4 +70,7 @@ struct MachineDetail: View {
       }
     }
   }
+  /// The Disk meter opens what the bar's Disk does.
+  private var meterAction: (() -> Void)? { store.canShowDisk(name) ? { openDisk() } : nil }
+  private func openDisk() { disk = DiskRoute(machine: name) }
 }
