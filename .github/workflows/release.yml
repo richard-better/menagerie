@@ -52,6 +52,8 @@ jobs:
         run: scripts/build-ghostty
       - name: Test
         run: swift test --package-path macos
+      - name: Test the agent
+        run: cargo test --locked -p menagerie-agent -p menagerie-protocol
       - name: Lint
         run: swift format lint --strict --recursive macos/Sources macos/Tests macos/Package.swift
       - name: Check the secrets are configured

@@ -47,6 +47,7 @@ fi
 scripts/build-ghostty
 
 swift build --package-path macos -c release
+cargo build --release --locked -p menagerie-agent
 bin=$(swift build --package-path macos -c release --show-bin-path)
 
 app=target/Menagerie.app
@@ -54,6 +55,10 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/Menagerie" "$app/Contents/MacOS/Menagerie"
 cp target/ghostty/bin/MenageriePTYHost "$app/Contents/MacOS/MenageriePTYHost"
+# The agent, which launchd runs as a login item once Settings turns it on.
+cp target/release/menagerie-agent "$app/Contents/MacOS/menagerie-agent"
+mkdir -p "$app/Contents/Library"
+cp -R macos/LaunchAgents "$app/Contents/Library/LaunchAgents"
 cp assets/brand/menubar.png "$app/Contents/Resources/menubar.png"
 cp assets/brand/Menagerie.icns "$app/Contents/Resources/Menagerie.icns"
 cp -R assets/services "$app/Contents/Resources/services"
@@ -83,6 +88,7 @@ for package in swift-nio swift-nio-ssl swift-nio-transport-services swift-atomic
     if [ -f "$text" ]; then cp "$text" "$app/Contents/Resources/Licenses/$package-$file.txt"; fi
   done
 done
+scripts/agent-licenses >"$app/Contents/Resources/Licenses/Agent-crates.txt"
 cat >"$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -110,6 +116,8 @@ cat >"$app/Contents/Info.plist" <<EOF
 EOF
 
 codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/MenageriePTYHost"
+codesign --force --options runtime --timestamp --sign "$identity" \
+  --identifier me.richardb.menagerie.agent "$app/Contents/MacOS/menagerie-agent"
 codesign --force --options runtime --timestamp --sign "$identity" "$app"
 codesign --verify --strict --verbose=1 "$app"
 echo "Signed $app with $identity"

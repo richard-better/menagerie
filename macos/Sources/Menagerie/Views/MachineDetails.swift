@@ -34,10 +34,18 @@ struct MachineDetails: View {
         } else if machine.agent == nil, let peer = model.discoveredPeer(machine) {
           TailnetRow(model: model, peer: peer, detail: true)
         } else {
-          ContentUnavailableView(
-            "No Agent Report", systemImage: "network.slash",
-            description: Text(
-              model.observations[model.selected]?.error ?? "This machine does not run an agent."))
+          ContentUnavailableView {
+            Label("No Agent Report", systemImage: "network.slash")
+          } description: {
+            Text(
+              model.observations[model.selected]?.error ?? "This machine does not run an agent.")
+          } actions: {
+            if model.canStartAgent {
+              Button("Run the Agent") { Task { await model.startAgent() } }
+                .buttonStyle(.glassProminent).tint(Palette.tint)
+            }
+          }
+          .frame(maxWidth: .infinity)
         }
         #if MENAGERIE_MESH
           if let mesh = model.mesh {

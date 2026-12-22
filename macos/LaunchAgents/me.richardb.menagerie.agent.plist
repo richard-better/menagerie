@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Runs the agent in the app, once Settings turns it on. BundledAgent reads
+     the label and the address from here. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>me.richardb.menagerie.agent</string>
+  <key>BundleProgram</key><string>Contents/MacOS/menagerie-agent</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>menagerie-agent</string>
+    <string>--listen</string>
+    <string>127.0.0.1:9184</string>
+  </array>
+  <key>AssociatedBundleIdentifiers</key>
+  <array><string>me.richardb.menagerie</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ProcessType</key><string>Background</string>
+</dict>
+</plist>

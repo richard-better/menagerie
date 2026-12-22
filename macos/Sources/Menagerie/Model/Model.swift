@@ -54,6 +54,7 @@ import ScreenKit
   var updated: Date?
   var isCommitSheetPresented = false
   var isPairing = false
+  let sharing = AgentSharing()
   let flakes = FlakeState()
   var nixProfile: NixProfile? {
     fleet?.machines[selected].flatMap { NixProfile(selected, machine: $0) }
@@ -377,6 +378,7 @@ import ScreenKit
   func start() {
     guard !started else { return }
     started = true
+    Task { await sharing.refresh() }
     Task {
       await reload()
       resumeJobs()

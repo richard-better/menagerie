@@ -25,7 +25,7 @@ public enum Poller {
     case agent(String, LiveReport)
     case service(String, String)
   }
-  static func get(
+  package static func get(
     _ url: String, method: String = "GET", headers: [String: String] = [:],
     limit: Int = 2 * 1024 * 1024, session: URLSession
   ) async throws -> (Data, HTTPURLResponse) {
