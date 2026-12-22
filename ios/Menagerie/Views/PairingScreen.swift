@@ -4,8 +4,8 @@ import SwiftUI
 import VisionKit
 
 /// Pairs this iPhone with a Mac: scans the Mac's code, or takes one the Camera
-/// app opened Menagerie with, which it asks about first, since a link can come
-/// from anywhere.
+/// app opened Menagerie with. It asks before it calls the Mac, since a code can
+/// come from anywhere and names its Mac as it likes: the address is what counts.
 struct PairingScreen: View {
   enum Step: Hashable, Identifiable {
     case scan
@@ -47,7 +47,7 @@ struct PairingScreen: View {
     switch step {
     case .scan:
       if canScan == true {
-        CodeScanner { step = .pairing($0) }
+        CodeScanner { step = .confirm($0) }
           .ignoresSafeArea(edges: .bottom)
           .overlay(alignment: .bottom) {
             Text("On the Mac, choose Pair iPhone… from the Menagerie menu.")
@@ -75,7 +75,8 @@ struct PairingScreen: View {
         Label("Pair with \(invitation.mac)?", systemImage: "laptopcomputer.and.iphone")
       } description: {
         Text(
-          "This iPhone will show and control that Mac’s fleet, in place of any fleet it has now.")
+          "This iPhone will show and control the fleet of the Mac at \(invitation.address), in place of any fleet it has now."
+        )
       } actions: {
         Button("Pair") { step = .pairing(invitation) }
           .buttonStyle(.glassProminent).tint(Palette.tint)
