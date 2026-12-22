@@ -17,6 +17,9 @@ use crate::snapshot::now_ms;
 use crate::tailnet::{self, Owner, Peer, Tailnet};
 
 const EVERY: Duration = Duration::from_secs(60);
+/// How soon to look again when Tailscale did not answer, as while it restarts:
+/// until it does, the owner's own devices are refused too.
+const AGAIN: Duration = Duration::from_secs(5);
 /// How long to leave a machine alone that has never answered as an agent.
 const RETRY: Millis = 10 * 60 * 1000;
 const TIMEOUT: Duration = Duration::from_secs(4);
@@ -113,10 +116,13 @@ impl Shared {
     pub fn run_forever(self, port: u16) -> ! {
         let agents = Http::new(port);
         loop {
-            if self.state().error.is_none() {
+            let looked = self.state().error.is_none();
+            if looked {
                 self.round(&agents, now_ms());
             }
-            std::thread::sleep(EVERY);
+            // With no client at all there is nothing to wait for.
+            let soon = !looked && self.state().installed;
+            std::thread::sleep(if soon { AGAIN } else { EVERY });
             self.look();
         }
     }
@@ -180,6 +186,8 @@ impl Shared {
                 }
                 let at = now.saturating_sub(reading.age_ms.min(Millis::MAX as u64) as Millis);
                 if state.seen.get(&machine.id).is_none_or(|s| at > s.at) {
+                    // It has an agent after all: ask it again itself.
+                    state.retry.remove(&machine.id);
                     state.seen.insert(
                         machine.id,
                         Seen {
@@ -429,6 +437,20 @@ pub mod tests {
         assert_eq!(*nobody.asked.lock().unwrap(), [server()]);
         shared.round(&nobody, RETRY);
         assert_eq!(nobody.asked.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn hearing_of_a_machine_from_another_agent_ends_the_wait_for_it() {
+        let shared = shared();
+        let attic: IpAddr = "100.64.0.6".parse().unwrap();
+        if let Some(tailnet) = &mut shared.state().tailnet {
+            tailnet.peers.iter_mut().for_each(|peer| peer.online = true);
+        }
+        let agents = answering(vec![told("attic", 0, None)]);
+        shared.round(&agents, 0);
+        shared.round(&agents, 60_000);
+        let asked = agents.asked.lock().unwrap();
+        assert_eq!(asked.iter().filter(|ip| **ip == attic).count(), 2);
     }
 
     #[test]
