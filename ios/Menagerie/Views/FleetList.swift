@@ -35,9 +35,10 @@ struct FleetList: View {
     .fileImporter(isPresented: $choosing, allowedContentTypes: [.yaml, .plainText, .data]) {
       if case .success(let url) = $0 { store.open(url) }
     }
-    .task(id: phase) {
-      // Agents report every few seconds; poll on the same beat while in front.
-      guard phase == .active else { return }
+    .task(id: phase == .background) {
+      // Agents report every few seconds; poll on the same beat while in view. A
+      // screenshot or Control Center only makes the app inactive.
+      guard phase != .background else { return }
       // The connection a history was read over does not outlive the background.
       await store.refresh(force: store.historyProblem != nil)
       while !Task.isCancelled {
@@ -67,7 +68,8 @@ struct FleetList: View {
       }
       .padding(.horizontal, 16).padding(.bottom, 24)
     }
-    .refreshable { await store.refresh(force: true) }
+    // SwiftUI cancels this when the list changes under it; the refresh goes on.
+    .refreshable { await Task { await store.refresh(force: true) }.value }
   }
   private var menu: some View {
     Menu("Fleet", systemImage: "ellipsis") {

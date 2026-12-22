@@ -161,7 +161,8 @@ import Observation
     let loaded: Result<Fleet, any Error>
     do { loaded = .success(try await backend.loadFleet()) } catch { loaded = .failure(error) }
     // Another fleet may have been chosen meanwhile: this one's answers are not its.
-    guard self.backend === backend else { return }
+    // And what was cut short says nothing about the machines.
+    guard self.backend === backend, !Task.isCancelled else { return }
     switch loaded {
     case .success(let fleet):
       self.fleet = fleet
@@ -172,7 +173,7 @@ import Observation
       for job in backend.resumable(fleet) { jobs[job.machine] = job }
     }
     let result = await backend.poll(fleet, known: reports)
-    guard self.backend === backend else { return }
+    guard self.backend === backend, !Task.isCancelled else { return }
     for (name, var observation) in result.observations {
       // A failed poll keeps the last report, which ages into offline.
       if observation.report == nil {
