@@ -17,6 +17,9 @@ import Observation
   public let machine: String
   public let address: ScreenAddress
   public let session: VNCSession
+  /// Carries the clipboard to the machine and back, when asked to.
+  @ObservationIgnored public private(set) lazy var clipboard = VNCClipboardSynchronizer(
+    session: session)
   /// What is known before the library has a connection to report on.
   private var before: Phase = .connecting
   @ObservationIgnored private var attempt: Task<Void, Never>?
