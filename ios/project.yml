@@ -67,6 +67,8 @@ targets:
     dependencies:
       - package: Menagerie
         product: FleetKit
+      - package: Menagerie
+        product: ScreenKit
       - package: swift-nio
         product: NIOCore
       - package: swift-nio-ssh
@@ -86,7 +88,11 @@ targets:
       properties:
         CFBundleDisplayName: Menagerie
         UILaunchScreen: {}
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # Portrait but for a machine's screen; see Orientation.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         CFBundleURLTypes:
           - CFBundleURLName: me.richardb.menagerie-ios
             CFBundleURLSchemes: [menagerie]
@@ -102,7 +108,7 @@ targets:
             ts.net:
               NSIncludesSubdomains: true
               NSExceptionAllowsInsecureHTTPLoads: true
-        NSLocalNetworkUsageDescription: Menagerie reads your machines' agents and services.
+        NSLocalNetworkUsageDescription: Menagerie reads your machines' agents and services, and shows their screens.
   MenagerieWidget:
     type: app-extension
     platform: iOS

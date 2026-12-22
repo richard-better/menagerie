@@ -1,4 +1,5 @@
 import FleetKit
+import ScreenKit
 import SwiftUI
 
 /// One machine: its build in the title, a job if one runs, load and resources,
@@ -8,6 +9,9 @@ struct MachineDetail: View {
   @Environment(FleetStore.self) private var store
   var name: String
   @State private var log: SyncJob?
+  @State private var screen: ScreenConnection?
+  /// Where the machine shares its screen, once it has answered there.
+  @State private var shared: ScreenAddress?
   var body: some View {
     if let machine = store.fleet.machines[name] {
       let status = store.status(name)
@@ -50,6 +54,14 @@ struct MachineDetail: View {
           }
           .sharedBackgroundVisibility(.hidden)
         }
+        if let shared {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button("Screen", systemImage: "display") {
+              screen = ScreenConnection(machine: name, address: shared)
+            }
+            .accessibilityLabel("Show \(name)’s screen")
+          }
+        }
         if store.canSync(name) {
           ToolbarItem(placement: .topBarTrailing) {
             SyncButton(name: name, status: status) { log = store.run(.sync, on: name) }
@@ -57,6 +69,13 @@ struct MachineDetail: View {
         }
       }
       .sheet(item: $log) { SyncLog(job: $0) }
+      .fullScreenCover(item: $screen) { ScreenView(screen: $0) }
+      .task(id: status.online) {
+        guard status.online || machine.agent == nil, store.source != .demo,
+          let address = ScreenAddress(machine, name: name)
+        else { return }
+        shared = await address.answers() ? address : nil
+      }
     }
   }
 }
