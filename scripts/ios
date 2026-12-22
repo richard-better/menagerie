@@ -1,8 +1,12 @@
 #!/bin/sh
-# Generate the iOS app's Xcode project and asset catalog, and optionally build it.
+# Generate the iOS app's Xcode project and asset catalog, and optionally build or install it.
 #
 #   scripts/ios            # target/ios/Assets.xcassets and ios/Menagerie.xcodeproj
 #   scripts/ios --build    # ...then build for the iOS Simulator into target/ios/build
+#   scripts/ios --device   # ...then build, sign and install on the paired iPhone
+#
+# --device needs an Apple account for the team in Xcode's settings. With more than one
+# iPhone paired, name one in MENAGERIE_IPHONE by its identifier.
 #
 # The asset catalog is made from assets/: the accent colour, the iOS app icon,
 # and the service glyphs as template images, so both apps share one copy.
@@ -10,11 +14,13 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 build=false
+device=false
 case "${1:-}" in
   "") ;;
   --build) build=true ;;
+  --device) device=true ;;
   *)
-    echo "usage: scripts/ios [--build]" >&2
+    echo "usage: scripts/ios [--build | --device]" >&2
     exit 2
     ;;
 esac
@@ -44,11 +50,40 @@ for svg in assets/services/*.svg; do
 EOF
 done
 
-mise exec -- xcodegen generate --quiet --spec ios/project.yml
+mise exec xcodegen -- xcodegen generate --quiet --spec ios/project.yml
 
 if $build; then
   xcodebuild -project ios/Menagerie.xcodeproj -scheme Menagerie \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath target/ios/build \
     -quiet build
   echo "Built target/ios/build/Build/Products/Debug-iphonesimulator/Menagerie.app"
+fi
+
+if $device; then
+  phone=${MENAGERIE_IPHONE:-}
+  if [ -z "$phone" ]; then
+    devices=target/ios/devices.json
+    xcrun devicectl list devices --quiet --json-output "$devices" >/dev/null
+    phone=$(jq -r '.result.devices[]
+      | select(.hardwareProperties.platform == "iOS" and .hardwareProperties.reality == "physical"
+          and .hardwareProperties.deviceType == "iPhone"
+          and .connectionProperties.pairingState == "paired")
+      | .hardwareProperties.udid' "$devices")
+    case $(printf '%s' "$phone" | grep -c .) in
+      1) ;;
+      0)
+        echo "No paired iPhone. Connect one, unlock it and trust this Mac." >&2
+        exit 1
+        ;;
+      *)
+        printf 'More than one iPhone is paired. Set MENAGERIE_IPHONE to one of:\n%s\n' "$phone" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  xcodebuild -project ios/Menagerie.xcodeproj -scheme Menagerie \
+    -destination "id=$phone" -derivedDataPath target/ios/device \
+    -allowProvisioningUpdates -quiet build
+  xcrun devicectl device install app --device "$phone" \
+    target/ios/device/Build/Products/Debug-iphoneos/Menagerie.app
 fi
