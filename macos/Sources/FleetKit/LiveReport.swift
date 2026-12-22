@@ -13,10 +13,21 @@ public struct LiveReport: Sendable {
     guard let received, now.timeIntervalSince(received) < 35 else { return nil }
     return report
   }
-  public func status(machine: Machine, drift: [String: Counts], now: Date = Date()) -> MachineStatus
-  {
+  /// When the machine last read which commit it runs, on this device's clock.
+  /// Its agent looks every few seconds, so a report can arrive after a rebuild
+  /// and still name the commit before it.
+  public var revisionRead: Date? {
+    guard let received, let report, let at = report.probes.revision.at else { return nil }
+    return received.addingTimeInterval(-Double(max(0, report.agent.now - at)) / 1000)
+  }
+  /// `rebuilt` is when a rebuild from here last ended: how far the machine was
+  /// behind before it says nothing any more.
+  public func status(
+    machine: Machine, drift: [String: Counts], rebuilt: Date? = nil, now: Date = Date()
+  ) -> MachineStatus {
     guard machine.agent != nil else { return .noAgent }
     guard let report = freshReport(now: now) else { return .offline }
+    if let rebuilt, revisionRead.map({ $0 < rebuilt }) ?? true { return .online }
     guard report.probes.revision.isFresh(now: report.agent.now),
       let revision = report.probes.revision.value, let counts = drift[revision.rev]
     else { return .online }

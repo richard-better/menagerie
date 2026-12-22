@@ -8,6 +8,8 @@ import Observation
   var trace = Trace()
   var running = true
   var result: String?
+  /// When it ended, however it went.
+  var ended: Date?
   /// Where to sign in while Tailscale holds the connection for a check.
   var signIn: URL?
   /// The rebuild on another machine this job follows. It runs there on its

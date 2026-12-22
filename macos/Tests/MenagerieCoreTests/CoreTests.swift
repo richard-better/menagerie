@@ -261,6 +261,27 @@ private func report(
     failed.status(machine: machine, drift: ["abcdef1234": Counts(ahead: 0, behind: 0)], now: now)
       == .online)
 }
+
+/// The agent reads what the machine runs only every few seconds, so its first
+/// report after a rebuild can still name the commit before it.
+@Test func aRebuildOutdatesTheDriftReadBeforeIt() throws {
+  let machine = try Fleet.parse(
+    "version: 1\nmachines: { local: { agent: 'http://localhost:9184' } }"
+  ).machines["local"]!
+  let received = Date()
+  // Read as the report was made, by the machine's own clock.
+  let observation = LiveReport(report: try report(), received: received)
+  #expect(observation.revisionRead == received)
+  let status = { (rebuilt: Date?) in
+    observation.status(
+      machine: machine, drift: ["abcdef1234": Counts(ahead: 0, behind: 1)], rebuilt: rebuilt,
+      now: received)
+  }
+  let behind = MachineStatus.drift(ahead: 0, behind: 1, dirty: false)
+  #expect(status(nil) == behind)
+  #expect(status(received.addingTimeInterval(-1)) == behind)
+  #expect(status(received.addingTimeInterval(1)) == .online)
+}
 @Test func draftingUsesOnlyStandardOutput() throws {
   let repo = try Repository()
   defer { repo.remove() }

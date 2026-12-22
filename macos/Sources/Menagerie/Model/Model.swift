@@ -332,7 +332,8 @@ import Observation
     if machine.agent == nil, let peer = discoveredPeer(machine) {
       return peer.online ? .online : .offline
     }
-    return (observations[name] ?? LiveReport()).status(machine: machine, drift: drift)
+    return (observations[name] ?? LiveReport()).status(
+      machine: machine, drift: drift, rebuilt: jobs[name]?.ended)
   }
   func detailsReport(_ name: String, now: Date = Date()) -> AgentStatus? {
     observations[name]?.freshReport(now: now)
@@ -553,6 +554,7 @@ import Observation
       job.result = failure
     }
     job.running = false
+    job.ended = .now
     logUpdates.cancel()
     job.signIn = nil
     job.output.finish()

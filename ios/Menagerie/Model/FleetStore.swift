@@ -132,7 +132,8 @@ import Observation
   }
   func status(_ name: String) -> MachineStatus {
     guard let machine = fleet.machines[name] else { return .noAgent }
-    return (reports[name] ?? LiveReport()).status(machine: machine, drift: drift)
+    return (reports[name] ?? LiveReport()).status(
+      machine: machine, drift: drift, rebuilt: jobs[name]?.ended)
   }
   func report(_ name: String) -> AgentStatus? { reports[name]?.report }
   func health(_ name: String, service index: Int) -> String? { healthChecks["\(name)/\(index)"] }
@@ -260,9 +261,20 @@ import Observation
     let fleet = fleet
     job.task = Task { [weak self] in
       await backend.run(job, fleet: fleet)
-      await self?.refresh(force: true)
+      await self?.settle(job)
     }
     return job
+  }
+  /// Asks until the machine says what it runs after `job`, then reads the
+  /// history afresh to place it.
+  private func settle(_ job: SyncJob) async {
+    for _ in 0..<20 {
+      await refresh()
+      let read = reports[job.machine]?.revisionRead
+      if let read, let ended = job.ended, read >= ended { break }
+      try? await Task.sleep(for: .seconds(1))
+    }
+    await refresh(force: true)
   }
   // MARK: Disks
 
