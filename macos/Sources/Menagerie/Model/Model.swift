@@ -1,6 +1,7 @@
 import AppKit
 import MenagerieCore
 import Observation
+import ScreenKit
 
 @MainActor @Observable final class Model {
   #if MENAGERIE_MESH
@@ -89,14 +90,25 @@ import Observation
     focus = .peerShell(id, peer.name)
   }
 
-  var focus: Focus?
+  var focus: Focus? {
+    didSet {
+      // Nobody watches the screen any more.
+      if oldValue == .screen, focus != .screen {
+        screen?.end()
+        screen = nil
+      }
+    }
+  }
+  var screenAddresses: [String: ScreenAddress] = [:]
+  /// The screen in focus.
+  var screen: ScreenConnection?
   enum Focus: Equatable {
     #if MENAGERIE_MESH
       case mesh
     #endif
     case tailnet
     case peerShell(TerminalID, String)
-    case history, terminal, sync, disk, inputs
+    case history, terminal, screen, sync, disk, inputs
     indirect case explorer(returnTo: Focus?)
     case trace(TraceStore.Record.ID)
   }

@@ -24,6 +24,7 @@ The screenshots show a made-up fleet that `scripts/gallery` sets up.
 - **Sync traces:** Each sync's log also gives a trace of where its time went, from Nix's own events, and the history shows how long each generation took to build.
 - **Built-in terminal:** Open a local or SSH terminal inside the fleet window (or in its own window) backed by Ghostty's `libghostty-vt` and a native AppKit/CoreText grid.
 - **What fills a disk:** Click a machine's Disk meter for a treemap of its disk, scanned by its agent with [disktree](https://github.com/tobi/disktree)'s parallel walker, and open folders to see what is in them.
+- **Screen sharing:** See and control another machine's screen, from the Mac or the iPhone. The Screen button appears by itself on a machine that shares its screen: a Mac with Screen Sharing turned on, or anything running a VNC server. Sign in with the account you have there; it stays in the device's own keychain.
 - **Service links and health checks:** Quick access to each machine's web services with optional HTTP health probes.
 
 ## Installing

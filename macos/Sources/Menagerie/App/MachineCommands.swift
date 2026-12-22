@@ -22,6 +22,8 @@ struct MachineCommands: Commands {
       Button("Open Terminal in New Window", action: openTerminalWindow)
         .keyboardShortcut("t", modifiers: [.command, .option])
         .disabled(!model.canOpenTerminal)
+      Button("Show Screen", action: model.showScreen)
+        .disabled(model.screenAddress == nil || model.focus == .screen)
       Button("Flake Updates") { model.focus = .inputs }
         .keyboardShortcut("u", modifiers: [.command, .shift])
         .disabled(model.fleet?.repoPath == nil || model.focus == .inputs)

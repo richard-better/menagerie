@@ -4,7 +4,10 @@ import SwiftUI
 struct MachineToolbar: ToolbarContent {
   @Bindable var model: Model
   let compact: Bool
-  private var narrow: Bool { compact && !model.singleMachine }
+  private var narrow: Bool {
+    // Two actions fit beside one machine's wide column; the screen's is a third.
+    compact && (!model.singleMachine || model.screenAddress != nil)
+  }
   private var actionWidth: CGFloat { narrow ? 64 : 104 }
   var openTerminal: (String?) -> Void
   var openTerminalWindow: () -> Void
@@ -24,7 +27,8 @@ struct MachineToolbar: ToolbarContent {
     } else if let focus = model.focus {
       ToolbarItem(placement: .navigation) {
         Button("Back", systemImage: "chevron.left", action: model.goBack)
-          .keyboardShortcut(model.isShell ? nil : .cancelAction)
+          // Escape belongs to the shell or the other screen.
+          .keyboardShortcut(model.isShell || focus == .screen ? nil : .cancelAction)
       }
       if focus == .history {
         ToolbarItem(placement: .primaryAction) {
@@ -57,6 +61,18 @@ struct MachineToolbar: ToolbarContent {
       }
       if focus == .terminal && model.isRemote {
         ToolbarItem(placement: .primaryAction) { SSHAccounts(model: model, open: openTerminal) }
+      }
+      if focus == .screen, let screen = model.screen, screen.phase == .showing,
+        screen.session.serverUsesAppleModifierConvention
+      {
+        ToolbarItem(placement: .primaryAction) {
+          Toggle(
+            "High Performance", systemImage: "bolt",
+            isOn: Binding(
+              get: { screen.highPerformance }, set: { screen.highPerformance = $0 })
+          )
+          .help("Apple’s video mode, for a Mac over a fast network")
+        }
       }
       if focus == .disk {
         ToolbarItem(placement: .primaryAction) {
@@ -111,6 +127,13 @@ struct MachineToolbar: ToolbarContent {
           .overlay(alignment: .leading) { Divider().frame(height: 16) }
           .accessibilityLabel("History").help(
             "Show the checkout's history, where each machine is, and roll back")
+          if model.screenAddress != nil {
+            Button(action: model.showScreen) {
+              action("Screen", icon: "display")
+            }
+            .overlay(alignment: .leading) { Divider().frame(height: 16) }
+            .help("Show and control \(model.selected)’s screen")
+          }
         }.buttonStyle(.plain)
           .glassEffect(.regular.interactive(), in: .capsule)
           .overlay { Capsule().strokeBorder(Palette.ink.opacity(0.12)).allowsHitTesting(false) }

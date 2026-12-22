@@ -57,6 +57,8 @@ cp target/ghostty/bin/MenageriePTYHost "$app/Contents/MacOS/MenageriePTYHost"
 cp assets/brand/menubar.png "$app/Contents/Resources/menubar.png"
 cp assets/brand/Menagerie.icns "$app/Contents/Resources/Menagerie.icns"
 cp -R assets/services "$app/Contents/Resources/services"
+# The packages' own resources, which they stop the app without.
+cp -R "$bin"/*.bundle "$app/Contents/Resources/"
 if [ "${MENAGERIE_MESH:-0}" = 1 ]; then
   # Circle Flags from https://github.com/HatScripts/circle-flags (MIT).
   cp -R assets/flags "$app/Contents/Resources/flags"
@@ -72,6 +74,15 @@ cp macos/Sources/Menagerie/Vendor/Xit/LICENSE "$app/Contents/Resources/Licenses/
 # Linked into the binary: the terminal library and the YAML parser.
 cp target/ghostty-src/LICENSE "$app/Contents/Resources/Licenses/Ghostty-MIT.txt"
 cp macos/.build/checkouts/Yams/LICENSE "$app/Contents/Resources/Licenses/Yams-MIT.txt"
+# The screen library and what it is built on, with their notices.
+cp macos/.build/checkouts/rootshell-vnc/LICENSE "$app/Contents/Resources/Licenses/rootshellVNC-MIT.txt"
+cp macos/.build/checkouts/BigInt/LICENSE.md "$app/Contents/Resources/Licenses/BigInt-MIT.md"
+for package in swift-nio swift-nio-ssl swift-nio-transport-services swift-atomics swift-collections swift-system; do
+  for file in LICENSE NOTICE; do
+    text=macos/.build/checkouts/$package/$file.txt
+    if [ -f "$text" ]; then cp "$text" "$app/Contents/Resources/Licenses/$package-$file.txt"; fi
+  done
+done
 cat >"$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

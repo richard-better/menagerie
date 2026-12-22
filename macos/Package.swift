@@ -42,7 +42,7 @@ let package = Package(
     .target(
       name: "MenagerieCore", dependencies: ["FleetKit", "Yams", "AdminBridge", "GhosttyBridge"]),
     .executableTarget(
-      name: "Menagerie", dependencies: ["MenagerieCore"],
+      name: "Menagerie", dependencies: ["MenagerieCore", "ScreenKit"],
       // The vendored Xit code's license and notes ship in the app bundle, not
       // as SwiftPM resources.
       exclude: ["Vendor/Xit/LICENSE", "Vendor/Xit/README.md"] + (mesh ? [] : meshFiles),

@@ -51,6 +51,9 @@ struct FleetView: View {
         }
     }
     .navigationSplitViewStyle(.balanced)
+    .task(id: "\(model.selected) \(model.status(model.selected).online)") {
+      await model.findScreen()
+    }
     .task(id: model.shouldReadTailnet ? model.discoveryRevision : nil) {
       if model.shouldReadTailnet { await model.watchTailnet() }
     }
@@ -130,6 +133,8 @@ struct FleetView: View {
     case .terminal:
       PanelTerminal(model: model, target: model.terminalID).id(model.terminalID).transition(
         .opacity)
+    case .screen:
+      if let screen = model.screen { ScreenPanel(screen: screen).transition(.opacity) }
     case .sync:
       if model.showsTrace, let job = model.jobs[model.selected] {
         TraceView(trace: job.trace).id(ObjectIdentifier(job)).transition(.opacity)
@@ -153,7 +158,7 @@ struct FleetView: View {
       .animation(.easeOut(duration: 0.15), value: model.selected)
     }
   }
-  private var isDark: Bool { model.isShell || model.focus == .sync }
+  private var isDark: Bool { model.isShell || model.focus == .sync || model.focus == .screen }
   private var title: String {
     switch model.displayedFocus {
     #if MENAGERIE_MESH
@@ -166,6 +171,7 @@ struct FleetView: View {
     case .explorer: "Nix Explorer"
     case .disk: "Disk"
     case .terminal: model.terminalID.title(in: model.fleet)
+    case .screen: "Screen"
     case .sync: model.jobs[model.selected]?.action.title ?? "Sync"
     case .trace: model.openedTrace?.record.action.title ?? "Trace"
     case nil: model.singleMachine ? "" : (model.selected.isEmpty ? "Menagerie" : model.selected)
