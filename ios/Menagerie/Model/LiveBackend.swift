@@ -54,6 +54,8 @@ import Synchronization
         }
         return try RemoteHistory.parse(output.text, branch: fleet.branch)
       } catch {
+        // Another machine would only ask for the same after a cancel.
+        try Task.checkCancellation()
         failure = error
       }
     }

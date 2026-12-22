@@ -30,6 +30,10 @@ struct MachineDetail: View {
             ServiceSection(name: name, services: machine.services)
           }
           if machine.sync != nil {
+            // A job's banner asks for its own.
+            if store.signIn != nil, store.jobs[name]?.signIn == nil {
+              SignInRow().card()
+            }
             HistoryCard(name: name)
           }
         }

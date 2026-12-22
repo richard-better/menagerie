@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// While Tailscale holds a job's connection for a check: what it waits for,
-/// and the sign-in page again if it was closed.
+/// While Tailscale holds a connection for a check: what it waits for, and the
+/// sign-in page again if it was closed.
 struct SignInRow: View {
   @Environment(FleetStore.self) private var store
   var body: some View {

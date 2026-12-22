@@ -27,12 +27,14 @@ import Observation
   private(set) var disks: [String: DiskState] = [:]
   /// Tailscale's sign-in link while it holds a connection for a check.
   private(set) var signIn: URL?
-  /// A sign-in page the person closed, not to open again by itself.
-  var signInDismissed: URL?
+  /// The person closed the sign-in page: it stays closed until they ask for it,
+  /// or start something that needs it.
+  private(set) var signInDismissed = false
   /// The sign-in page to show.
-  var pendingSignIn: URL? { signIn == signInDismissed ? nil : signIn }
+  var pendingSignIn: URL? { signInDismissed ? nil : signIn }
+  func dismissSignIn() { signInDismissed = true }
   /// Opens the sign-in page again after it was closed.
-  func showSignIn() { signInDismissed = nil }
+  func showSignIn() { signInDismissed = false }
   /// The graph laid out from `gitHistory`.
   private(set) var graph = CommitHistory<GitHistory.Commit>([])
   private(set) var lanes: UInt = 1
@@ -42,7 +44,9 @@ import Observation
   @ObservationIgnored private var polling = false
   /// A forced refresh asked for while another ran, to run after it.
   @ObservationIgnored private var forceAgain = false
-  @ObservationIgnored private var loadingHistory = false
+  /// The history being read. It can wait on a sign-in for as long as that
+  /// takes, so nothing else waits for it.
+  @ObservationIgnored private var historyTask: Task<Void, Never>?
   private static let sourceKey = "fleetSource"
 
   init() {
@@ -63,6 +67,11 @@ import Observation
     UserDefaults.standard.set("demo", forKey: Self.sourceKey)
     switchTo(.demo)
   }
+  /// Back from the demo to the fleet file, or to choosing one.
+  func leaveDemo() {
+    UserDefaults.standard.set("file", forKey: Self.sourceKey)
+    switchTo(FleetFile.location.map(Source.file) ?? .none)
+  }
   func open(_ url: URL) {
     do {
       try FleetFile.choose(url)
@@ -77,6 +86,10 @@ import Observation
   private func switchTo(_ source: Source) {
     for job in jobs.values { job.task?.cancel() }
     jobs = [:]
+    historyTask?.cancel()
+    historyTask = nil
+    signIn = nil
+    signInDismissed = false
     self.source = source
     fleet = .empty
     fleetProblem = nil
@@ -95,9 +108,16 @@ import Observation
     case .none: return nil
     case .demo: return DemoBackend()
     case .file(let url):
-      return LiveBackend(file: url) { url in
-        DispatchQueue.main.async { MainActor.assumeIsolated { [weak self] in self?.signIn = url } }
+      let watch = SignInWatch()
+      let backend = LiveBackend(file: url) { url in
+        DispatchQueue.main.async { MainActor.assumeIsolated { watch.report(url) } }
       }
+      watch.report = { [weak self, weak backend] url in
+        // A fleet left behind may still be closing its connections.
+        guard let self, let backend, self.backend === backend else { return }
+        signIn = url
+      }
+      return backend
     }
   }
 
@@ -138,16 +158,21 @@ import Observation
         Task { await refresh(force: true) }
       }
     }
-    do {
-      fleet = try await backend.loadFleet()
+    let loaded: Result<Fleet, any Error>
+    do { loaded = .success(try await backend.loadFleet()) } catch { loaded = .failure(error) }
+    // Another fleet may have been chosen meanwhile: this one's answers are not its.
+    guard self.backend === backend else { return }
+    switch loaded {
+    case .success(let fleet):
+      self.fleet = fleet
       fleetProblem = nil
-    } catch {
-      fleetProblem = String(describing: error)
+    case .failure(let error): fleetProblem = String(describing: error)
     }
     if jobs.isEmpty {
       for job in backend.resumable(fleet) { jobs[job.machine] = job }
     }
     let result = await backend.poll(fleet, known: reports)
+    guard self.backend === backend else { return }
     for (name, var observation) in result.observations {
       // A failed poll keeps the last report, which ages into offline.
       if observation.report == nil {
@@ -160,21 +185,26 @@ import Observation
     let revisions = Set(reports.values.compactMap { $0.report?.probes.revision.value?.rev })
     let stale = historyLoaded.map { Date.now.timeIntervalSince($0.at) > 300 } ?? true
     if force || stale || historyLoaded?.revisions != revisions {
-      await loadHistory(revisions: revisions)
+      loadHistory(revisions: revisions)
     }
   }
-  private func loadHistory(revisions: Set<String>) async {
-    guard let backend, !loadingHistory else { return }
-    loadingHistory = true
-    defer { loadingHistory = false }
+  private func loadHistory(revisions: Set<String>) {
+    guard let backend, historyTask == nil else { return }
     historyLoaded = (revisions, .now)
-    do {
-      let result = try await backend.history(fleet, reports: reports)
-      drift = result.drift
-      setHistory(result.history)
-      historyProblem = nil
-    } catch {
-      historyProblem = String(describing: error)
+    historyTask = Task {
+      let read: Result<RemoteHistory.Result, any Error>
+      do {
+        read = .success(try await backend.history(fleet, reports: reports))
+      } catch { read = .failure(error) }
+      guard self.backend === backend else { return }
+      historyTask = nil
+      switch read {
+      case .success(let result):
+        drift = result.drift
+        setHistory(result.history)
+        historyProblem = nil
+      case .failure(let error): historyProblem = String(describing: error)
+      }
     }
   }
   private func setHistory(_ history: GitHistory?) {
@@ -225,6 +255,7 @@ import Observation
     guard jobs[name]?.running != true, canSync(name), let backend else { return jobs[name] }
     let job = SyncJob(machine: name, action: action)
     jobs[name] = job
+    signInDismissed = false
     let fleet = fleet
     job.task = Task { [weak self] in
       await backend.run(job, fleet: fleet)
@@ -271,4 +302,10 @@ import Observation
     let fleet = fleet
     Task { await backend.cancel(job, fleet: fleet) }
   }
+}
+
+/// Passes a backend's sign-in links on to the store, which can only tell whose
+/// they are once the backend exists.
+@MainActor private final class SignInWatch {
+  var report: (URL?) -> Void = { _ in }
 }

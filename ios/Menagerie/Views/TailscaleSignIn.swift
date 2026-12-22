@@ -11,7 +11,7 @@ struct TailscaleSignInPresenter: ViewModifier {
   func body(content: Content) -> some View {
     content.onChange(of: store.pendingSignIn) { _, url in
       if let url {
-        session.open(url) { store.signInDismissed = url }
+        session.open(url) { store.dismissSignIn() }
       } else {
         session.close()
       }

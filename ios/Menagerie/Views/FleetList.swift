@@ -22,6 +22,11 @@ struct FleetList: View {
       .navigationDestination(for: String.self) { MachineDetail(name: $0) }
       .navigationDestination(for: HistoryRoute.self) { HistoryScreen(name: $0.machine) }
       .toolbar {
+        if store.source == .demo {
+          ToolbarItem(placement: .topBarLeading) {
+            Button("Exit Demo") { store.leaveDemo() }
+          }
+        }
         if store.source != .none {
           ToolbarItem(placement: .topBarTrailing) { menu }
         }
@@ -33,7 +38,8 @@ struct FleetList: View {
     .task(id: phase) {
       // Agents report every few seconds; poll on the same beat while in front.
       guard phase == .active else { return }
-      await store.refresh()
+      // The connection a history was read over does not outlive the background.
+      await store.refresh(force: store.historyProblem != nil)
       while !Task.isCancelled {
         try? await Task.sleep(for: .seconds(5))
         await store.refresh()
@@ -51,6 +57,9 @@ struct FleetList: View {
       LazyVStack(spacing: 12) {
         if let problem = store.fleetProblem {
           FleetProblem(text: problem)
+        }
+        if store.signIn != nil {
+          SignInRow().card()
         }
         ForEach(store.fleet.order, id: \.self) { name in
           MachineCard(name: name) { path.append(name) }
