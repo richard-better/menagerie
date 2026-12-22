@@ -72,7 +72,11 @@ Sync pushes unpushed commits from your checkout and deploys commits, never a dir
 
 ### 1. Run the agent
 
-The agent is read-only and serves `/status` on `127.0.0.1:9184`. It also scans its disk when the app asks (`POST /disk/scan`, one scan at a time, in a process of its own) and serves the biggest entries at `/disk`. With Home Manager on macOS or Linux:
+The agent is read-only and serves `/status` on `127.0.0.1:9184`. It also scans its disk when the app asks (`POST /disk/scan`, one scan at a time, in a process of its own) and serves the biggest entries at `/disk`.
+
+On the Mac that runs Menagerie, the agent is in the app: turn on Run the agent in Settings, or choose Run the Agent on this Mac's page, and Share on Tailscale to reach it from your iPhone and other machines. It is a login item, so it runs with the app closed; macOS lists it under Login Items. Settings leaves an agent you already run yourself in place, and can still share it. Use one or the other: turn off the app's agent before you set one up with Home Manager.
+
+With Home Manager on macOS or Linux:
 
 ```nix
 {
@@ -83,7 +87,7 @@ The agent is read-only and serves `/status` on `127.0.0.1:9184`. It also scans i
 }
 ```
 
-To reach it from another machine, publish it on your tailnet, once:
+To reach that one from another machine, turn on Share on Tailscale in the app, or publish it on your tailnet once:
 
 ```sh
 tailscale serve --bg --http 9184 http://127.0.0.1:9184
@@ -153,7 +157,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-- `scripts/build-ghostty` checks out Ghostty commit `573c4a21e02311ae87844af26b6a7a179f82858e` (matching `libghostty-rs` `4466c0f`), builds `libghostty-vt.a` with Zig 0.17.1 for the host architecture and macOS 27.0, and compiles the `MenageriePTYHost` launcher into ignored `target/` directories. `scripts/bundle` runs this automatically and signs both the launcher and the app.
+- `scripts/build-ghostty` checks out Ghostty commit `573c4a21e02311ae87844af26b6a7a179f82858e` (matching `libghostty-rs` `4466c0f`), builds `libghostty-vt.a` with Zig 0.17.1 for the host architecture and macOS 27.0, and compiles the `MenageriePTYHost` launcher into ignored `target/` directories. `scripts/bundle` runs this automatically, builds the agent with Cargo, and signs the launcher, the agent and the app.
 - `scripts/bundle` produces a Developer ID signed `target/Menagerie.app`. Pass `--notarize` to notarize with the `menagerie` notarytool keychain profile (macOS only offers Touch ID in the administrator prompt for notarized apps), or `--release` to also zip it as `target/release/Menagerie-<version>.zip` with its `SHA256SUMS`. [docs/releasing.md](docs/releasing.md) explains how releases are published.
 - `scripts/gallery` runs the bundled app as a separate copy against a made-up fleet with fake agents and a scripted rebuild, as in the screenshots above. Pass `--show-popover` to open the popover instead of the window.
 - For testing and inspection, launch `target/Menagerie.app/Contents/MacOS/Menagerie --show-window` or `--show-popover`, and set `MENAGERIE_FLEET=/path/to/fleet.yaml` to target disposable repositories. See [macos/TESTING.md](macos/TESTING.md) for testing details.

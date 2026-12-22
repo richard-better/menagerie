@@ -39,7 +39,7 @@ In scope: the iPhone app on a real phone, the mesh, Screen, the agent, and the w
 - It finds other agents from `tailscale status --json`, with no configuration, and asks only computers on the same account.
 - It reads each machine's `/status`. For a machine it cannot reach, it uses the freshest reading from the other agents' `/network`.
 - Ages, not timestamps, cross the network, so machines need not agree on the time.
-- The Mac app bundles the agent and runs it as a login item, published with `tailscale serve`, so it keeps sharing with the window closed. Where Home Manager already runs one, the app uses that.
+- The Mac app bundles the agent and runs it as a login item, published with `tailscale serve`, so it keeps sharing with the window closed. Where Home Manager already runs one, the app uses that. Done on 2026-12-22.
 - Releases gain static Linux builds for x86-64 and ARM64, with an installer for systemd. "Install agent" in the app runs the same installer over SSH.
 
 ## Pairing the iPhone
@@ -72,7 +72,7 @@ Switching a machine between existing Tailscale exits, over SSH. The change is ma
 ## Order
 
 1. iPhone: signed builds installed on a real phone, then TestFlight.
-2. Agent: `/network`, access checks; then bundled in the Mac app.
+2. Agent: `/network`, access checks; then bundled in the Mac app (done).
 3. Screen: the test above, alongside 1 and 2.
 4. iPhone: pairing and the cached fleet (done); its key and `/network` when they are needed.
 5. Linux builds, the installer, and "Install agent". Basic readings over SSH for machines without an agent.
