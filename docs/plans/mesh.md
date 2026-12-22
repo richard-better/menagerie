@@ -57,7 +57,7 @@ The key is needed because Tailscale's standard Mac apps cannot host Tailscale SS
 
 A view beside Terminal on both apps, using [rootshellVNC](https://github.com/kitknox/rootshell-vnc) (MIT), pinned to an exact version. It shares its protocol, drawing and input code between Mac and iPhone and speaks Apple's own login. Before adopting it, test it against a Mac and a Linux machine: login, picture, pointer, keyboard, reconnecting, and use from a real iPhone.
 
-Tested on 2026-12-22 with 0.1.61 from a Mac, against TigerVNC on Debian: a wrong password is refused with a clear error, the first picture took 0.1 s on the same machine, pointer and keyboard arrive intact, and a dropped connection came back in 0.8 s. Still to test: a Mac with its own login, a connection through SSH, and a real iPhone.
+Tested on 2026-12-22 with 0.1.61 from a Mac, against TigerVNC on Debian: a wrong password is refused with a clear error, the first picture took 0.1 s on the same machine, pointer and keyboard arrive intact, and a dropped connection came back in 0.8 s. The iPhone app has it: signing in, touch, typing, turning the phone and reconnecting work in the Simulator. Still to test: a Mac with its own login, a connection through SSH, and a real iPhone.
 
 - Macs need Screen Sharing on and the Mac's own account. Credentials stay in each device's Keychain and are never shared through pairing or `/network`.
 - Linux machines need a desktop to share, or a virtual one, listening on loopback and reached through SSH.

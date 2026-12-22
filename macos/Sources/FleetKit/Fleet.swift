@@ -29,6 +29,14 @@ public struct SyncConfiguration: Decodable, Equatable, Sendable {
   public var command: String?
   public var flake: String?
 }
+/// Where a machine's screen is shared, when it is not the usual port on the
+/// machine itself.
+public struct ScreenConfiguration: Decodable, Equatable, Sendable {
+  public var host: String?
+  public var port: UInt16?
+  /// The account to offer when signing in.
+  public var user: String?
+}
 public struct Machine: Decodable, Equatable, Sendable {
   public enum Device: String, Decodable, Sendable {
     case laptop, desktop, server, box, phone, other
@@ -45,9 +53,10 @@ public struct Machine: Decodable, Equatable, Sendable {
     user.wholeMatch(of: /[A-Za-z0-9_][A-Za-z0-9_.-]*/) != nil
   }
   public var sync: SyncConfiguration?
+  public var screen: ScreenConfiguration?
   public var services: [Service] = []
   enum CodingKeys: String, CodingKey {
-    case role, device, tailscale, agent, ssh, sync, services
+    case role, device, tailscale, agent, ssh, sync, screen, services
     case sshUsers = "ssh_users"
   }
   public init(from decoder: any Decoder) throws {
@@ -62,6 +71,7 @@ public struct Machine: Decodable, Equatable, Sendable {
       throw FleetError("ssh_users requires an SSH destination and valid login names")
     }
     sync = try c.decodeIfPresent(SyncConfiguration.self, forKey: .sync)
+    screen = try c.decodeIfPresent(ScreenConfiguration.self, forKey: .screen)
     services = try c.decodeIfPresent([Service].self, forKey: .services) ?? []
   }
 }
@@ -102,7 +112,13 @@ public struct Fleet: Sendable, Equatable {
         order.append(name)
         try check(
           value,
-          keys: ["role", "device", "tailscale", "agent", "ssh", "ssh_users", "sync", "services"])
+          keys: [
+            "role", "device", "tailscale", "agent", "ssh", "ssh_users", "sync", "screen",
+            "services",
+          ])
+        if let screen = value.mapping?["screen"], screen.mapping != nil {
+          try check(screen, keys: ["host", "port", "user"])
+        }
         if let sync = value.mapping?["sync"], sync.mapping != nil {
           try check(sync, keys: ["preset", "repo", "command", "flake"])
         }

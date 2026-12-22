@@ -55,8 +55,23 @@ pub struct Machine {
     pub ssh_users: Vec<String>,
     #[serde(default)]
     pub sync: Option<Sync>,
+    /// Where the machine shares its screen, when not on its own usual port.
+    #[serde(default)]
+    pub screen: Option<Screen>,
     #[serde(default)]
     pub services: Vec<Service>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Screen {
+    #[serde(default)]
+    pub host: Option<String>,
+    #[serde(default)]
+    pub port: Option<u16>,
+    /// The account to offer when signing in.
+    #[serde(default)]
+    pub user: Option<String>,
 }
 
 /// The kind of hardware, used to pick the machine's illustration.

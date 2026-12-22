@@ -20,9 +20,13 @@ let package = Package(
     .executable(name: "Menagerie", targets: ["Menagerie"]),
     // The models the iOS app shares: the fleet file and the agent protocol.
     .library(name: "FleetKit", targets: ["FleetKit"]),
+    // Another machine's screen, for both apps.
+    .library(name: "ScreenKit", targets: ["ScreenKit"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/jpsim/Yams.git", from: "6.1.0")
+    .package(url: "https://github.com/jpsim/Yams.git", from: "6.1.0"),
+    // A young library that handles passwords: read what changed before moving on.
+    .package(url: "https://github.com/kitknox/rootshell-vnc.git", exact: "0.1.61"),
   ],
   targets: [
     .systemLibrary(name: "CGhostty"),
@@ -32,6 +36,9 @@ let package = Package(
       linkerSettings: [.unsafeFlags(["-L" + root + "/target/ghostty/lib"])]),
     .target(name: "AdminBridge", linkerSettings: [.linkedFramework("Security")]),
     .target(name: "FleetKit", dependencies: ["Yams"]),
+    .target(
+      name: "ScreenKit",
+      dependencies: ["FleetKit", .product(name: "rootshellVNC", package: "rootshell-vnc")]),
     .target(
       name: "MenagerieCore", dependencies: ["FleetKit", "Yams", "AdminBridge", "GhosttyBridge"]),
     .executableTarget(

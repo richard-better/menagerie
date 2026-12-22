@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 
 @testable import MenagerieCore
@@ -281,6 +282,18 @@ private func report(
   #expect(status(nil) == behind)
   #expect(status(received.addingTimeInterval(-1)) == behind)
   #expect(status(received.addingTimeInterval(1)) == .online)
+
+  // Two times no machine has, whose difference is no integer.
+  let absurd = try JSONDecoder().decode(
+    AgentStatus.self,
+    from: Data(
+      """
+      {"version":1,"host":"h","agent":{"version":"1","now":9223372036854775807},"probes":{
+        "load":{"every_s":1},"memory":{"every_s":1},"disk":{"every_s":1},"battery":{"every_s":1},
+        "temperature":{"every_s":1},"system":{"every_s":1},
+        "revision":{"every_s":1,"at":-9223372036854775808}}}
+      """.utf8))
+  #expect(LiveReport(report: absurd, received: received).revisionRead != nil)
 }
 @Test func draftingUsesOnlyStandardOutput() throws {
   let repo = try Repository()
@@ -439,4 +452,53 @@ func localDetectionRequiresAnActualLoopbackAddress(url: String, expected: Bool) 
   let buffer = OutputBuffer()
   for index in 0..<2500 { buffer.append("line \(index)\n") }
   #expect(buffer.text.split(separator: "\n").count <= 2000 && buffer.text.contains("line 2499"))
+}
+
+@Test func aScreenIsAtTheMachineUnlessTheFleetSaysOtherwise() throws {
+  let fleet = try Fleet.parse(
+    """
+    version: 1
+    machines:
+      studio: { agent: 'http://localhost:9184' }
+      server: { ssh: me@server, agent: 'http://other:9184' }
+      odd: { ssh: 'ssh://you@odd.ts.net:2222', screen: { port: 5901, user: guest } }
+      agentonly: { agent: 'http://box.ts.net:9184' }
+      moved: { ssh: me@moved, screen: { host: 100.64.0.9 } }
+      phone: { device: phone }
+    """)
+  let address = { (name: String) in ScreenAddress(fleet.machines[name]!, name: name) }
+  #expect(address("studio") == ScreenAddress(host: "studio"))
+  #expect(address("server") == ScreenAddress(host: "server", user: "me"))
+  #expect(address("odd") == ScreenAddress(host: "odd.ts.net", port: 5901, user: "guest"))
+  #expect(address("agentonly") == ScreenAddress(host: "box.ts.net"))
+  #expect(address("moved") == ScreenAddress(host: "100.64.0.9", user: "me"))
+  #expect(address("phone") == nil)
+  #expect(throws: FleetError.self) {
+    try Fleet.parse("version: 1\nmachines: { a: { screen: { prot: 1 } } }")
+  }
+}
+
+@Test func aScreenAnswersOnlyWhereOneIsShared() async throws {
+  func listen(saying greeting: String) async throws -> (NWListener, UInt16) {
+    let listener = try NWListener(using: .tcp, on: .any)
+    listener.newConnectionHandler = { connection in
+      connection.start(queue: .global())
+      connection.send(content: Data(greeting.utf8), completion: .contentProcessed { _ in })
+    }
+    let port = await withCheckedContinuation { ready in
+      listener.stateUpdateHandler = { state in
+        if case .ready = state { ready.resume(returning: listener.port?.rawValue ?? 0) }
+      }
+      listener.start(queue: .global())
+    }
+    return (listener, port)
+  }
+  let (screen, screenPort) = try await listen(saying: "RFB 003.008\n")
+  let (web, webPort) = try await listen(saying: "HTTP/1.1 200 OK\r\n")
+  let (silent, silentPort) = try await listen(saying: "")
+  defer { for listener in [screen, web, silent] { listener.cancel() } }
+  #expect(await ScreenAddress(host: "127.0.0.1", port: screenPort).answers())
+  #expect(await !ScreenAddress(host: "127.0.0.1", port: webPort).answers())
+  #expect(
+    await !ScreenAddress(host: "127.0.0.1", port: silentPort).answers(within: .milliseconds(200)))
 }
