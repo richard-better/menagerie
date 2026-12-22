@@ -33,6 +33,7 @@ In scope: the iPhone app on a real phone, the mesh, Screen, the agent, and the w
 | Endpoint | Answers with |
 | --- | --- |
 | `GET /status` | This machine, live |
+| `GET /fleet/{phone}` | The fleet file, sealed for one paired iPhone |
 | `GET /network` | The last reading of every other machine on the account, with its age and which agent saw it |
 
 - It finds other agents from `tailscale status --json`, with no configuration, and asks only computers on the same account.
@@ -43,15 +44,17 @@ In scope: the iPhone app on a real phone, the mesh, Screen, the agent, and the w
 
 ## Pairing the iPhone
 
-1. The Mac shows a QR code with its Tailscale address and a one-time code that lasts a few minutes.
-2. The iPhone, on the same tailnet, scans it and sends the code with a public key made on the phone.
-3. The Mac shows the iPhone's name and asks which machines it may control.
-4. The Mac adds the key to those machines and sends back the fleet and the SSH host keys it has pinned.
-5. The iPhone saves these, shows the Mac's `/network` at once, refreshes the machine on screen directly, and fills in the rest.
+1. The Mac shows a QR code with its Tailscale address and a one-time key that lasts five minutes.
+2. The iPhone, on the same Tailscale account, scans it and calls the Mac. The key is never sent: it seals both the request and the answer.
+3. The Mac sends the fleet file, what its SSH configuration makes of each `ssh:`, the SSH host keys Tailscale knows, and a key for this phone alone.
+4. The iPhone reads every machine directly, and follows the fleet file through the Mac's agent, sealed with its own key. Settings on the Mac removes a phone.
 
-The code proves someone is at the Mac. It is used once and is not a credential afterwards. If the Mac sleeps, the iPhone asks any other agent for `/network`.
+Done on 2026-12-22, and tested between a Mac and the Simulator. Still to do: scanning with a real iPhone.
 
-The key is needed because Tailscale's standard Mac apps cannot host Tailscale SSH, so controlling a Mac takes Remote Login and an ordinary key.
+Left out for now:
+
+- **An SSH key for the phone, and choosing its machines.** The phone uses SSH only to read history and to rebuild, and Tailscale SSH already lets it into machines that run it. A key would add standing access that Menagerie would have to manage and revoke. It is needed once the phone controls a machine without Tailscale SSH, above all a Mac: Tailscale's standard Mac apps cannot host it, so that takes Remote Login and an ordinary key.
+- **Relayed readings on the phone.** It does not read `/network` yet, so a machine it cannot reach itself shows as offline even if another agent has seen it.
 
 ## Screen
 
@@ -71,7 +74,7 @@ Switching a machine between existing Tailscale exits, over SSH. The change is ma
 1. iPhone: signed builds installed on a real phone, then TestFlight.
 2. Agent: `/network`, access checks; then bundled in the Mac app.
 3. Screen: the test above, alongside 1 and 2.
-4. iPhone: pairing, the cached fleet and its key.
+4. iPhone: pairing and the cached fleet (done); its key and `/network` when they are needed.
 5. Linux builds, the installer, and "Install agent". Basic readings over SSH for machines without an agent.
 6. Website: a download page with the app (agent included), the iPhone app, and the agent alone. It lists only what can be downloaded.
 7. Exits.
