@@ -18,7 +18,8 @@ public struct LiveReport: Sendable {
   /// and still name the commit before it.
   public var revisionRead: Date? {
     guard let received, let report, let at = report.probes.revision.at else { return nil }
-    return received.addingTimeInterval(-Double(max(0, report.agent.now - at)) / 1000)
+    // As fractions: an agent can send any two integers, whose difference may be none.
+    return received.addingTimeInterval(-max(0, Double(report.agent.now) - Double(at)) / 1000)
   }
   /// `rebuilt` is when a rebuild from here last ended: how far the machine was
   /// behind before it says nothing any more.
