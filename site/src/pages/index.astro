@@ -30,33 +30,33 @@ const nixRun = 'nix run github:richard-better/menagerie';
 const features = [
   {
     title: 'Fleet',
-    copy: 'Each machine’s health, web services and configuration drift, in a window and in the menu bar.',
+    copy: "The window and the menu bar show each machine's services and whether it is behind your Git repository.",
     shots: [
-      { title: 'Fleet window', image: fleet, caption: 'Inspect a machine’s load, resources and services, and see how far behind it is.' },
+      { title: 'Fleet window', image: fleet, caption: "See a machine's load, memory, disk and services, and how many commits it is behind." },
       { title: 'Menu bar shortcuts', image: popover, caption: 'Sync a machine or open one of its services from the menu bar.' },
     ],
   },
   {
     title: 'Sync',
-    copy: 'Rebuild with nix-darwin, NixOS, Home Manager or a custom command. A remote rebuild survives dropped connections and app restarts until it finishes or you cancel it.',
+    copy: 'Rebuilds use nix-darwin, NixOS, Home Manager or a custom command. A remote rebuild keeps running if the connection drops or you quit the app.',
     shots: [
-      { title: 'Sync log', image: syncLog, caption: 'Follow the push, pull and rebuild as it runs.' },
-      { title: 'Sync trace', image: trace, caption: 'See where a sync’s time went: evaluation, downloads, builds and activation.' },
+      { title: 'Sync log', image: syncLog, caption: 'Follow the push, pull and rebuild as they run.' },
+      { title: 'Sync trace', image: trace, caption: 'See how long evaluation, downloads, builds and activation took.' },
     ],
   },
   {
     title: 'History and terminal',
-    copy: 'Roll back from the commit graph, or open a local or SSH shell backed by Ghostty’s terminal library and a native CoreText grid.',
+    copy: "Roll back from the commit graph, or open a local or SSH shell. The terminal uses Ghostty's library.",
     shots: [
-      { title: 'Commit graph', image: history, caption: 'See which commit each machine runs, and roll back to a generation.' },
-      { title: 'Embedded terminal', image: terminal, caption: 'Run Git commands in the machine’s configuration checkout.' },
+      { title: 'Commit graph', image: history, caption: 'See which commit each machine runs, and roll back to an earlier generation.' },
+      { title: 'Embedded terminal', image: terminal, caption: "Run Git commands in the machine's configuration checkout." },
     ],
   },
   {
     title: 'Disk',
-    copy: 'A machine’s agent scans its disk when you ask.',
+    copy: "A machine's agent scans its disk when you ask.",
     shots: [
-      { title: 'What fills a disk', image: disk, caption: 'See what fills a machine’s disk by kind of data, and what could go.' },
+      { title: 'What fills a disk', image: disk, caption: 'The treemap colours each folder by kind of data and hatches what you could delete.' },
       { title: 'Disk rings', image: diskRings, caption: 'See the same folders as rings around their total.' },
     ],
   },
@@ -70,7 +70,7 @@ const features = [
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#10120f" />
     <title>Menagerie | Your personal fleet, from the menu bar</title>
-    <meta name="description" content="Track machine health, compare Nix configurations, and rebuild your personal fleet from the macOS menu bar." />
+    <meta name="description" content="A macOS menu bar app that shows the health of your machines and rebuilds their Nix configurations." />
     <link rel="icon" href={appIcon} />
   </head>
   <body>
@@ -85,14 +85,14 @@ const features = [
     <main>
       <section class="panel intro">
         <h1>Your personal fleet, from the menu bar.</h1>
-        <p>Track health, services and Nix configuration drift. Rebuild a machine, or roll it back, in a click.</p>
+        <p>See which machines are offline or behind your Nix configuration. Rebuild them or roll them back.</p>
       </section>
 
       <section class="rows" id="download" aria-label="Downloads">
         <div class="row tall">
           <div class="panel label">
             <h2>App</h2>
-            <p>The agent is installed separately</p>
+            <p>Does not include the agent</p>
           </div>
           <div class="panel card">
             <span class="icon app-icon"><img src={appIcon} alt="" /></span>
@@ -100,13 +100,13 @@ const features = [
             <p>Requires macOS 27 on Apple silicon</p>
             <div class="actions">
               <a class="action" href={download} aria-label={`Download Menagerie ${version} for macOS`}>Download <span class="arrow" aria-hidden="true">↓</span></a>
-              <a class="action" href={`${repository}/releases/latest`}><span class="sr-only">Release notes for </span>{version} <span class="arrow" aria-hidden="true">↗</span></a>
+              <a class="action" href={`${repository}/releases/latest`}>Changes <span class="sr-only">in version {version}</span><span class="arrow" aria-hidden="true">↗</span></a>
             </div>
           </div>
           <div class="panel card wide">
             <Homebrew class="glyph" aria-hidden="true" />
             <h3>Homebrew</h3>
-            <p>Installs the same app, and updates it with <span class="nowrap">brew upgrade</span></p>
+            <p>Installs the same app. Update it with <span class="nowrap">brew upgrade</span>.</p>
             <code>{brew}</code>
             <div class="actions">
               <button type="button" class="action" data-copy={brew} hidden><span data-label>Copy</span><span class="sr-only"> Homebrew command</span></button>
@@ -121,21 +121,21 @@ const features = [
             <div>
               <IPhone class="glyph" aria-hidden="true" />
               <h3>iPhone <span class="badge">Coming soon</span></h3>
-              <p>In development</p>
+              <p>An app to check and sync your machines over Tailscale</p>
             </div>
-            <Image src={iphoneDisk} widths={[260, 520, 780]} sizes="260px" alt="A machine’s disk usage in the iPhone app" />
+            <Image src={iphoneDisk} widths={[260, 520, 780]} sizes="260px" alt="A machine's disk usage in the iPhone app" />
           </div>
         </div>
 
         <div class="row">
           <div class="panel label">
             <h2>Agent only</h2>
-            <p>Reports a machine’s health to the app</p>
+            <p>Reports a machine's health to the app</p>
           </div>
           <div class="panel card">
             <Nix class="glyph" aria-hidden="true" />
             <h3>Nix</h3>
-            <p>macOS or Linux, on its own or with Home Manager</p>
+            <p>Runs on macOS or Linux, with or without Home Manager</p>
             <code>{nixRun}</code>
             <div class="actions">
               <button type="button" class="action" data-copy={nixRun} hidden><span data-label>Copy</span><span class="sr-only"> Nix command</span></button>
@@ -145,7 +145,7 @@ const features = [
           <div class="panel card">
             <HomeAssistant class="glyph" aria-hidden="true" />
             <h3>Home Assistant</h3>
-            <p>An add-on for Home Assistant OS, on x86-64 or ARM64</p>
+            <p>An add-on for Home Assistant OS on x86-64 or ARM64</p>
             <div class="actions">
               <a class="action" href={`${repository}/tree/main/deploy/home-assistant/menagerie_agent`}>Guide <span class="sr-only">to the Home Assistant add-on</span><span class="arrow" aria-hidden="true">↗</span></a>
             </div>
@@ -153,7 +153,7 @@ const features = [
           <div class="panel card">
             <Linux class="glyph" aria-hidden="true" />
             <h3>Linux <span class="badge">Coming soon</span></h3>
-            <p>Builds for x86-64 and ARM64 that don’t need Nix</p>
+            <p>Builds for x86-64 and ARM64 that don't need Nix</p>
           </div>
         </div>
       </section>
