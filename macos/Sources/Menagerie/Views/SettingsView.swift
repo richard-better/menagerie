@@ -17,6 +17,7 @@ struct SettingsView: View {
           Button("Edit Fleet File…", action: model.editFleet)
         }
       }
+      PhonesSection(model: model)
       Section {
         Toggle("Use Option as Meta key", isOn: $optionAsMeta)
       } header: {

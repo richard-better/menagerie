@@ -69,6 +69,7 @@ struct FleetView: View {
     .background(Palette.background)
     .frame(minWidth: 680, minHeight: 520)
     .sheet(isPresented: $model.isCommitSheetPresented) { CommitSheet(model: model) }
+    .sheet(isPresented: $model.isPairing) { PairingSheet(fleetPath: model.fleetPath) }
     .confirmationDialog(
       confirmation.title, isPresented: $model.isConfirmingDeploy, titleVisibility: .visible
     ) {

@@ -1,5 +1,4 @@
 import Foundation
-import Network
 
 /// The local client's view of other devices. Discovery never contacts a peer.
 public struct Tailnet: Sendable {
@@ -24,6 +23,9 @@ public struct Tailnet: Sendable {
     public let online: Bool
     public let ownership: Ownership
     public let tags: [String]
+    /// The SSH host keys of a device that runs Tailscale SSH, as it told
+    /// Tailscale.
+    public let sshHostKeys: [String]
     let addresses: [String]
 
     public var device: Machine.Device {
@@ -67,6 +69,13 @@ public struct Tailnet: Sendable {
   ].first(where: FileManager.default.isExecutableFile(atPath:))
 
   public let peers: [Peer]
+  /// This Mac.
+  public let me: Peer?
+  /// The device a connection from `address` came from, which for an iPhone in
+  /// the Simulator is this Mac.
+  public func peer(at address: String) -> Peer? {
+    (peers + [me].compactMap(\.self)).first { $0.addresses.contains(address) }
+  }
 
   public static func read() throws -> Self {
     guard let executable else { throw FleetError("Install Tailscale on this Mac.") }
@@ -87,12 +96,14 @@ public struct Tailnet: Sendable {
           case os = "OS"
           case online = "Online"
           case tailscaleIPs = "TailscaleIPs"
+          case sshHostKeys
         }
         let userID: Int64?
         let tags: [String]?
         let id, hostName, dnsName, os: String?
         let online: Bool?
         let tailscaleIPs: [String]?
+        let sshHostKeys: [String]?
       }
       struct Profile: Decodable {
         enum CodingKeys: String, CodingKey {
@@ -129,17 +140,11 @@ public struct Tailnet: Sendable {
         && ["lh3.googleusercontent.com", "avatars.githubusercontent.com"].contains(photo?.host)
       return .person(Owner(id: id, name: name ?? "Unknown owner", photo: trusted ? photo : nil))
     }
-    peers = (status.peer ?? [:]).compactMap { key, node -> Peer? in
+    func peer(_ key: String, _ node: Status.Node) -> Peer? {
       let addresses = node.tailscaleIPs ?? []
       // Never pass a peer-controlled host name to SSH.
-      guard
-        let address = addresses.first(where: { value in
-          guard let ip = IPv4Address(value) else { return false }
-          return ip.rawValue[0] == 100 && (64...127).contains(ip.rawValue[1])
-        })
-          ?? addresses.first(where: { value in
-            IPv6Address(value)?.rawValue.starts(with: [0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0]) == true
-          })
+      let valid = addresses.filter(TailscaleAddress.isValid)
+      guard let address = valid.first(where: { !$0.contains(":") }) ?? valid.first
       else { return nil }
       let dns = (node.dnsName ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "."))
       let host = node.hostName ?? ""
@@ -147,8 +152,10 @@ public struct Tailnet: Sendable {
       return Peer(
         id: node.id ?? key, name: name, dns: dns, os: node.os ?? "", address: address,
         online: node.online == true, ownership: ownership(node), tags: node.tags ?? [],
-        addresses: addresses)
-    }.sorted {
+        sshHostKeys: node.sshHostKeys ?? [], addresses: addresses)
+    }
+    me = status.local.flatMap { peer("self", $0) }
+    peers = (status.peer ?? [:]).compactMap(peer).sorted {
       // A status refresh must not move an Add button under the pointer.
       let order = $0.name.localizedStandardCompare($1.name)
       return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending

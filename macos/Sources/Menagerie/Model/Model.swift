@@ -53,6 +53,7 @@ import ScreenKit
   var historyError: String?
   var updated: Date?
   var isCommitSheetPresented = false
+  var isPairing = false
   let flakes = FlakeState()
   var nixProfile: NixProfile? {
     fleet?.machines[selected].flatMap { NixProfile(selected, machine: $0) }
@@ -259,6 +260,7 @@ import ScreenKit
     if case .peerShell = focus { goBack() }
     if focus == .terminal { focus = nil }
     if isCommitSheetPresented { isCommitSheetPresented = false }
+    if isPairing { isPairing = false }
     if commitContext != nil && !committing { invalidateCommitPage() }
     if !committing && !drafting {
       if !files.isEmpty { files = [] }

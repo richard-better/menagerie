@@ -9,6 +9,11 @@ struct MachineCommands: Commands {
     CommandGroup(replacing: .newItem) {}
     CommandGroup(after: .appSettings) {
       Button("Edit Fleet File…", action: model.editFleet)
+      Button("Pair iPhone…") {
+        openWindow(id: FleetWindow.id)
+        model.isPairing = true
+      }
+      .disabled(!model.canPair)
     }
     CommandMenu("Machine") {
       Button("Refresh", action: model.refresh).keyboardShortcut("r")

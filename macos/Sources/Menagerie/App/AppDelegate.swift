@@ -269,6 +269,12 @@ import SwiftUI
   @objc private func openWindow() { perform { $0.openFleet() } }
   @objc private func openSettings() { perform { $0.openSettings() } }
   @objc private func editFleet() { model.editFleet() }
+  @objc private func pairPhone() {
+    perform {
+      $0.openFleet()
+      self.model.isPairing = true
+    }
+  }
   @objc private func click() {
     #if MENAGERIE_MESH
       if let exitPanel {
@@ -285,6 +291,10 @@ import SwiftUI
         .target = self
       menu.addItem(withTitle: "Edit Fleet File…", action: #selector(editFleet), keyEquivalent: "")
         .target = self
+      if model.canPair {
+        menu.addItem(withTitle: "Pair iPhone…", action: #selector(pairPhone), keyEquivalent: "")
+          .target = self
+      }
       menu.addItem(.separator())
       let quit = menu.addItem(
         withTitle: "Quit Menagerie", action: #selector(NSApplication.terminate(_:)),

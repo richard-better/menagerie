@@ -42,6 +42,8 @@ struct MachineColumn: View {
     .contextMenu {
       Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
       Button("Edit Fleet File…", systemImage: "list.bullet.rectangle", action: model.editFleet)
+      Button("Pair iPhone…", systemImage: "iphone") { model.isPairing = true }
+        .disabled(!model.canPair)
     }
   }
 
