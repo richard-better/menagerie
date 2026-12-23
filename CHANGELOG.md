@@ -2,6 +2,28 @@
 
 What changed in each release of the Mac app and its agent.
 
+## 0.6.0 - 2026-12-23
+
+### Added
+
+- **Screen sharing.** See and control another machine's screen in the fleet window. The Screen button appears on a machine that shares its screen: a Mac with Screen Sharing turned on, or anything running a VNC server. Sign in with your account on that machine; it is saved only in this Mac's keychain. If the screen is not on port 5900 at the machine's own address, set `screen` in the fleet file.
+- **Add machines from Tailscale.** Add Machines lists the devices on your tailnet, grouped by owner, with search. Click + to save one to your fleet file, which is created if you have none. To open SSH without adding a computer, right-click it while it is online. Adding a computer sets up SSH to its Tailscale address but installs nothing there. Its badge shows whether Tailscale sees it online; for load, memory and disk it still needs an agent. Tailscale has to be installed and connected on this Mac.
+- **The agent comes with the app.** Turn on Run the agent in Settings to report this Mac's load, memory and disk, with no separate install. It keeps running when Menagerie is closed. It is off by default, and an agent you already run yourself stays in place.
+- **Share on Tailscale.** A second switch in Settings, also off by default, lets your other devices read this Mac's agent through `tailscale serve`. It never replaces something else you publish on the same port.
+- **Pair an iPhone.** Pair iPhone shows a QR code that gives the Menagerie iPhone app, which is not released yet, a copy of your fleet file. The code works for one iPhone, for five minutes, and both devices must use the same Tailscale account. Later changes to the file reach the iPhone only while this Mac runs an agent from this release and shares it on Tailscale. Settings lists paired iPhones and removes them; a removed one keeps its copy but gets no more changes.
+- **Agents keep track of each other.** Every minute, an agent reads the agents it can reach on your other computers over Tailscale, and serves what it last knew of them at `/network`. The Mac app does not show this yet.
+
+### Changed
+
+- **The agent checks who is asking.** With Tailscale on its machine, the agent now refuses devices on your tailnet that belong to other people, for every page including `/status` and `/disk`. `/network` and the fleet file for paired iPhones answer only that machine and devices on the same Tailscale account. Tagged devices and callers from outside the tailnet, such as your home network, can still read the rest, so keep the agent off public networks. A machine with a Tailscale tag belongs to no account, so its agent answers `/status` and `/disk` to any device your tailnet's access rules let through. Without a Tailscale client beside it, as in the Home Assistant add-on, the agent cannot tell callers apart and still answers `/status` and `/disk` to anyone who can reach it.
+- **Shared fleet files need this release.** 0.5.0 cannot load a file with the new `tailscale` and `screen` fields. Update every Mac that shares the file before you use Add Machines or set `screen`.
+- **Fleet actions in one place.** Add Machines, Pair iPhone, Flake Updates and Settings sit together under the machines in the fleet window. The first two appear only with Tailscale installed, and Flake Updates only when the fleet file names a checkout.
+- **Quieter syncs.** A running sync no longer puts a notice above the machine's details; its Sync button shows it and opens the log. A notice appears only when a sync does not succeed or waits for you to sign in to Tailscale, now with a Sign In link. Show Last Log in the Sync button's menu reopens the log afterwards, until you dismiss a failed sync's notice.
+
+### Fixed
+
+- A machine no longer shows how far behind it was before a sync once that sync has ended.
+
 ## 0.5.0 - 2026-12-17
 
 ### Added
