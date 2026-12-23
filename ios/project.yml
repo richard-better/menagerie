@@ -75,7 +75,6 @@ targets:
         product: NIOSSH
       - package: swift-nio-transport-services
         product: NIOTransportServices
-      - target: MenagerieWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.richardb.menagerie-ios
@@ -110,29 +109,6 @@ targets:
               NSExceptionAllowsInsecureHTTPLoads: true
         NSCameraUsageDescription: Menagerie scans the code your Mac shows to pair with it.
         NSLocalNetworkUsageDescription: Menagerie reads your machines' agents and services, and shows their screens.
-  MenagerieWidget:
-    type: app-extension
-    platform: iOS
-    sources:
-      - Widget
-      - Shared
-      - path: ../target/ios/Assets.xcassets
-        buildPhase: resources
-    dependencies:
-      - package: Menagerie
-        product: FleetKit
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: me.richardb.menagerie-ios.widget
-        PRODUCT_NAME: MenagerieWidget
-        TARGETED_DEVICE_FAMILY: "1"
-        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-    info:
-      path: ../target/ios/MenagerieWidget-Info.plist
-      properties:
-        CFBundleDisplayName: Menagerie
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 schemes:
   Menagerie:
     build:

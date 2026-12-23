@@ -52,14 +52,7 @@ struct FleetList: View {
     }
     .onOpenURL { url in
       // menagerie://pair, from a Mac's code in the Camera app.
-      if let invitation = PairingInvitation(url) {
-        pairing = .confirm(invitation)
-        return
-      }
-      // menagerie://machine/<name>, from the widget.
-      guard url.scheme == "menagerie", url.host() == "machine" else { return }
-      let name = url.lastPathComponent
-      if store.fleet.machines[name] != nil { path = NavigationPath([name]) }
+      if let invitation = PairingInvitation(url) { pairing = .confirm(invitation) }
     }
   }
   private var machines: some View {
