@@ -2,10 +2,10 @@
 
 This is for whoever writes the plugin, a person or a coding agent. It is all you need: do not read or change Menagerie's source, and nothing has to be compiled.
 
-A plugin does one or both of these:
+A plugin does one of these:
 
 - **It says something about a machine**, such as "Last backup: 3 hours ago". It is a program that `menagerie-agent` runs on that machine. It prints JSON, and the Mac and iPhone apps draw it. This is `run`, and most of this guide.
-- **It syncs machines**: the commands that bring a machine up to date from the fleet's Git repository, such as chezmoi's or Ansible's. The Mac app runs them. This is `sync`; see [Syncing machines](#syncing-machines).
+- **It syncs machines**: the commands that bring a machine up to date from the fleet's Git repository, such as chezmoi's or Docker Compose's. The Mac app runs them, on the machine. A tool that runs on one machine and changes others from there, such as Ansible, does not fit yet. This is `sync`; see [Syncing machines](#syncing-machines).
 
 A plugin cannot draw its own interface or add buttons. For a link to a web page with an up or down check, use `services:` in the fleet file instead.
 
@@ -18,10 +18,10 @@ One folder per plugin, on the machine it reports on:
 
 `$XDG_CONFIG_HOME` replaces `~/.config` when set. `<id>` is 1 to 40 of `a-z`, `0-9` and `-`. The folder, `plugin.json` and the program must belong to you or root and must not be writable by others (`chmod go-w`). The agent notices new, changed and removed plugins within 5 seconds.
 
-A new plugin is off until its owner turns it on, on that machine: in the Mac app's Settings, or with `menagerie-agent --turn-on-plugin <id>`. Changing any file in the folder turns it off again. So:
+A new plugin is off until its owner turns it on, on that machine: in the Mac app's Settings, or with `menagerie-agent --turn-on-plugin <id>`, which shows what it runs and asks for its fingerprint. Changing any file in the folder turns it off again. So:
 
 - **Never turn a plugin on yourself.** The owner looks at it first.
-- Keep everything the plugin is made of in its folder: a script elsewhere is refused, since a change to it would go unseen.
+- Keep everything the plugin is made of in its folder: a program or script of yours elsewhere is refused, since a change to it would go unseen. A tool that is installed is fine by its name alone (`restic`, not `/opt/homebrew/bin/restic`) if it is on the agent's `PATH`, or by its full path inside your script.
 - Do not write to the plugin's own folder while it runs. Keep files elsewhere, such as `~/.local/state`.
 - A folder cannot be named `commit`, `custom`, `home-manager`, `nix-darwin` or `nixos`: those are Menagerie's own.
 
@@ -33,9 +33,9 @@ A new plugin is off until its owner turns it on, on that machine: in the Mac app
 | `run` | The program and its arguments, as a list. `./run` is in the plugin's folder. No shell is involved. |
 | `every_s` | How often to run it, from 10. Leave it out for a program that stays running. |
 | `timeout_s` | How long a run may take, 1 to 600. Default 30. |
-| `sync` | How to sync machines, instead of `run` or beside it. |
+| `sync` | How to sync machines, instead of `run`. For both, write two plugins. |
 
-Unknown fields are errors.
+The checker refuses fields it does not know. An older agent leaves them out and says so in Settings, except in `sync`, where it refuses the plugin.
 
 - **With `every_s`**, the program prints one document and exits with status 0. Prefer this.
 - **Without it**, the program stays running and prints one document per line, flushed, whenever it has news. It is started again if it stops. Use this only when starting is expensive.
@@ -61,7 +61,7 @@ Unknown fields are errors.
 | `state` | `ok`, or `attention` when the owner should do something. |
 | `revision` | Optional: `{ "rev": "<commit hash>" }`, the commit of the fleet's `repo` this machine was deployed from, if something other than Menagerie deploys it. Menagerie then shows how far behind it is. |
 
-Unknown fields are errors, and all output together stays under 64 KB.
+The checker refuses unknown fields, and all output together stays under 64 KB. A run that fails leaves the last rows in place until `max_age_s`, with the reason in Settings.
 
 ## Rules
 
@@ -103,12 +103,11 @@ Once it is on, `curl -s http://localhost:9184/readings` shows what the running a
 
 This plugin lives on the owner's Mac, whichever machine it syncs. The fleet file names it: `sync: { preset: <id>, repo: ~/dotfiles }`. The machine needs a checkout at that `repo`, and the programs the commands use.
 
-On a sync, Menagerie goes to the checkout on the machine, over SSH if it is not this Mac, fast-forwards it to the fleet's branch, and runs `apply`. When that works it records the commit, so do not report a `revision` too. The output is the sync's log.
+On a sync, Menagerie goes to the checkout on the machine, over SSH if it is not this Mac, fast-forwards it to the fleet's branch, and runs `apply`. When that works it records the commit, so do not report a `revision` too. The output is the sync's log. If the checkout has changes that are not committed, the machine shows as modified.
 
 | Field | |
 | --- | --- |
 | `apply` | Commands, one after another, each a list of a program and its arguments. The first to fail ends the sync. No shell is involved. |
-| `rollback` | Commands that go back to `{generation}`. Leave it out unless the machine reports numbered generations. |
 | `any_commit` | `true` if `apply` deploys the commit in `{rev}`, whichever it is, and not just what the checkout has. The history then offers to build older commits. |
 | `root` | `true` to run them all with `sudo -n`. Only for other machines: on the Mac itself Menagerie refuses. Avoid it, and use root only for the command that needs it. |
 
@@ -121,18 +120,33 @@ These are filled in wherever they appear in an argument:
 | `{machine}` | Its name in the fleet file |
 | `{home}` | The home folder of the account that syncs |
 | `{flake}` | The checkout at that commit as a Nix flake, with the machine's output |
-| `{generation}` | For `rollback` |
 
 A program named `./apply.sh` is a script in the plugin's folder. Menagerie sends its text to the machine and runs it with `sh`, whatever its first line says, so write POSIX shell and do not count on other files of the plugin being there.
+
+### Timing its work
+
+Every sync gets a trace: a timeline of where its time went. A line the tool prints that ends in `...` starts a section of it. For more, print an event on a line of its own when a piece of work starts and when it ends:
+
+```
+@menagerie {"start":"web","name":"Restart web","kind":"deploy"}
+@menagerie {"stop":"web"}
+```
+
+| Field | |
+| --- | --- |
+| `start`, `stop` | A name of your own for this piece of work, the same in both |
+| `name` | What the log and the trace call it, up to 120 characters |
+| `kind` | `download`, `build`, `deploy`, `check`, or leave it out. It gives the colour, and its share of the summary. |
+| `parent` | The `start` of the work this is a part of, while that runs. Work can also run side by side. |
+
+Menagerie takes the time from when the line is printed, so print it at the moment, and flush it. Work still open when the sync ends is closed then. A line it cannot read is shown as it is.
+
+### Trying it
 
 Nobody can answer a prompt during a sync: use the tool's flags for that, and know what they do. chezmoi's `--force`, for one, overwrites files that were edited on the machine.
 
 `--check-plugin` checks `sync` but does not run it. Do not try it on the owner's machines or checkout. Run the commands yourself against a disposable repository and home folder, and tell the owner what you tried and what you could not.
 
-## Without a plugin
-
-A script that already runs on its own schedule, such as a backup job, can write the same document, without `revision`, to `~/.local/state/menagerie/readings/<id>.json`. Write it under another name first and rename it, so it is never read half written. The file's modification time counts as when it was said. Check it with `menagerie-agent --check-readings`.
-
 ## Examples
 
-[`examples/plugins/certificate`](../examples/plugins/certificate) warns when a site's certificate is about to expire. [`examples/plugins/chezmoi`](../examples/plugins/chezmoi) syncs dotfiles.
+[`examples/plugins/certificate`](../examples/plugins/certificate) warns when a site's certificate is about to expire. [`examples/plugins/chezmoi`](../examples/plugins/chezmoi) syncs dotfiles, and [`examples/plugins/compose`](../examples/plugins/compose) a Docker Compose project, timing its work.
