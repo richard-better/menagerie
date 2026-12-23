@@ -227,6 +227,10 @@ public struct Fleet: Sendable, Equatable {
 
       """
   }
+  /// The fleet of a Mac with no fleet file: itself, as a first file would have it.
+  public static func only(hostname: String) -> Fleet {
+    (try? parse(starter(hostname: hostname))) ?? .empty
+  }
   public static var path: String {
     let env = ProcessInfo.processInfo.environment
     if let path = env["MENAGERIE_FLEET"], !path.isEmpty { return path }

@@ -6,9 +6,6 @@ import Testing
 
 @MainActor @Test func tailnetNavigationPreservesFleetSelection() throws {
   let model = Model()
-  model.fleetProblem = .missing
-  #expect(model.showsTailnet == (Tailnet.executable != nil))
-  model.fleetProblem = .invalid("bad file")
   #expect(!model.showsTailnet)
   model.fleet = try Fleet.parse("version: 1\nmachines:\n  studio: {}")
   model.selected = "studio"

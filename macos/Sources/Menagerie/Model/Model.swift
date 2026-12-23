@@ -17,6 +17,8 @@ import ScreenKit
     var fleet: Fleet?
   #endif
   var singleMachine: Bool { fleet?.machines.count == 1 }
+  /// There is no fleet file, so the fleet is this Mac alone.
+  private(set) var isOnlyThisMac = false
   /// Whether the checkout is a Nix configuration, with flake inputs to update.
   var usesNix: Bool {
     fleet?.repoPath != nil
@@ -72,13 +74,7 @@ import ScreenKit
     if case .peerShell = focus { return true }
     return focus == .terminal
   }
-  var displayedFocus: Focus? {
-    if focus == nil && fleet == nil && fleetProblem == .missing && Tailnet.executable != nil {
-      return .tailnet
-    }
-    return focus
-  }
-  var showsTailnet: Bool { displayedFocus == .tailnet }
+  var showsTailnet: Bool { focus == .tailnet }
   var discoveryRevision = 0
   var inventory: Tailnet?
   var discoveryProblem: String?
@@ -282,9 +278,10 @@ import ScreenKit
   }
   /// What stands between the fleet file and the fleet on screen, in words.
   var fleetProblemNote: String? {
-    switch fleetProblem {
+    if isOnlyThisMac && fleetProblem == .missing { return nil }
+    return switch fleetProblem {
     case .invalid(let reason):
-      fleet == nil
+      fleet == nil || isOnlyThisMac
         ? "The fleet file can’t be read: \(reason)"
         : "Still showing the last fleet that worked. The fleet file can’t be read: \(reason)"
     case .missing where fleet != nil:
@@ -336,13 +333,16 @@ import ScreenKit
   private let notifications: DeploymentNotifications
   private let store: JobStore
   let traceStore: TraceStore
+  private let hostname: String
   init(
-    path: String = Fleet.path, notifications: DeploymentNotifications = .shared,
+    path: String = Fleet.path, hostname: String = Deployment.hostname,
+    notifications: DeploymentNotifications = .shared,
     store: JobStore = JobStore(), traces: TraceStore = TraceStore(),
     explorerDefaults: UserDefaults = .standard
   ) {
     self.explorerDefaults = explorerDefaults
     fleetPath = path
+    self.hostname = hostname.isEmpty ? "This Mac" : hostname
     self.notifications = notifications
     self.store = store
     traceStore = traces
@@ -436,6 +436,7 @@ import ScreenKit
     case .success(let new):
       reconcileTerminals(with: new)
       fleetProblem = nil
+      isOnlyThisMac = false
       if context(for: new) != context(for: fleet) { invalidateCommitPage() }
       if new.machines != fleet?.machines || new.repo != fleet?.repo || new.branch != fleet?.branch {
         generation += 1
@@ -454,6 +455,14 @@ import ScreenKit
       let problem: FleetProblem =
         failure is Fleet.Missing ? .missing : .invalid(String(describing: failure))
       if fleetProblem != problem { fleetProblem = problem }
+      // With no file there is still this Mac to show, and nothing to write until
+      // there is more to say than that.
+      if problem == .missing, fleet == nil {
+        let only = Fleet.only(hostname: hostname)
+        isOnlyThisMac = true
+        fleet = only
+        selected = only.order.first ?? ""
+      }
     }
   }
   func poll(

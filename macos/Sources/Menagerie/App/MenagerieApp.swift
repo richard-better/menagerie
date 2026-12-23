@@ -8,6 +8,7 @@ import SwiftUI
     let model = delegate.model
     Window("Menagerie", id: FleetWindow.id) {
       FleetView(model: model).task { model.start() }
+        .onAppear { FleetWindow.wasOpened = true }
         .onDisappear {
           model.closeWindow()
           ServiceIcon.releaseImages()
@@ -19,11 +20,11 @@ import SwiftUI
     }
     // Wide enough for a 120-column terminal, which opens in this window.
     .defaultSize(width: 940, height: 560)
-    // A first launch has no fleet file, and a mark in the menu bar alone
-    // would not say where to start.
+    // A mark in the menu bar alone would not say where to start, the first time.
     .defaultLaunchBehavior(
       ProcessInfo.processInfo.arguments.contains("--show-window")
-        || !FileManager.default.fileExists(atPath: model.fleetPath) ? .presented : .suppressed
+        || !FleetWindow.wasOpened && !FileManager.default.fileExists(atPath: model.fleetPath)
+        ? .presented : .suppressed
     )
     .commands {
       MachineCommands(model: model)

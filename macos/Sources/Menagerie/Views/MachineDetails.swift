@@ -35,10 +35,17 @@ struct MachineDetails: View {
           TailnetRow(model: model, peer: peer, detail: true)
         } else {
           ContentUnavailableView {
-            Label("No Agent Report", systemImage: "network.slash")
+            if model.canStartAgent {
+              Label("See How This Mac Is Doing", systemImage: "gauge.with.dots.needle.33percent")
+            } else {
+              Label("No Agent Report", systemImage: "network.slash")
+            }
           } description: {
             Text(
-              model.observations[model.selected]?.error ?? "This machine does not run an agent.")
+              model.canStartAgent
+                ? "A small agent reads its load, memory and disk in the background. Other devices can read it only if you share it in Settings."
+                : model.observations[model.selected]?.error
+                  ?? "This machine does not run an agent.")
           } actions: {
             if model.canStartAgent {
               Button("Run the Agent") { Task { await model.startAgent() } }

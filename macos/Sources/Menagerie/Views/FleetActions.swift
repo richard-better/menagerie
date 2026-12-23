@@ -8,7 +8,8 @@ struct FleetActions: View {
   @Environment(\.openSettings) private var openSettings
   var body: some View {
     HStack(spacing: 0) {
-      if Tailnet.executable != nil {
+      // One machine has no use for either; Settings and the menu add another.
+      if Tailnet.executable != nil && !model.singleMachine {
         Button("Add Machines", systemImage: "plus") { model.focus = .tailnet }
           .help("Add machines from Tailscale")
         Button("Pair iPhone", systemImage: "iphone") { model.isPairing = true }

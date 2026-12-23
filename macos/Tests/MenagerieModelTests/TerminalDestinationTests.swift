@@ -86,9 +86,12 @@ func aFleetFileThatStopsParsingKeepsTheLastFleetAndItsShells(broken: String?) as
   let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: directory) }
   let path = directory.appendingPathComponent("menagerie/fleet.yaml").path
-  let model = Model(path: path)
+  let model = Model(path: path, hostname: "my-mac")
   await model.reload()
-  #expect(model.fleetProblem == .missing && model.fleet == nil && model.fleetProblemNote == nil)
+  // With no file the fleet is this Mac, and nothing is written or complained of.
+  #expect(model.fleetProblem == .missing && model.fleetProblemNote == nil)
+  #expect(model.isOnlyThisMac && model.singleMachine && model.selected == "my-mac")
+  #expect(!model.canPair && !FileManager.default.fileExists(atPath: path))
   var opened: URL?
   model.editFleet(hostname: "my-mac") { opened = $0 }
   #expect(opened?.path == path)
@@ -105,6 +108,11 @@ func aFleetFileThatStopsParsingKeepsTheLastFleetAndItsShells(broken: String?) as
     Issue.record("expected an invalid fleet")
     return
   }
+  #expect(model.fleetProblemNote?.hasPrefix("The fleet file can’t be read") == true)
+  try "version: 1\nmachines: { a: {}, b: {} }".write(
+    toFile: path, atomically: true, encoding: .utf8)
+  await model.reload()
+  #expect(!model.isOnlyThisMac && model.fleet?.order == ["a", "b"] && model.selected == "a")
   #expect(reason.contains("machines.a.device") && !reason.contains("DecodingError"))
 }
 

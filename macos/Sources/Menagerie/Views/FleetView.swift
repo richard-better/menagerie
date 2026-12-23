@@ -110,7 +110,7 @@ struct FleetView: View {
     }
   }
   @ViewBuilder private var content: some View {
-    switch model.displayedFocus {
+    switch model.focus {
     case .tailnet: TailnetView(model: model)
     case .peerShell: PanelTerminal(model: model, target: nil)
     #if MENAGERIE_MESH
@@ -161,7 +161,7 @@ struct FleetView: View {
   }
   private var isDark: Bool { model.isShell || model.focus == .sync || model.focus == .screen }
   private var title: String {
-    switch model.displayedFocus {
+    switch model.focus {
     #if MENAGERIE_MESH
       case .mesh: "Mesh"
     #endif

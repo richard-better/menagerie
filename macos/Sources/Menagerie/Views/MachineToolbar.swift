@@ -12,19 +12,7 @@ struct MachineToolbar: ToolbarContent {
   var openTerminal: (String?) -> Void
   var openTerminalWindow: () -> Void
   var body: some ToolbarContent {
-    if model.showsTailnet {
-      if model.focus == .tailnet {
-        ToolbarItem(placement: .navigation) {
-          Button("Back", systemImage: "chevron.left", action: model.goBack)
-            .keyboardShortcut(.cancelAction)
-        }
-      } else {
-        ToolbarItem(placement: .primaryAction) {
-          Button("Create Fleet File…", systemImage: "doc.badge.plus", action: model.editFleet)
-            .labelStyle(.titleAndIcon)
-        }
-      }
-    } else if let focus = model.focus {
+    if let focus = model.focus {
       ToolbarItem(placement: .navigation) {
         Button("Back", systemImage: "chevron.left", action: model.goBack)
           // Escape belongs to the shell or the other screen.
@@ -107,14 +95,16 @@ struct MachineToolbar: ToolbarContent {
             Button("Open in New Window", action: openTerminalWindow)
             if model.isRemote { SSHAccounts(model: model, open: openTerminal) }
           }
-          Button {
-            model.focus = .history
-          } label: {
-            action("History", icon: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+          if model.fleet?.repoPath != nil {
+            Button {
+              model.focus = .history
+            } label: {
+              action("History", icon: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+            }
+            .overlay(alignment: .leading) { Divider().frame(height: 16) }
+            .accessibilityLabel("History").help(
+              "Show the checkout's history, where each machine is, and roll back")
           }
-          .overlay(alignment: .leading) { Divider().frame(height: 16) }
-          .accessibilityLabel("History").help(
-            "Show the checkout's history, where each machine is, and roll back")
           if model.screenAddress != nil {
             Button(action: model.showScreen) {
               action("Screen", icon: "display")
