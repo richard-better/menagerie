@@ -7,7 +7,9 @@ import SwiftUI
 struct PluginPage: View {
   var model: Model
   var plugin: LocalPlugin
-  @State private var asking = false
+  /// The plugin as it was when its switch was pressed: what the question shows is
+  /// what is approved, even if its files change while it is open.
+  @State private var asking: LocalPlugin?
   var body: some View {
     let live = model.live(plugin)
     Section {
@@ -15,7 +17,7 @@ struct PluginPage: View {
         isOn: Binding(
           get: { plugin.info.on },
           set: { on in
-            if on { asking = true } else { Task { await model.turn(plugin, on: false) } }
+            if on { asking = plugin } else { Task { await model.turn(plugin, on: false) } }
           })
       ) {
         Label {
@@ -33,11 +35,19 @@ struct PluginPage: View {
           .foregroundStyle(Palette.amber)
       }
     }
-    .confirmationDialog("Turn on “\(plugin.title)”?", isPresented: $asking) {
-      Button("Turn On") { Task { await model.turn(plugin, on: true) } }
+    // By its folder, which is checked, and not only by what it calls itself.
+    .confirmationDialog(
+      "Turn on “\(asking?.id ?? "")”?",
+      isPresented: Binding {
+        asking != nil
+      } set: {
+        if !$0 { asking = nil }
+      }, presenting: asking
+    ) { shown in
+      Button("Turn On") { Task { await model.turn(shown, on: true) } }
       Button("Show Files", action: showFiles)
-    } message: {
-      Text(warning(plugin))
+    } message: { shown in
+      Text(warning(shown))
     }
     if !lines.isEmpty {
       Section("Now") {
@@ -60,8 +70,8 @@ struct PluginPage: View {
             ? "No machine yet: use preset: \(plugin.id) in the fleet file"
             : machines.formatted(.list(type: .and)))
       }
-      if !commands.isEmpty {
-        Text(commands).font(.callout.monospaced()).textSelection(.enabled)
+      if !commands(plugin).isEmpty {
+        Text(commands(plugin)).font(.callout.monospaced()).textSelection(.enabled)
       }
       LabeledContent(plugin.id) { Button("Show Files", action: showFiles) }
     }
@@ -75,21 +85,25 @@ struct PluginPage: View {
       model.fleet?.machines[$0]?.sync?.preset.rawValue == plugin.id
     }
   }
-  private var commands: String {
+  private func commands(_ plugin: LocalPlugin) -> String {
     ([plugin.run].compactMap(\.self) + (plugin.sync?.apply ?? [])).map(shown)
       .joined(separator: "\n")
   }
   private func showFiles() {
-    NSWorkspace.shared.open(URL(fileURLWithPath: LocalPlugins.folder + "/" + plugin.id))
+    // Shown in Finder, never opened: a folder can be made to run when opened.
+    NSWorkspace.shared.activateFileViewerSelecting([
+      URL(fileURLWithPath: LocalPlugins.folder + "/" + plugin.id)
+    ])
   }
   private func warning(_ plugin: LocalPlugin) -> String {
     var does: [String] = []
+    if plugin.title != plugin.id { does.append("It calls itself “\(plugin.title)”.") }
     if plugin.info.runs { does.append("It runs on this Mac with everything your account can do.") }
     if let sync = plugin.sync {
       does.append(
         "It changes the machines you sync with it" + (sync.root ? ", as root." : "."))
     }
-    does.append(commands)
+    does.append(commands(plugin))
     if !plugin.settings.isEmpty {
       does.append(
         "You can change these later without being asked again: "
