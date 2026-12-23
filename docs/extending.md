@@ -7,6 +7,8 @@ A plugin does one of these:
 - **It says something about a machine**, such as "Last backup: 3 hours ago". It is a program that `menagerie-agent` runs on that machine. It prints JSON, and the Mac and iPhone apps draw it. This is `run`, and most of this guide.
 - **It syncs machines**: the commands that bring a machine up to date from the fleet's Git repository, such as chezmoi's or Docker Compose's. The Mac app runs them, on the machine. A tool that runs on one machine and changes others from there, such as Ansible, does not fit yet. This is `sync`; see [Syncing machines](#syncing-machines).
 
+- **It offers a choice**, such as the country a device's traffic leaves from. The Mac app draws the picker and runs the commands. This is `choice`; see [Offering a choice](#offering-a-choice).
+
 A plugin cannot draw its own interface or add buttons. For a link to a web page with an up or down check, use `services:` in the fleet file instead.
 
 ## Files
@@ -33,7 +35,8 @@ A new plugin is off until its owner turns it on, on that machine: in the Mac app
 | `run` | The program and its arguments, as a list. `./run` is in the plugin's folder. No shell is involved. |
 | `every_s` | How often to run it, from 10. Leave it out for a program that stays running. |
 | `timeout_s` | How long a run may take, 1 to 600. Default 30. |
-| `sync` | How to sync machines, instead of `run`. For both, write two plugins. |
+| `sync` | How to sync machines, instead of `run` |
+| `choice` | What to choose on a machine, instead of `run`. A plugin has one of the three: for more, write more. |
 | `title` | Its name in Menagerie's Settings, where it has a page of its own. Up to 40 characters; the folder's name without it. |
 | `description` | One line on what it is for, up to 120 characters |
 | `icon` | The name of an SF Symbol, such as `lock.shield` |
@@ -66,6 +69,8 @@ Anything the owner may want to change belongs in a setting, not in `run` itself:
 | `label` | What Menagerie's Settings calls it, up to 40 characters |
 | `help` | Optional: a line under it, up to 120 characters |
 | `default` | Without one, the plugin waits until the owner gives a value |
+| `kind` | `text` when left out. `switch` is `on` or `off`, and off by default. `list` is one of `options`. |
+| `options` | For a `list`, up to 32: `[{ "value": "daily", "label": "Every day" }]` |
 
 Up to 8. They work in the arguments of `run` and of the commands in `sync`, not as the program to run. A value is text of up to 200 characters on one line that does not start with `-`. It arrives as a part of one argument, whatever is in it. In a script, quote it (`"$1"`), and never pass it to `eval` or `sh -c`.
 
@@ -180,6 +185,50 @@ Nobody can answer a prompt during a sync: use the tool's flags for that, and kno
 
 `--check-plugin` checks `sync` but does not run it. Do not try it on the owner's machines or checkout. Run the commands yourself against a disposable repository and home folder, and tell the owner what you tried and what you could not.
 
+## Offering a choice
+
+```json
+{
+  "version": 1,
+  "title": "NordVPN Country",
+  "choice": {
+    "title": "Country",
+    "list": ["./list.sh", "{settings.checkout}"],
+    "set": ["./set.sh", "{settings.checkout}", "{subject}", "{option}"]
+  },
+  "settings": [{ "name": "checkout", "label": "nord-exit folder" }]
+}
+```
+
+For picking one of a few options for one or more things. Like a sync, this plugin lives on the owner's Mac and its commands run on another machine, or on the Mac itself: the owner picks which in Settings, so do not make a setting called `machine`. That machine needs the programs the commands use, and nothing else.
+
+`list` prints what there is, and what is so now:
+
+```json
+{
+  "version": 1,
+  "options": [{ "id": "de", "label": "Germany" }, { "id": "jp", "label": "Japan" }],
+  "subjects": [{ "id": "100.70.0.1", "label": "macbook", "option": "de" }]
+}
+```
+
+| Field | |
+| --- | --- |
+| `options` | Up to 64. `id` goes to `set`; `label` is shown, up to 40 characters. |
+| `subjects` | Up to 64 things to choose for. One whose `label` is a machine's name in the fleet shows on that machine's page too. |
+| `option` | The `id` of what it has now. Leave it out if it has none. |
+
+An `id` is up to 100 characters on one line and does not start with `-`.
+
+`set` makes `{option}` so for `{subject}`, with IDs `list` gave. Menagerie then runs `list` again and shows what that says, so read the real state there and never repeat what was asked. Fail with a reason on stderr when it cannot be done.
+
+- `list` only looks. Menagerie runs it whenever the choice is on screen.
+- Each command has 30 seconds, and nobody can answer a prompt.
+- `{machine}` and `{home}` are filled in too. Scripts are sent to the machine as in a sync: POSIX shell, one file each.
+- A change should be one the owner can undo by choosing again. Do not offer one that could cut the machine off from them.
+
+`--check-plugin` checks `choice` but does not run it. Check what `list` prints with `sh list.sh ... | menagerie-agent --check-choices`, against stand-ins for the programs it uses, and try `set` the same way.
+
 ## Examples
 
-[`examples/plugins/certificate`](../examples/plugins/certificate) warns when a site's certificate is about to expire. [`examples/plugins/chezmoi`](../examples/plugins/chezmoi) syncs dotfiles, and [`examples/plugins/compose`](../examples/plugins/compose) a Docker Compose project, timing its work. [`examples/plugins/nord-exit`](../examples/plugins/nord-exit) shows which country each device leaves from.
+[`examples/plugins/certificate`](../examples/plugins/certificate) warns when a site's certificate is about to expire. [`examples/plugins/chezmoi`](../examples/plugins/chezmoi) syncs dotfiles, and [`examples/plugins/compose`](../examples/plugins/compose) a Docker Compose project, timing its work. [`examples/plugins/nord-exit`](../examples/plugins/nord-exit) shows which country each device leaves from, and [`examples/plugins/nord-country`](../examples/plugins/nord-country) chooses it.

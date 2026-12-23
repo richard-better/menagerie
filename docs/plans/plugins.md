@@ -1,6 +1,6 @@
 # Plugins, the mesh and exits
 
-Status: an exploration from 2026-12-23. Readings, syncs and timed work are built. Choices, below, are a proposal.
+Status: an exploration from 2026-12-23. Readings, syncs, timed work and choices on the Mac are built.
 
 ## The rule
 
@@ -11,7 +11,7 @@ Plugins provide data in a few shapes, and Menagerie draws each shape. A new need
 | Rows | The machine it is about, by its agent | Yes |
 | A commit | The same | Yes |
 | A sync, with its timed work | The controller, on the machine, over SSH | Yes |
-| A choice | The same as a sync | Proposed |
+| A choice | The same as a sync | On the Mac |
 
 ## Which parts of the mesh can be plugins
 
@@ -62,7 +62,7 @@ Something a machine can be asked to set for one of several subjects, from a list
 ```
 
 - It lives on the controller and is approved there, like a sync. The machine needs nothing and cannot offer a command: control does not spread.
-- The fleet file says which machine it runs on. An agent never starts it.
+- The owner picks the machine it runs on in Settings, and it is kept with the plugin's settings. It is not in the fleet file, since an older app refuses a file with a field it does not know. An agent never starts it.
 - Menagerie fills `{subject}` and `{option}` only with IDs `list` just gave, as single arguments, and reads `list` again afterwards to show what is so, not what was asked.
 - `set` runs with a short time limit, and one at a time for each machine.
 - Menagerie draws it as a picker: on the machine that is the subject when its address is in the fleet, and otherwise on the machine that runs it. The simulated country picker is the drawing to start from.
@@ -79,5 +79,5 @@ It is not a general button. An action with no state to read back, such as restar
 
 1. nord-exit: approve the node, test it live, then DNS per country and starting after a reboot.
 2. Settings per plugin (done).
-3. Choices on the Mac, with nord-exit as the first.
+3. Choices on the Mac, with nord-exit as the first (built, and tried with stand-ins).
 4. The same on the iPhone.

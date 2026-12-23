@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "title": "NordVPN Country",
+  "description": "Chooses the country each device leaves from",
+  "icon": "globe.europe.africa",
+  "choice": {
+    "title": "Country",
+    "list": ["./list.sh", "{settings.checkout}"],
+    "set": ["./set.sh", "{settings.checkout}", "{subject}", "{option}"]
+  },
+  "settings": [
+    { "name": "checkout", "label": "nord-exit folder", "help": "Its full path on that machine" }
+  ]
+}

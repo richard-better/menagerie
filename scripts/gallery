@@ -598,6 +598,47 @@ def write_plugins():
     be turned on, away from the owner's."""
     config, state = DIR / "xdg-config", DIR / "xdg-state"
     shutil.copytree(ROOT / "examples" / "plugins", config / "menagerie" / "plugins")
+    # A choice that changes a file: the real one would ask the owner's tailnet.
+    shutil.rmtree(config / "menagerie" / "plugins" / "nord-country")
+    country, routes = config / "menagerie" / "plugins" / "country", DIR / "routes"
+    country.mkdir()
+    routes.write_text("studio Japan\nphone Germany\n")
+    manifest = {
+        "version": 1,
+        "title": "NordVPN Country",
+        "description": "Chooses the country each device leaves from",
+        "icon": "globe.europe.africa",
+        "choice": {
+            "title": "Country",
+            "list": ["./list.sh", str(routes)],
+            "set": ["./set.sh", str(routes), "{subject}", "{option}"],
+        },
+        "settings": [
+            {"name": "ipv6", "label": "Allow IPv6", "kind": "switch"},
+            {
+                "name": "fallback",
+                "label": "When a country is down",
+                "kind": "list",
+                "default": "block",
+                "options": [
+                    {"value": "block", "label": "Block traffic"},
+                    {"value": "direct", "label": "Go direct"},
+                ],
+            },
+        ],
+    }
+    (country / "plugin.json").write_text(json.dumps(manifest))
+    names = ["Germany", "Japan", "Switzerland"]
+    options = json.dumps([{"id": name, "label": name} for name in names])
+    (country / "list.sh").write_text(
+        "awk 'BEGIN { printf \"%s\", \"{\\\"version\\\":1,\\\"options\\\":"
+        + options.replace('"', '\\"')
+        + ",\\\"subjects\\\":[\" } { printf \"%s{\\\"id\\\":\\\"%s\\\",\\\"label\\\":\\\"%s\\\","
+        + "\\\"option\\\":\\\"%s\\\"}\", (NR > 1 ? \",\" : \"\"), $1, $1, $2 } END { print \"]}\" }' \"$1\"\n"
+    )
+    (country / "set.sh").write_text(
+        'awk -v s="$2" -v o="$3" \'$1 == s { $2 = o } { print }\' "$1" >"$1.new" && mv "$1.new" "$1"\n'
+    )
     subprocess.run(["chmod", "-R", "go-w", str(config)], check=True)
     state.mkdir()
     return {"XDG_CONFIG_HOME": str(config), "XDG_STATE_HOME": str(state)}
