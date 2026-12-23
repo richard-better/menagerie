@@ -3,7 +3,19 @@ import Foundation
 
 /// A plugin in this Mac's folder, or the agent's own.
 public struct LocalPlugin: Decodable, Sendable, Equatable, Identifiable {
-  enum CodingKeys: String, CodingKey { case digest, run, sync, scripts }
+  enum CodingKeys: String, CodingKey { case digest, run, sync, scripts, settings, values }
+  /// Something the plugin lets its owner set.
+  public struct Setting: Decodable, Sendable, Equatable, Identifiable {
+    enum CodingKeys: String, CodingKey {
+      case name, label, help
+      case defaultValue = "default"
+    }
+    public var name: String
+    public var label: String
+    public var help: String?
+    public var defaultValue: String?
+    public var id: String { name }
+  }
   public var info: CustomReadings.Plugin
   /// The fingerprint of its files; nil for the agent's own.
   public var digest: String?
@@ -11,6 +23,9 @@ public struct LocalPlugin: Decodable, Sendable, Equatable, Identifiable {
   public var run: [String]?
   public var sync: SyncPlugin.Definition?
   public var scripts: [String: String]
+  public var settings: [Setting]
+  /// What they are now, with the defaults for those not set.
+  public var values: [String: String]
   public var id: String { info.id }
   public init(from decoder: any Decoder) throws {
     info = try CustomReadings.Plugin(from: decoder)
@@ -19,11 +34,15 @@ public struct LocalPlugin: Decodable, Sendable, Equatable, Identifiable {
     run = try c.decodeIfPresent([String].self, forKey: .run)
     sync = try c.decodeIfPresent(SyncPlugin.Definition.self, forKey: .sync)
     scripts = try c.decode([String: String].self, forKey: .scripts)
+    settings = try c.decode([Setting].self, forKey: .settings)
+    values = try c.decode([String: String].self, forKey: .values)
   }
   /// What to sync with, once it is turned on.
   public var syncPlugin: SyncPlugin? {
-    guard info.on, !info.builtIn, let sync else { return nil }
-    return SyncPlugin(id: id, definition: sync, scripts: scripts)
+    guard info.on, !info.builtIn, let sync,
+      settings.allSatisfy({ values[$0.name] != nil })
+    else { return nil }
+    return SyncPlugin(id: id, definition: sync, scripts: scripts, settings: values)
   }
 }
 
@@ -62,6 +81,10 @@ public struct LocalPlugins: Sendable {
   }
   @concurrent public func turnOff(_ id: String) async throws {
     _ = try run(["--turn-off-plugin", id])
+  }
+  /// Gives a setting a value, or with none its default again.
+  @concurrent public func set(_ name: String, of id: String, to value: String?) async throws {
+    _ = try run(["--set-plugin", id, name] + [value].compactMap(\.self))
   }
   private func run(_ arguments: [String]) throws -> String {
     var command = Command(agent, arguments, timeout: 10)

@@ -37,7 +37,13 @@ public struct SyncPlugin: Sendable, Equatable {
   public var definition: Definition
   /// The scripts the commands name, such as `./apply.sh`.
   public var scripts: [String: String]
-  public init(id: String, definition: Definition, scripts: [String: String] = [:]) {
+  /// What the owner set, by name, for `{settings.name}`.
+  public var settings: [String: String]
+  public init(
+    id: String, definition: Definition, scripts: [String: String] = [:],
+    settings: [String: String] = [:]
+  ) {
+    self.settings = settings
     self.id = id
     self.definition = definition
     self.scripts = scripts
@@ -98,7 +104,8 @@ public struct SyncPlugin: Sendable, Equatable {
 
   /// The commands as lines of a shell script, `values` being shell words.
   package func shell(_ steps: [[String]], values: [String: String]) throws -> String {
-    try steps.map { step in
+    let values = settings.reduce(into: values) { $0["settings." + $1.key] = shellQuote($1.value) }
+    return try steps.map { step in
       var words = step.map { word in
         word.isEmpty ? "''" : Self.fill(word, values, text: Self.quoted)
       }

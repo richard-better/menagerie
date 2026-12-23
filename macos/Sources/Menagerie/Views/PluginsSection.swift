@@ -36,6 +36,7 @@ struct PluginsSection: View {
                 Task { await model.turn(plugin, on: on) }
               }
             }))
+        PluginSettings(model: model, plugin: plugin)
       }
       ForEach(syncs, id: \.id) { sync in
         LabeledContent {
@@ -121,6 +122,11 @@ struct PluginsSection: View {
     }
     let commands = [plugin.run].compactMap(\.self) + (plugin.sync?.apply ?? [])
     does.append(commands.map(shown).joined(separator: "\n"))
+    if !plugin.settings.isEmpty {
+      does.append(
+        "You can change these later without being asked again: "
+          + plugin.settings.map(\.label).formatted(.list(type: .and)) + ".")
+    }
     does.append("Look at its files first. If they change, it turns off until you turn it on again.")
     return does.joined(separator: "\n\n")
   }

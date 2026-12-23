@@ -634,7 +634,11 @@ import ScreenKit
     let steps: [DeploymentStep]
     do { steps = try Deployment.plan(action, fleet: fleet, name: name, plugins: syncPlugins) } catch
     {
-      self.error = String(describing: error)
+      // A plugin that is there and cannot sync says why.
+      let own = plugins.first { $0.id == fleet.machines[name]?.sync?.preset.rawValue }
+      self.error =
+        own.flatMap { own in own.info.on ? own.info.problem.map { "\(own.id): \($0)" } : nil }
+        ?? String(describing: error)
       return nil
     }
     // Only local rebuilds need a checkout reserved for the whole job.

@@ -33,11 +33,17 @@ extension Model {
     }
   }
   func turn(_ plugin: LocalPlugin, on: Bool) async {
+    await changePlugins { store in
+      if on { try await store.turnOn(plugin) } else { try await store.turnOff(plugin.id) }
+    }
+  }
+  func set(_ plugin: LocalPlugin, _ setting: String, to value: String?) async {
+    await changePlugins { try await $0.set(setting, of: plugin.id, to: value) }
+  }
+  private func changePlugins(_ change: (LocalPlugins) async throws -> Void) async {
     guard let store = pluginStore else { return }
     var failure: String?
-    do {
-      if on { try await store.turnOn(plugin) } else { try await store.turnOff(plugin.id) }
-    } catch {
+    do { try await change(store) } catch {
       failure = (error as? FleetError)?.description ?? error.localizedDescription
     }
     await readPlugins()

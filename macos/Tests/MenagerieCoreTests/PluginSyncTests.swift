@@ -56,6 +56,8 @@ private let agent = ProcessInfo.processInfo.environment["MENAGERIE_TEST_AGENT"]
     try String(contentsOfFile: state + "/menagerie/deployed", encoding: .utf8)
       == Runner.git(repo.path, ["rev-parse", "HEAD"]))
 
+  await #expect(throws: (any Error).self) { try await store.set("host", of: "chezmoi", to: "a") }
+
   // Edited since: off again, and what was shown before cannot be turned on.
   try Data("#!/bin/sh\n".utf8).write(to: URL(filePath: plugin + "/new.sh"))
   await #expect(throws: FleetError.self) { try await plan() }

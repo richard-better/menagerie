@@ -117,6 +117,15 @@ private func plugin(_ sync: String, scripts: [String: String] = [:]) throws -> S
   #expect(output.text.hasPrefix("Pull images...\ndocker compose pull --quiet\nBuild images...\n"))
 }
 
+@Test func aSettingIsOneArgumentWhateverIsInIt() throws {
+  var dots = try plugin(
+    #"{"apply": [["printf", "[%s]", "to={settings.host}", "{settings.other}"]]}"#)
+  dots.settings = ["host": "a'b $(touch x); {rev}", "other": "{settings.host}"]
+  let script = try dots.shell(dots.steps(.sync), values: ["rev": "never"])
+  let said = try Runner.run(Command("/bin/sh", ["-c", script])).checked()
+  #expect(said == "[to=a'b $(touch x); {rev}][{settings.host}]")
+}
+
 @Test func aPluginOffersOnlyWhatItCanDo() throws {
   let dots = try plugin(#"{"apply": [["true"]]}"#)
   #expect(throws: FleetError.self) { try dots.steps(.rollback(to: 1)) }
