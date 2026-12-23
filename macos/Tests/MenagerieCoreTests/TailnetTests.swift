@@ -123,3 +123,8 @@ private func devices() throws -> [Tailnet.Peer] {
     #expect(command.environment?["TAILSCALE_BE_CLI"] == "1")
   }
 }
+@Test func anOldTailscaleIsToldApartFromItsUsage() {
+  let usage = "flag provided but not defined: -proxy-protocol\nUSAGE\n  tailscale serve <target>"
+  #expect(TemporaryServe.reason(usage).hasPrefix("Update Tailscale"))
+  #expect(TemporaryServe.reason("Serve is not enabled.\n") == "Serve is not enabled.")
+}

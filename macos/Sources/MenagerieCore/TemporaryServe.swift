@@ -45,9 +45,15 @@ public final class TemporaryServe: Sendable {
       said.withLock { $0 = String(($0 + String(decoding: data, as: UTF8.self)).suffix(4096)) }
     }
     process.terminationHandler = { _ in
-      ended(said.withLock { $0 }.trimmingCharacters(in: .whitespacesAndNewlines))
+      ended(Self.reason(said.withLock { $0 }))
     }
     try process.run()
+  }
+  /// A client too old for the PROXY line answers with all of its usage.
+  static func reason(_ said: String) -> String {
+    said.contains("flag provided but not defined")
+      ? "Update Tailscale on this Mac to pair an iPhone. It takes version 1.92 or newer."
+      : said.trimmingCharacters(in: .whitespacesAndNewlines)
   }
   public func stop() {
     process.terminationHandler = nil
