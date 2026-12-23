@@ -10,6 +10,11 @@ public struct ChoicePlugin: Sendable, Equatable, Identifiable {
     public var title: String
     public var list: [String]
     public var set: [String]
+    public init(title: String, list: [String], set: [String]) {
+      self.title = title
+      self.list = list
+      self.set = set
+    }
   }
   public var id: String
   public var definition: Definition
@@ -53,16 +58,41 @@ public struct ChoiceList: Decodable, Sendable, Equatable {
   public struct Option: Decodable, Sendable, Equatable, Identifiable {
     public var id: String
     public var label: String
+    public init(id: String, label: String) {
+      self.id = id
+      self.label = label
+    }
   }
   /// What an option is chosen for.
   public struct Subject: Decodable, Sendable, Equatable, Identifiable {
     public var id: String
     public var label: String
     public var option: String?
+    public init(id: String, label: String, option: String?) {
+      self.id = id
+      self.label = label
+      self.option = option
+    }
   }
   public var version: Int
   public var options: [Option]
   public var subjects: [Subject]
+  public init(options: [Option], subjects: [Subject]) {
+    version = 1
+    self.options = options
+    self.subjects = subjects
+  }
+
+  /// The subject that is the device at `addresses` on the tailnet.
+  public func subject(at addresses: some Collection<String>) -> Subject? {
+    subjects.first { addresses.contains($0.id) }
+  }
+  /// The subject called `name`, where nothing better says who is who: only if a
+  /// single one has it.
+  public func subject(called name: String) -> Subject? {
+    let named = subjects.filter { $0.label.caseInsensitiveCompare(name) == .orderedSame }
+    return named.count == 1 ? named[0] : nil
+  }
 
   static let maximumEntries = 64
   /// Another machine printed this, and its IDs go back to it as arguments: only

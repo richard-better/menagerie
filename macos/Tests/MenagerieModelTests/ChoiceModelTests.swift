@@ -39,9 +39,9 @@ private func plugin(on: Bool = true, machine: String = "box") throws -> LocalPlu
     }
   }
   await model.readChoices()
-  #expect(model.offers(on: "box").first?.subjects.map(\.id) == ["1", "2"])
-  #expect(model.offers(on: "mac").first?.subjects.map(\.id) == ["1"])
-  #expect(model.offers(on: "other").isEmpty)
+  // Each device's own, and nothing for the machine that makes it so.
+  #expect(model.offers(on: "mac").map(\.subject.id) == ["1"])
+  #expect(model.offers(on: "box").isEmpty && model.offers(on: "other").isEmpty)
   let choice = try #require(model.choicePlugins.first)
   await model.choose("jp", for: "1", choice)
   #expect(model.choices["country"]?.list?.subjects.first?.option == "jp")
@@ -91,6 +91,6 @@ private func plugin(on: Bool = true, machine: String = "box") throws -> LocalPlu
     }
   }
   await model.readChoices()
-  #expect(model.offers(on: "lab").first?.subjects.map(\.id) == ["100.70.0.1"])
+  #expect(model.offers(on: "lab").map(\.subject.id) == ["100.70.0.1"])
   #expect(model.offers(on: "twin").isEmpty)
 }

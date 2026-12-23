@@ -67,14 +67,14 @@ private func listing(_ options: String, _ subjects: String) -> String {
     command.environment = ["PATH": path]
     return try Runner.run(command)
   }
-  let before = try await runner.list(plugin)
+  let before = try await runner(.list, plugin)
   #expect(before.options.map(\.id) == ["Germany", "Japan", "off"])
   #expect(before.subjects.map(\.label) == ["macbook", "phone"])
   #expect(before.subjects.map(\.option) == ["Japan", "off"])
-  let after = try await runner.choose("Germany", for: "100.70.0.2", plugin)
+  let after = try await runner(.choose(option: "Germany", subject: "100.70.0.2"), plugin)
   #expect(after.subjects.map(\.option) == ["off", "Germany"])
   await #expect(throws: FleetError.self) {
-    try await runner.choose("$(touch x)", for: "100.70.0.2", plugin)
+    try await runner(.choose(option: "$(touch x)", subject: "100.70.0.2"), plugin)
   }
   #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "x").path))
 }
