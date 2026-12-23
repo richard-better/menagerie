@@ -62,6 +62,8 @@ cp -R macos/LaunchAgents "$app/Contents/Library/LaunchAgents"
 cp assets/brand/menubar.png "$app/Contents/Resources/menubar.png"
 cp assets/brand/Menagerie.icns "$app/Contents/Resources/Menagerie.icns"
 cp -R assets/services "$app/Contents/Resources/services"
+# The guide Settings points a coding agent at.
+cp docs/extending.md "$app/Contents/Resources/extending.md"
 # The packages' own resources, which they stop the app without.
 cp -R "$bin"/*.bundle "$app/Contents/Resources/"
 if [ "${MENAGERIE_MESH:-0}" = 1 ]; then
