@@ -39,3 +39,14 @@ private typealias Keys = KeyboardInputHandler
   #expect(fit.pixel(at: CGPoint(x: -5, y: 900)) == (0, 799))
   #expect(ScreenFit(size: .zero, in: fit.frame) == nil)
 }
+@Test func aModifierIsHeldByItsOwnSide() {
+  func flags(_ generic: NSEvent.ModifierFlags, _ side: Int32) -> NSEvent.ModifierFlags {
+    NSEvent.ModifierFlags(rawValue: generic.rawValue | UInt(side))
+  }
+  let left = flags(.control, NX_DEVICELCTLKEYMASK)
+  #expect(ScreenKeys.isHeld(59, flags: left))
+  // Letting go of the right one while the left is still down.
+  #expect(!ScreenKeys.isHeld(62, flags: left))
+  #expect(!ScreenKeys.isHeld(59, flags: []))
+  #expect(ScreenKeys.isHeld(55, flags: .command))
+}

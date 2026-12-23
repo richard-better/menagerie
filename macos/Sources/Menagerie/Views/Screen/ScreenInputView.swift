@@ -140,9 +140,15 @@ final class ScreenInputView: NSView {
     if let alt = keys.alt { session.sendKeyEvent(downFlag: false, key: alt) }
   }
   override func flagsChanged(with event: NSEvent) {
-    if let held = modifiers.removeValue(forKey: event.keyCode) {
-      session.sendKeyEvent(downFlag: false, key: held)
-    } else if let key = ScreenKeys.modifier(event.keyCode, apple: apple) {
+    // A key held since before the window had the keyboard was never sent, and
+    // neither is letting go of it.
+    if !ScreenKeys.isHeld(event.keyCode, flags: event.modifierFlags) {
+      if let held = modifiers.removeValue(forKey: event.keyCode) {
+        session.sendKeyEvent(downFlag: false, key: held)
+      }
+    } else if modifiers[event.keyCode] == nil,
+      let key = ScreenKeys.modifier(event.keyCode, apple: apple)
+    {
       modifiers[event.keyCode] = key
       session.sendKeyEvent(downFlag: true, key: key)
     }

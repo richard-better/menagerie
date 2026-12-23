@@ -39,6 +39,26 @@ struct ScreenKeys: Equatable {
     default: nil
     }
   }
+  /// Whether the modifier key with this code is down, going by the flags. They
+  /// have a bit for each side; an event made by a program may have only the
+  /// modifier's own.
+  static func isHeld(_ code: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
+    let sides: (flag: NSEvent.ModifierFlags, own: Int32, other: Int32)
+    switch code {
+    case 56: sides = (.shift, NX_DEVICELSHIFTKEYMASK, NX_DEVICERSHIFTKEYMASK)
+    case 60: sides = (.shift, NX_DEVICERSHIFTKEYMASK, NX_DEVICELSHIFTKEYMASK)
+    case 59: sides = (.control, NX_DEVICELCTLKEYMASK, NX_DEVICERCTLKEYMASK)
+    case 62: sides = (.control, NX_DEVICERCTLKEYMASK, NX_DEVICELCTLKEYMASK)
+    case 55: sides = (.command, NX_DEVICELCMDKEYMASK, NX_DEVICERCMDKEYMASK)
+    case 54: sides = (.command, NX_DEVICERCMDKEYMASK, NX_DEVICELCMDKEYMASK)
+    case 58: sides = (.option, NX_DEVICELALTKEYMASK, NX_DEVICERALTKEYMASK)
+    case 61: sides = (.option, NX_DEVICERALTKEYMASK, NX_DEVICELALTKEYMASK)
+    default: return false
+    }
+    let raw = flags.rawValue
+    if raw & UInt(sides.own | sides.other) == 0 { return flags.contains(sides.flag) }
+    return raw & UInt(sides.own) != 0
+  }
   private static func isText(_ typed: String) -> Bool {
     // Function keys arrive in a private range.
     typed.unicodeScalars.first.map { $0.value >= 0x20 && !(0xf700...0xf8ff).contains($0.value) }
