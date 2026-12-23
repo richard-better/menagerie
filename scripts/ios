@@ -52,6 +52,11 @@ EOF
 done
 
 mise exec xcodegen -- xcodegen generate --quiet --spec ios/project.yml
+# The packages' versions. Without this Xcode picks its own, and writes them into the Mac's
+# file. To raise them, update the packages in Xcode and copy its file back here.
+pins=ios/Menagerie.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+mkdir -p "$pins"
+cp ios/Package.resolved "$pins/"
 
 if $build; then
   xcodebuild -project ios/Menagerie.xcodeproj -scheme Menagerie \
