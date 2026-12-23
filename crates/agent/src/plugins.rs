@@ -482,6 +482,31 @@ fn find(folder: &Path, approvals: &Approvals, seen: &mut Seen) -> BTreeMap<Strin
     found
 }
 
+fn manifest_words(run: &Option<Vec<String>>) -> impl Iterator<Item = &String> {
+    run.iter().flatten()
+}
+
+/// Whether `word` would look like something else to whoever approves it: a
+/// control character, or one that turns the direction of the text around it.
+pub fn hides(word: &str) -> bool {
+    word.chars().any(|c| {
+        c.is_control() || matches!(c, '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    })
+}
+
+/// A command with its words told apart.
+fn shown(words: &[String]) -> String {
+    let word = |word: &String| {
+        let plain = |c: char| c.is_ascii_alphanumeric() || "_./:@%+,=-{}".contains(c);
+        if !word.is_empty() && word.chars().all(plain) {
+            word.clone()
+        } else {
+            format!("{word:?}")
+        }
+    };
+    words.iter().map(word).collect::<Vec<_>>().join(" ")
+}
+
 fn check_name(id: &str) -> Result<(), String> {
     document::check_id(id)?;
     if TAKEN.contains(&id) {
@@ -536,10 +561,10 @@ pub fn turn_on(id: &str, seen: Option<&str>, folder: &Path, file: &Path) -> anyh
             let Some(seen) = seen else {
                 println!("{id} is in {}", folder.join(id).display());
                 if let Some(run) = &parts.run {
-                    println!("The agent runs: {}", run.join(" "));
+                    println!("The agent runs: {}", shown(run));
                 }
                 for step in parts.sync.iter().flat_map(|sync| &sync.apply) {
-                    println!("A sync runs: {}", step.join(" "));
+                    println!("A sync runs: {}", shown(step));
                 }
                 anyhow::bail!(
                     "look at its files, then turn it on with: menagerie-agent --turn-on-plugin {id} {digest}"
@@ -653,7 +678,11 @@ impl Plugin {
         };
         // What is approved is the plugin's folder and the names of programs
         // elsewhere, which are updated on their own.
-        let own = program.starts_with(".");
+        if let Some(word) = manifest_words(&command).find(|word| hides(word)) {
+            return Err(format!(
+                "plugin.json: run: {word:?} holds a line break or another character that does not show"
+            ));
+        }
         if program.is_relative() && !stays_inside(program) {
             return Err(format!(
                 "{} is outside the plugin's folder",
@@ -675,6 +704,8 @@ impl Plugin {
             // Some programs, such as BusyBox, go by the name of the link.
             name = Some(std::mem::replace(program, file));
         }
+        // Where it leads, not what it is called: a link to a shell is a shell.
+        let own = program.starts_with(&folder);
         // A script given to an interpreter runs just the same.
         for argument in &mut run[1..] {
             let covered = argument.is_relative() && stays_inside(argument);
@@ -1153,6 +1184,20 @@ mod tests {
             let folder = plugin(dir.path(), &format!("p{index}"), &manifest, "");
             assert!(finish(&folder).unwrap_err().contains("outside"), "{run}");
         }
+        // A shell by another name is no program of the plugin's.
+        let manifest = format!(r#"{{"version":1,"run":["./tool","{elsewhere}"],"every_s":60}}"#);
+        let folder = plugin(dir.path(), "disguised", &manifest, "");
+        std::os::unix::fs::symlink("/bin/sh", folder.join("tool")).unwrap();
+        assert!(finish(&folder).unwrap_err().contains("outside"));
+
+        let manifest = r#"{"version":1,"run":["./run","a\u001b[2Kb"],"every_s":60}"#;
+        let folder = plugin(dir.path(), "hiding", manifest, "");
+        assert!(finish(&folder).unwrap_err().contains("does not show"));
+        assert_eq!(
+            shown(&["a b".into(), "-c".into(), "".into()]),
+            r#""a b" -c """#
+        );
+
         // Data for the plugin's own program may be anywhere.
         let manifest = format!(r#"{{"version":1,"run":["./run","{elsewhere}"],"every_s":60}}"#);
         let folder = plugin(dir.path(), "reads", &manifest, "#!/bin/sh\n");

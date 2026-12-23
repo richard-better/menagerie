@@ -120,9 +120,15 @@ struct PluginsSection: View {
         "It changes the machines you sync with it" + (sync.root ? ", as root." : "."))
     }
     let commands = [plugin.run].compactMap(\.self) + (plugin.sync?.apply ?? [])
-    does.append(commands.prefix(6).map { $0.joined(separator: " ") }.joined(separator: "\n"))
+    does.append(commands.map(shown).joined(separator: "\n"))
     does.append("Look at its files first. If they change, it turns off until you turn it on again.")
     return does.joined(separator: "\n\n")
+  }
+  /// A command with its words told apart.
+  private func shown(_ words: [String]) -> String {
+    words.map { word in
+      word.wholeMatch(of: /[A-Za-z0-9_.\/:@%+,={}-]+/) == nil ? shellQuote(word) : word
+    }.joined(separator: " ")
   }
   private var guide: URL? { Bundle.main.url(forResource: "extending", withExtension: "md") }
   private func show(_ plugin: LocalPlugin) {

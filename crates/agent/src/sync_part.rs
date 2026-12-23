@@ -66,7 +66,7 @@ fn check(field: &str, steps: &[Vec<String>]) -> Result<(), String> {
             return wrong("a command names no program".into());
         }
         for word in step {
-            if word.chars().any(char::is_control) {
+            if super::plugins::hides(word) {
                 return wrong("a line break or control character; use a script".into());
             }
             for part in word.split('{').skip(1) {
