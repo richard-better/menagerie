@@ -180,12 +180,17 @@ mod tests {
 
     /// What the server answers a connection from `caller`, and the same
     /// caller through `tailscale serve`.
-    async fn answers(caller: &str, path: &str) -> [StatusCode; 2] {
-        let served = ask("127.0.0.1", Some(caller), path).await;
-        [ask(caller, None, path).await, served]
+    async fn answers(network: &network::Shared, caller: &str, path: &str) -> [StatusCode; 2] {
+        let served = ask(network, "127.0.0.1", Some(caller), path).await;
+        [ask(network, caller, None, path).await, served]
     }
 
-    async fn ask(caller: &str, forwarded: Option<&str>, path: &str) -> StatusCode {
+    async fn ask(
+        network: &network::Shared,
+        caller: &str,
+        forwarded: Option<&str>,
+        path: &str,
+    ) -> StatusCode {
         use axum::body::Body;
         use axum::extract::ConnectInfo;
         use tower::ServiceExt;
@@ -197,7 +202,7 @@ mod tests {
         let mut request = request.body(Body::empty()).unwrap();
         let caller = SocketAddr::new(caller.parse().unwrap(), 1);
         request.extensions_mut().insert(ConnectInfo(caller));
-        app(Shared::new(), network::tests::shared())
+        app(Shared::new(), network.clone())
             .oneshot(request)
             .await
             .unwrap()
@@ -208,7 +213,8 @@ mod tests {
     async fn each_caller_reads_only_what_it_may() {
         const OK: StatusCode = StatusCode::OK;
         const NO: StatusCode = StatusCode::FORBIDDEN;
-        assert_eq!(ask("127.0.0.1", None, "/network").await, OK);
+        let agent = &network::tests::shared();
+        assert_eq!(ask(agent, "127.0.0.1", None, "/network").await, OK);
         for (caller, status, network) in [
             // The owner's phone, a tagged device, and another person's Mac.
             ("100.64.0.3", OK, OK),
@@ -217,16 +223,49 @@ mod tests {
             // A home network.
             ("192.168.1.4", OK, NO),
         ] {
-            assert_eq!(answers(caller, "/status").await, [status; 2], "{caller}");
-            assert_eq!(answers(caller, "/disk").await, [status; 2], "{caller}");
-            assert_eq!(answers(caller, "/network").await, [network; 2], "{caller}");
+            assert_eq!(
+                answers(agent, caller, "/status").await,
+                [status; 2],
+                "{caller}"
+            );
+            assert_eq!(
+                answers(agent, caller, "/disk").await,
+                [status; 2],
+                "{caller}"
+            );
+            assert_eq!(
+                answers(agent, caller, "/network").await,
+                [network; 2],
+                "{caller}"
+            );
             let fleet = if network == OK {
                 StatusCode::NOT_FOUND
             } else {
                 NO
             };
             let path = "/fleet/nobody?nonce=1";
-            assert_eq!(answers(caller, path).await, [fleet; 2], "{caller}");
+            assert_eq!(answers(agent, caller, path).await, [fleet; 2], "{caller}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_tagged_machine_still_answers_its_owner() {
+        const OK: StatusCode = StatusCode::OK;
+        const NO: StatusCode = StatusCode::FORBIDDEN;
+        let agent = &network::tests::tagged();
+        // The owner's phone, a device it cannot tell from it, and one that has
+        // just joined.
+        for caller in ["100.64.0.3", "100.64.0.5", "100.64.0.99"] {
+            for (path, answer) in [
+                ("/status", OK),
+                ("/metrics", OK),
+                ("/disk", OK),
+                ("/network", NO),
+                ("/fleet/nobody?nonce=1", NO),
+            ] {
+                let got = answers(agent, caller, path).await;
+                assert_eq!(got, [answer; 2], "{caller} {path}");
+            }
         }
     }
 }

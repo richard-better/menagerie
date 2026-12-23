@@ -21,6 +21,9 @@ pub enum Owner {
     Tagged,
     /// A device of someone else's.
     Other,
+    /// Someone's device, seen from a tagged machine. That one belongs to no
+    /// account either, so it cannot tell its owner's devices from others'.
+    Unknown,
 }
 
 /// Another computer on the same account, which may run an agent.
@@ -39,6 +42,8 @@ pub struct Tailnet {
     /// By name.
     pub peers: Vec<Peer>,
     owners: HashMap<IpAddr, Owner>,
+    /// Whether this machine is tagged.
+    tagged: bool,
 }
 
 impl Tailnet {
@@ -88,7 +93,10 @@ impl Tailnet {
         }
         let me = status.this.ok_or("Tailscale did not name this machine")?;
         let account = me.account();
-        let mut tailnet = Self::default();
+        let mut tailnet = Self {
+            tagged: me.tagged(),
+            ..Self::default()
+        };
         for address in me.addresses() {
             tailnet.owners.insert(address, Owner::Mine);
         }
@@ -96,7 +104,7 @@ impl Tailnet {
             let owner = match node.account() {
                 None if node.tagged() => Owner::Tagged,
                 Some(id) if account == Some(id) && node.sharee != Some(true) => Owner::Mine,
-                _ => Owner::Other,
+                _ => tailnet.stranger(),
             };
             let addresses = node.addresses();
             for address in &addresses {
@@ -132,7 +140,16 @@ impl Tailnet {
             .get(&address)
             .copied()
             // A device that joined since the last look: not known to be ours.
-            .or_else(|| in_tailscale_range(address).then_some(Owner::Other))
+            .or_else(|| in_tailscale_range(address).then(|| self.stranger()))
+    }
+
+    /// A device that is not known to be the owner's.
+    fn stranger(&self) -> Owner {
+        if self.tagged {
+            Owner::Unknown
+        } else {
+            Owner::Other
+        }
     }
 }
 
@@ -252,6 +269,12 @@ pub mod tests {
         Tailnet::parse(SAMPLE).unwrap()
     }
 
+    /// The same tailnet from `studio` with a tag of its own.
+    pub fn tagged_sample() -> Tailnet {
+        let tags = "\"UserID\": 1, \"Tags\": [\"tag:x\"],";
+        Tailnet::parse(&SAMPLE.replacen("\"UserID\": 1,", tags, 1)).unwrap()
+    }
+
     const SAMPLE: &str = r#"{
       "BackendState": "Running",
       "Self": { "ID": "me", "HostName": "studio", "DNSName": "studio.t.ts.net.", "OS": "macOS",
@@ -300,14 +323,15 @@ pub mod tests {
     }
 
     #[test]
-    fn a_tagged_machine_shares_no_account() {
-        let json = SAMPLE.replacen("\"UserID\": 1,", "\"UserID\": 1, \"Tags\": [\"tag:x\"],", 1);
-        let tailnet = Tailnet::parse(&json).unwrap();
+    fn a_tagged_machine_cannot_tell_whose_devices_are_whose() {
+        let tailnet = tagged_sample();
+        let owner = |ip: &str| tailnet.owner(ip.parse().unwrap());
         assert!(tailnet.peers.is_empty());
-        assert_eq!(
-            tailnet.owner("100.64.0.2".parse().unwrap()),
-            Some(Owner::Other)
-        );
+        assert_eq!(owner("100.64.0.1"), Some(Owner::Mine));
+        assert_eq!(owner("100.64.0.2"), Some(Owner::Unknown));
+        assert_eq!(owner("100.64.0.4"), Some(Owner::Tagged));
+        assert_eq!(owner("100.64.0.99"), Some(Owner::Unknown), "just joined");
+        assert_eq!(owner("192.168.1.4"), None);
     }
 
     #[test]

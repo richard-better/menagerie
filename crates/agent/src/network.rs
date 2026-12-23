@@ -270,12 +270,19 @@ pub mod tests {
     use menagerie_protocol::{AgentInfo, Probes, Sample};
 
     use super::*;
-    use crate::tailnet::tests::sample;
+    use crate::tailnet::tests::{sample, tagged_sample};
 
     /// An agent that knows the tailnet but has read nothing yet.
     pub fn shared() -> Shared {
         let shared = Shared::default();
         shared.state().tailnet = Some(sample());
+        shared
+    }
+
+    /// The same agent on a tagged machine.
+    pub fn tagged() -> Shared {
+        let shared = Shared::default();
+        shared.state().tailnet = Some(tagged_sample());
         shared
     }
 

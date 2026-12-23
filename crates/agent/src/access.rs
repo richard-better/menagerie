@@ -16,7 +16,8 @@ use crate::network::Shared;
 use crate::tailnet::Owner;
 
 /// Refuses devices on the tailnet that belong to someone else. A caller from
-/// outside the tailnet, such as on a home network, is let through.
+/// outside the tailnet, such as on a home network, is let through, and so is
+/// any device on it when this machine is tagged and cannot tell whose it is.
 pub async fn not_a_stranger(
     State(network): State<Shared>,
     ConnectInfo(caller): ConnectInfo<SocketAddr>,
