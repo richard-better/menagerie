@@ -14,18 +14,25 @@ extension LocalPlugin {
       }.joined(separator: "\n")
   }
   /// The same with each setting by the name its owner sees, set apart from what
-  /// is there word for word, since the plugin chose that name.
+  /// is there word for word, since the plugin chose that name. What is put in is
+  /// not looked into again, and cannot close its own marks.
   var commandsWithLabels: AttributedString {
-    var text = AttributedString(commandText)
-    for setting in settings {
-      var name = AttributedString("‹\(setting.label)›")
-      name.foregroundColor = Palette.muted
-      name.inlinePresentationIntent = .emphasized
-      while let place = text.range(of: "{settings.\(setting.name)}") {
-        text.replaceSubrange(place, with: name)
+    var shown = AttributedString()
+    var rest = Substring(commandText)
+    while let match = rest.firstMatch(of: /\{settings\.([a-z0-9-]+)\}/) {
+      shown += AttributedString(rest[..<match.range.lowerBound])
+      if let setting = settings.first(where: { $0.name == match.1 }) {
+        let label = setting.label.filter { !"‹›{}".contains($0) }
+        var name = AttributedString("‹\(label)›")
+        name.foregroundColor = Palette.muted
+        name.inlinePresentationIntent = .emphasized
+        shown += name
+      } else {
+        shown += AttributedString(match.0)
       }
+      rest = rest[match.range.upperBound...]
     }
-    return text
+    return shown + AttributedString(rest)
   }
   /// Shown in Finder, never opened: a folder can be made to run when opened.
   func showInFinder() {

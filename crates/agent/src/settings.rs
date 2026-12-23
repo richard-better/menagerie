@@ -98,6 +98,10 @@ pub fn check(settings: &[Setting]) -> Result<(), String> {
         if settings[..index].iter().any(|other| other.name == *name) {
             return wrong(format!("{name} is there twice"));
         }
+        // The approval sheet shows it in a command, between these marks.
+        if setting.label.contains(['‹', '›', '{', '}']) {
+            return wrong(format!("{name}: a label cannot have ‹, ›, {{ or }}"));
+        }
         let texts = [
             (Some(&setting.label), MAX_LABEL),
             (setting.help.as_ref(), MAX_HELP),
@@ -276,6 +280,8 @@ mod tests {
                 "twice",
             ),
             (r#"[{"name":"a","label":""}]"#, "label"),
+            (r#"[{"name":"a","label":"b› --safe ‹c"}]"#, "cannot have"),
+            (r#"[{"name":"a","label":"{settings.a}"}]"#, "cannot have"),
             (
                 r#"[{"name":"a","label":"a","default":"-x"}]"#,
                 "start with -",
