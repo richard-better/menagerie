@@ -81,12 +81,14 @@ public struct ChoiceList: Decodable, Sendable, Equatable {
       list.subjects.count <= maximumEntries,
       Set(list.options.map(\.id)).count == list.options.count,
       Set(list.subjects.map(\.id)).count == list.subjects.count,
-      entries.allSatisfy({ isPlain($0, most: 100) && !$0.hasPrefix("-") && isPlain($1, most: 40) })
+      entries.allSatisfy({
+        isPlain($0, most: 100) && $0.unicodeScalars.first != "-" && isPlain($1, most: 40)
+      })
     else { throw FleetError("The plugin’s list is not what it should be") }
     return list
   }
   private static func isPlain(_ text: String, most: Int) -> Bool {
-    !text.isEmpty && text.count <= most
+    !text.isEmpty && text.unicodeScalars.count <= most
       && text.unicodeScalars.allSatisfy {
         switch $0.properties.generalCategory {
         case .control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .unassigned,

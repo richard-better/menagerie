@@ -61,7 +61,7 @@ struct PluginPage: View {
     if let choice = plugin.choicePlugin {
       Section(choice.definition.title) {
         ChoiceRows(
-          model: model, plugin: choice, subjects: model.choices[choice.id]?.list?.subjects ?? [])
+          model: model, plugin: choice, subjects: model.choice(choice).list?.subjects ?? [])
       }
       .task(id: choice) { await model.readChoices([choice.id], again: true) }
     }

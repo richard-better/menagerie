@@ -7,7 +7,7 @@ struct ChoiceRows: View {
   var plugin: ChoicePlugin
   var subjects: [ChoiceList.Subject]
   var body: some View {
-    let state = model.choices[plugin.id] ?? ChoiceState()
+    let state = model.choice(plugin)
     ForEach(subjects) { subject in
       LabeledContent {
         if state.changing == subject.id { ProgressView().controlSize(.small) }

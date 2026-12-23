@@ -3,6 +3,9 @@ import MenagerieCore
 
 /// What a choice offers now, as the app last read it.
 struct ChoiceState: Equatable {
+  /// What `list` came from. Another machine's or another setting's says nothing
+  /// of this one's.
+  var plugin: ChoicePlugin?
   var list: ChoiceList?
   var problem: String?
   var read: Date?
@@ -19,56 +22,69 @@ extension Model {
   /// choice, and on another only its own.
   func offers(on name: String) -> [(plugin: ChoicePlugin, subjects: [ChoiceList.Subject])] {
     choicePlugins.compactMap { plugin in
-      let all = choices[plugin.id]?.list?.subjects ?? []
-      let mine = plugin.machine == name ? all : all.filter { matches($0, machine: name) }
+      let all = choice(plugin).list?.subjects ?? []
+      let mine = plugin.machine == name ? all : own(name, of: all)
       return mine.isEmpty && plugin.machine != name ? nil : (plugin, mine)
     }
   }
-  private func matches(_ subject: ChoiceList.Subject, machine name: String) -> Bool {
-    if subject.label.caseInsensitiveCompare(name) == .orderedSame { return true }
-    return fleet?.machines[name].flatMap(discoveredPeer)?.address == subject.id
+  /// The state of `plugin` as it is set now.
+  func choice(_ plugin: ChoicePlugin) -> ChoiceState {
+    choices[plugin.id].flatMap { $0.plugin == plugin ? $0 : nil } ?? ChoiceState(plugin: plugin)
+  }
+  /// Those of `subjects` that are the machine `name`. Tailscale says who is who.
+  /// Where it does not, a name will do, if only one has it.
+  private func own(_ name: String, of subjects: [ChoiceList.Subject]) -> [ChoiceList.Subject] {
+    if let peer = fleet?.machines[name].flatMap(discoveredPeer) {
+      return subjects.filter { $0.id == peer.address }
+    }
+    let named = subjects.filter { $0.label.caseInsensitiveCompare(name) == .orderedSame }
+    return named.count == 1 ? named : []
   }
 
   /// Reads what there is to choose, unless that was done a moment ago. Only what
   /// is on screen asks: each time is a connection to the machine.
   func readChoices(_ ids: [String]? = nil, again: Bool = false) async {
     for plugin in choicePlugins where ids?.contains(plugin.id) ?? true {
-      let state = choices[plugin.id, default: ChoiceState()]
+      var state = choice(plugin)
       let recent = state.read.map { Date.now.timeIntervalSince($0) < 60 } ?? false
       guard !state.reading, state.changing == nil, again || !recent else { continue }
-      choices[plugin.id, default: ChoiceState()].reading = true
+      state.reading = true
+      choices[plugin.id] = state
       await update(plugin) { try await $0.list(plugin) }
-      choices[plugin.id]?.reading = false
     }
   }
+  /// Sets `option` for `subject`, if both are what the owner was looking at and
+  /// the plugin is still the one they turned on, set as it was.
   func choose(_ option: String, for subject: String, _ plugin: ChoicePlugin) async {
-    guard choices[plugin.id]?.changing == nil else { return }
-    choices[plugin.id, default: ChoiceState()].changing = subject
-    // As it is now, or not at all: it may have been turned off or edited.
+    var state = choice(plugin)
+    guard state.changing == nil, let list = state.list,
+      list.options.contains(where: { $0.id == option }),
+      list.subjects.contains(where: { $0.id == subject })
+    else { return }
+    state.changing = subject
+    choices[plugin.id] = state
     await readPlugins()
-    guard let plugin = choicePlugins.first(where: { $0.id == plugin.id }) else {
+    guard choicePlugins.contains(plugin) else {
       choices[plugin.id] = nil
+      await readChoices([plugin.id])
       return
     }
     await update(plugin) { try await $0.choose(option, for: subject, plugin) }
-    let now = choices[plugin.id]?.list?.subjects.first { $0.id == subject }?.option
-    if choices[plugin.id]?.problem == nil, now != option {
+    let now = choice(plugin)
+    if now.problem == nil, now.list?.subjects.first(where: { $0.id == subject })?.option != option {
       choices[plugin.id]?.problem = "It did not change."
     }
-    choices[plugin.id]?.changing = nil
   }
   private func update(
     _ plugin: ChoicePlugin, _ ask: (ChoiceRunner) async throws -> ChoiceList
   ) async {
+    var state = ChoiceState(plugin: plugin, list: choice(plugin).list, read: .now)
     do {
-      let runner = try makeChoiceRunner(plugin, fleet ?? .empty)
-      let list = try await ask(runner)
-      choices[plugin.id, default: ChoiceState()].list = list
-      choices[plugin.id]?.problem = nil
+      state.list = try await ask(makeChoiceRunner(plugin, fleet ?? .empty))
     } catch {
-      choices[plugin.id, default: ChoiceState()].problem =
-        (error as? FleetError)?.description ?? error.localizedDescription
+      state.problem = (error as? FleetError)?.description ?? error.localizedDescription
     }
-    choices[plugin.id]?.read = .now
+    // Set to something else while it was asked: that has its own to show.
+    if choices[plugin.id]?.plugin == plugin { choices[plugin.id] = state }
   }
 }
