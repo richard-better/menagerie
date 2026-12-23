@@ -523,6 +523,7 @@ def plugin(id, every=None, built_in=False, problem=None):
         "on": True,
         "changed": False,
         "syncs": False,
+        "chooses": False,
         "stays": every is None,
         "every_s": every,
         "age_ms": 4000,

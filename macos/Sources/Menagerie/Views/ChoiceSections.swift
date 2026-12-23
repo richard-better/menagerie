@@ -10,7 +10,7 @@ struct ChoiceSections: View {
       VStack(alignment: .leading, spacing: 10) {
         Text(choice.plugin.definition.title).font(Metrics.heading)
         ChoiceRows(model: model, plugin: choice.plugin, subjects: choice.subjects)
-          .frame(maxWidth: 420)
+          .labeledContentStyle(ChoiceRowStyle()).padding(.horizontal, 8)
       }
     }
   }

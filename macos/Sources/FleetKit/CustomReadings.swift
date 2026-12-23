@@ -56,6 +56,24 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
     public var everyS: UInt64?
     public var ageMS: UInt64?
     public var problem: String?
+    /// An agent of another version may not say all of this, and what it does say
+    /// must not be lost for it.
+    public init(from decoder: any Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      func flag(_ key: CodingKeys) throws -> Bool {
+        try c.decodeIfPresent(Bool.self, forKey: key) ?? false
+      }
+      id = try c.decode(String.self, forKey: .id)
+      builtIn = try flag(.builtIn)
+      on = try flag(.on)
+      changed = try flag(.changed)
+      syncs = try flag(.syncs)
+      chooses = try flag(.chooses)
+      stays = try flag(.stays)
+      everyS = try c.decodeIfPresent(UInt64.self, forKey: .everyS)
+      ageMS = try c.decodeIfPresent(UInt64.self, forKey: .ageMS)
+      problem = try c.decodeIfPresent(String.self, forKey: .problem)
+    }
   }
   public var version: Int
   public var readings: [Reading]

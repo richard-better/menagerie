@@ -18,7 +18,7 @@ struct PluginSettingField: View {
       case .switch:
         Toggle(
           setting.label, isOn: Binding(get: { value == "on" }, set: { save($0 ? "on" : "off") })
-        ).labelsHidden()
+        ).toggleStyle(.switch).labelsHidden()
       case .list:
         Picker(
           setting.label,

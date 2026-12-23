@@ -61,3 +61,15 @@ private func readings(_ json: String) throws -> CustomReadings {
     #"{"id": "a", "age_ms": 0, "max_age_s": 1, "problem": "x", "rows": []}"#)
   #expect(LiveReport(readings: some).readingLines().isEmpty)
 }
+
+@Test func anAgentThatSaysLessOrMoreOfItsPluginsIsStillRead() throws {
+  let answer = try CustomReadings.decode(
+    Data(
+      """
+      {"version": 1, "plugins": [{"id": "backup", "on": true, "every_s": 60, "sings": true}],
+       "readings": [{"id": "backup", "age_ms": 0, "max_age_s": 60, "problem": null,
+         "rows": [{"label": "Backup", "value": "412 GB", "state": "ok"}]}]}
+      """.utf8))
+  #expect(answer.lines.count == 1)
+  #expect(answer.plugins?.first?.on == true && answer.plugins?.first?.chooses == false)
+}

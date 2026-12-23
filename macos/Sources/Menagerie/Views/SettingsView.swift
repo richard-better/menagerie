@@ -32,7 +32,8 @@ struct SettingsView: View {
           }
         }
       }
-      .navigationSplitViewColumnWidth(215)
+      .frame(minWidth: 215)
+      .navigationSplitViewColumnWidth(min: 215, ideal: 215, max: 215)
       .toolbar(removing: .sidebarToggle)
     } detail: {
       Form {
