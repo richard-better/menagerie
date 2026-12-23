@@ -150,6 +150,13 @@ import Synchronization
     return try await scan ? DiskClient.scan(agent: agent) : DiskClient.report(agent: agent)
   }
 
+  func screen(_ name: String, fleet: Fleet) async -> SharedScreen? {
+    guard let machine = fleet.machines[name], let address = ScreenAddress(machine, name: name),
+      await address.answers()
+    else { return nil }
+    return SharedScreen(address: address)
+  }
+
   func resumable(_ fleet: Fleet) -> [SyncJob] {
     JobRecords.all.compactMap { record in
       guard let ssh = fleet.machines[record.machine]?.ssh, ssh == record.job.ssh,

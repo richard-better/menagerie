@@ -11,8 +11,8 @@ struct MachineDetail: View {
   @State private var log: SyncJob?
   @State private var disk: DiskRoute?
   @State private var screen: ScreenConnection?
-  /// Where the machine shares its screen, once it has answered there.
-  @State private var shared: ScreenAddress?
+  /// The screen the machine shares, once it has answered there.
+  @State private var shared: SharedScreen?
   var body: some View {
     if let machine = store.fleet.machines[name] {
       let status = store.status(name)
@@ -54,8 +54,11 @@ struct MachineDetail: View {
         }
         MachineBar(
           name: name, status: status, openDisk: openDisk,
-          openScreen: shared.map { address in
-            { screen = ScreenConnection(machine: name, address: address) }
+          openScreen: shared.map { shared in
+            {
+              screen = ScreenConnection(
+                machine: name, address: shared.address, account: shared.account)
+            }
           },
           sync: { log = store.run(.sync, on: name) })
       }
@@ -63,10 +66,8 @@ struct MachineDetail: View {
       .sheet(item: $disk) { route in NavigationStack { DiskScreen(name: route.machine) } }
       .fullScreenCover(item: $screen) { ScreenView(screen: $0) }
       .task(id: status.online) {
-        guard status.online || machine.agent == nil, store.source != .demo,
-          let address = ScreenAddress(machine, name: name)
-        else { return }
-        shared = await address.answers() ? address : nil
+        guard status.online || machine.agent == nil else { return }
+        shared = await store.sharedScreen(name)
       }
     }
   }

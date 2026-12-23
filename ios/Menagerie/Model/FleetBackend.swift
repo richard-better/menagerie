@@ -19,4 +19,6 @@ import Foundation
   /// What fills `name`'s disk, as its agent last scanned it; `scan` starts a
   /// new scan unless one runs.
   func disk(_ name: String, fleet: Fleet, scan: Bool) async throws -> DiskReport
+  /// The screen `name` shares, if it shares one now.
+  func screen(_ name: String, fleet: Fleet) async -> SharedScreen?
 }

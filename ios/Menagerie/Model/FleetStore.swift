@@ -327,6 +327,11 @@ import Observation
     }
   }
 
+  /// The screen `name` shares, if it shares one now.
+  func sharedScreen(_ name: String) async -> SharedScreen? {
+    await backend?.screen(name, fleet: fleet)
+  }
+
   func cancel(_ name: String) {
     guard let job = jobs[name], job.running, let backend else { return }
     let fleet = fleet

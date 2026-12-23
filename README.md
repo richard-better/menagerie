@@ -177,7 +177,7 @@ Without a Mac to pair with, open a fleet file from iCloud Drive or Files, or cop
 - The history and drift come from a machine's own checkout, read over the same SSH.
 - The first host key each machine shows is trusted and remembered, unless pairing already brought its keys; a machine that shows another later is refused until Forget Host Keys.
 
-Show the Demo in the fleet menu switches to a made-up fleet. The app shares the fleet file, agent protocol, rebuild scripts and history parsing with the Mac app through `FleetKit` in `macos/Package.swift`.
+Show the Demo in the fleet menu switches to a made-up fleet, down to a screen to point and type at on `studio`. The app shares the fleet file, agent protocol, rebuild scripts and history parsing with the Mac app through `FleetKit` in `macos/Package.swift`.
 
 ```sh
 mise install

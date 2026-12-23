@@ -1,5 +1,6 @@
 import FleetKit
 import Foundation
+import ScreenKit
 
 /// The made-up fleet: reports from `DemoFleet`, and rebuilds that print a
 /// scripted log and then change what the demo's machines run.
@@ -7,6 +8,7 @@ import Foundation
   private var demo = DemoFleet()
   /// When each machine's disk scan started.
   private var scans: [String: Date] = [:]
+  private let studio = DemoScreenServer(machine: "studio")
 
   func loadFleet() async throws -> Fleet { DemoFleet.fleet }
 
@@ -68,5 +70,10 @@ import Foundation
       scans[name] = now
     }
     return try DemoDisk.report(name, started: scans[name], now: now)
+  }
+
+  func screen(_ name: String, fleet: Fleet) async -> SharedScreen? {
+    guard name == "studio", let address = await studio?.address() else { return nil }
+    return SharedScreen(address: address, account: ScreenCredentials(user: "", password: ""))
   }
 }

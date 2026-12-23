@@ -24,9 +24,13 @@ import Observation
   private var before: Phase = .connecting
   @ObservationIgnored private var attempt: Task<Void, Never>?
 
-  public init(machine: String, address: ScreenAddress) {
+  /// An account known without asking: neither read from the keychain nor kept.
+  @ObservationIgnored private let account: ScreenCredentials?
+
+  public init(machine: String, address: ScreenAddress, account: ScreenCredentials? = nil) {
     self.machine = machine
     self.address = address
+    self.account = account
     session = VNCSession(configuration: Self.configuration(highPerformance: false))
   }
   /// Standard quality shows the screen the machine already has, over the
@@ -55,9 +59,9 @@ import Observation
     ScreenCredentials.saved(for: address)?.user ?? address.user ?? ""
   }
 
-  /// Signs in with the account saved for the machine, or asks for one.
+  /// Signs in with the account given or saved for the machine, or asks for one.
   public func start() {
-    guard let saved = ScreenCredentials.saved(for: address) else {
+    guard let saved = account ?? ScreenCredentials.saved(for: address) else {
       before = .signIn(refused: nil)
       return
     }
