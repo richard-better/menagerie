@@ -521,6 +521,9 @@ def plugin(id, every=None, built_in=False, problem=None):
         "id": id,
         "built_in": built_in,
         "on": True,
+        "changed": False,
+        "syncs": False,
+        "stays": every is None,
         "every_s": every,
         "age_ms": 4000,
         "problem": problem,
@@ -532,7 +535,7 @@ READINGS = {
     "studio": {
         "version": 1,
         "readings": [reading("time-machine", "Time Machine", "2 hours ago")],
-        "plugins": [plugin("nix", built_in=True), plugin("time-machine", HOUR)],
+        "plugins": [plugin("commit", built_in=True), plugin("time-machine", HOUR)],
     },
     "homeserver": {
         "version": 1,
@@ -544,7 +547,7 @@ READINGS = {
         "plugins": [
             plugin("certificate", HOUR),
             plugin("containers", 60),
-            plugin("nix", built_in=True),
+            plugin("commit", built_in=True),
             plugin("photo-backup", DAY, problem="exit status: 1: could not reach the bucket"),
         ],
     },
@@ -590,6 +593,16 @@ def serve(name, port, revs):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
+def write_plugins():
+    """This Mac's plugins, in folders of the gallery's own: a new one waits to
+    be turned on, away from the owner's."""
+    config, state = DIR / "xdg-config", DIR / "xdg-state"
+    shutil.copytree(ROOT / "examples" / "plugins", config / "menagerie" / "plugins")
+    subprocess.run(["chmod", "-R", "go-w", str(config)], check=True)
+    state.mkdir()
+    return {"XDG_CONFIG_HOME": str(config), "XDG_STATE_HOME": str(state)}
+
+
 def make_app():
     source = ROOT / "target" / "Menagerie.app"
     if not source.exists():
@@ -630,6 +643,7 @@ def main():
     for name in MACHINES:
         serve(name, PORTS[name], revs)
     env = dict(os.environ, MENAGERIE_FLEET=str(fleet), SHELL="/bin/zsh", ZDOTDIR=str(write_shell()))
+    env.update(write_plugins())
     app = subprocess.Popen(
         [str(APP / "Contents" / "MacOS" / "Menagerie"), *(sys.argv[1:] or ["--show-window"])],
         env=env,

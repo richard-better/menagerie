@@ -43,6 +43,10 @@ Each line of the log is stamped with the machine's time by awk, and `theMachineT
 
 Those run locally, without SSH or a login shell in front. After changing the scripts, also run them on a real machine: `MENAGERIE_TEST_SSH=me@server swift test --package-path macos --filter overRealSSH`. It runs `echo` and `sleep` there, leaves and follows a job, cancels another, and checks nothing of it is left running.
 
+## Plugins
+
+With chezmoi on the `PATH`, sync with the example plugin through the real agent, on a repository and a home folder made for the test: `cargo build -p menagerie-agent && MENAGERIE_TEST_AGENT=$PWD/target/debug/menagerie-agent swift test --package-path macos --filter chezmoiSyncs`.
+
 ## Tests intentionally not retained
 
 Only `platform::flips_against_the_primary_height` and `platform::hangs_centred_and_clamped` were omitted. They tested coordinate conversion and manual placement required by gpui. `NSPopover` now owns placement and clamping; retaining those helpers would test unused code. Verify the actual anchored popover in the bundle instead. The old mark-decode and pasted-one-line tests have native equivalents in `BrandTests.swift` and `CoreTests.swift`.
