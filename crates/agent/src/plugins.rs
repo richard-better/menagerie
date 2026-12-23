@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::approvals::{self, Approvals, Marks, fingerprint, marks, stays_inside};
 use crate::document::{self, Document};
+use crate::settings::{self, Setting, Values};
 use crate::snapshot::{Shared, now_ms};
 use crate::sync_part::Sync;
 
@@ -54,6 +55,8 @@ struct Manifest {
     every_s: Option<u64>,
     timeout_s: Option<u64>,
     sync: Option<Sync>,
+    #[serde(default)]
+    settings: Vec<Setting>,
     #[serde(flatten)]
     unknown: BTreeMap<String, serde_json::Value>,
 }
@@ -78,6 +81,9 @@ struct Parts {
     run: Option<Vec<String>>,
     /// Fields of the manifest this agent does not know.
     unknown: Vec<String>,
+    settings: Vec<Setting>,
+    /// What they are, with the defaults for those not set.
+    values: Values,
     sync: Option<Sync>,
     /// The scripts `sync` names, by those names.
     scripts: BTreeMap<String, String>,
@@ -211,8 +217,9 @@ impl Plugins {
                 .into_iter()
                 .filter(|(_, plugin)| plugin.on)
                 .filter_map(|(id, plugin)| {
+                    let waits = plugin.waits();
                     let says = plugin.parts.map(|parts| parts.says).transpose()?;
-                    Some((id, says))
+                    Some((id, waits.map_or(says, Err)))
                 })
                 .collect();
             let gone: Vec<_> = running
@@ -377,25 +384,39 @@ impl Found {
                     "This agent does not know {}, and leaves it out. A newer one may.",
                     parts.unknown.join(", ")
                 )),
-                Ok(_) => None,
+                Ok(_) => self.waits(),
             },
         }
     }
 
-    fn of_the_owner(folder: &Path, approved: Option<&String>, seen: &mut Seen) -> Self {
+    /// What it needs from its owner before it can do anything.
+    fn waits(&self) -> Option<String> {
+        let parts = self.parts.as_ref().ok()?;
+        let missing = settings::missing(&parts.settings, &parts.values);
+        (!missing.is_empty()).then(|| format!("Needs a value for {}.", missing.join(", ")))
+    }
+
+    fn of_the_owner(
+        folder: &Path,
+        approved: Option<&String>,
+        set: &Values,
+        seen: &mut Seen,
+    ) -> Self {
         // Reading every byte every few seconds would never let a laptop rest,
         // so files that look untouched are not read again until they run.
         let now = marks(folder).ok();
-        if let Some((then, plugin)) = seen.0.get(folder)
+        if let Some((then, with, plugin)) = seen.0.get(folder)
             && now.as_ref() == Some(then)
+            && with == set
         {
             return plugin.clone().approved(approved);
         }
-        let plugin = Self::read(folder);
+        let plugin = Self::read(folder, set);
         match now {
             // What is wrong can lie outside the folder, so it is looked at again.
             Some(now) if plugin.parts.is_ok() => {
-                seen.0.insert(folder.to_owned(), (now, plugin.clone()));
+                seen.0
+                    .insert(folder.to_owned(), (now, set.clone(), plugin.clone()));
             }
             _ => _ = seen.0.remove(folder),
         }
@@ -409,12 +430,12 @@ impl Found {
     }
 
     /// The plugin in `folder`, off.
-    fn read(folder: &Path) -> Self {
+    fn read(folder: &Path, set: &Values) -> Self {
         // Read between two looks at the files, so that what was read is what
         // has the fingerprint.
         let digest = fingerprint(folder);
         let parts = digest.clone().and_then(|digest| {
-            let parts = Plugin::load(folder, &digest)?;
+            let parts = Plugin::load(folder, &digest, set)?;
             if fingerprint(folder)? != digest {
                 return Err("its files are changing".into());
             }
@@ -438,12 +459,14 @@ impl Found {
     }
 }
 
-/// The owner's plugins as last read, with what their files looked like then.
+/// The owner's plugins as last read, with what their files looked like then and
+/// what was set.
 #[derive(Default)]
-struct Seen(BTreeMap<PathBuf, (Marks, Found)>);
+struct Seen(BTreeMap<PathBuf, (Marks, Values, Found)>);
 
 /// The plugins there are: the agent's own, and the folder's.
 fn find(folder: &Path, approvals: &Approvals, seen: &mut Seen) -> BTreeMap<String, Found> {
+    let none = Values::new();
     let mut found = BTreeMap::new();
     let mut ids: Vec<String> = std::fs::read_dir(folder)
         .into_iter()
@@ -460,7 +483,12 @@ fn find(folder: &Path, approvals: &Approvals, seen: &mut Seen) -> BTreeMap<Strin
             _ if index >= MAX_PLUGINS => {
                 Found::broken(format!("only the first {MAX_PLUGINS} plugins are used"))
             }
-            Ok(()) => Found::of_the_owner(&folder.join(&id), approvals.approved.get(&id), seen),
+            Ok(()) => Found::of_the_owner(
+                &folder.join(&id),
+                approvals.approved.get(&id),
+                approvals.settings.get(&id).unwrap_or(&none),
+                seen,
+            ),
             Err(problem) => Found::broken(problem),
         };
         found.insert(id.chars().take(document::MAX_LABEL).collect(), plugin);
@@ -474,6 +502,8 @@ fn find(folder: &Path, approvals: &Approvals, seen: &mut Seen) -> BTreeMap<Strin
             says: Some(says),
             run: None,
             unknown: Vec::new(),
+            settings: Vec::new(),
+            values: Values::new(),
             sync: None,
             scripts: BTreeMap::new(),
         }),
@@ -533,6 +563,8 @@ struct Listed {
     run: Option<Vec<String>>,
     sync: Option<Sync>,
     scripts: BTreeMap<String, String>,
+    settings: Vec<Setting>,
+    values: Values,
 }
 
 /// `--plugins`: the plugins on this machine, as JSON.
@@ -542,12 +574,18 @@ pub fn print_list(folder: &Path, approvals: &Path) -> anyhow::Result<()> {
         .map(|(id, found)| {
             let info = found.info(&id);
             let parts = found.parts.ok();
+            let (settings, values) = parts
+                .as_ref()
+                .map(|parts| (parts.settings.clone(), parts.values.clone()))
+                .unwrap_or_default();
             Listed {
                 info,
                 digest: found.digest,
                 run: parts.as_ref().and_then(|parts| parts.run.clone()),
                 sync: parts.as_ref().and_then(|parts| parts.sync.clone()),
                 scripts: parts.map(|parts| parts.scripts).unwrap_or_default(),
+                settings,
+                values,
             }
         })
         .collect();
@@ -574,6 +612,12 @@ pub fn turn_on(id: &str, seen: Option<&str>, folder: &Path, file: &Path) -> anyh
                 for step in parts.sync.iter().flat_map(|sync| &sync.apply) {
                     println!("A sync runs: {}", shown(step));
                 }
+                for setting in &parts.settings {
+                    println!(
+                        "You can change without turning it on again: {}",
+                        setting.label
+                    );
+                }
                 anyhow::bail!(
                     "look at its files, then turn it on with: menagerie-agent --turn-on-plugin {id} {digest}"
                 );
@@ -586,6 +630,39 @@ pub fn turn_on(id: &str, seen: Option<&str>, folder: &Path, file: &Path) -> anyh
     approvals.write(file)?;
     println!("{id} is on, until its files change");
     Ok(())
+}
+
+/// `--set-plugin`: gives a setting a value, or with none its default again.
+pub fn set(
+    id: &str,
+    name: &str,
+    value: Option<&str>,
+    folder: &Path,
+    file: &Path,
+) -> anyhow::Result<()> {
+    let _lock = approvals::lock(file)?;
+    let mut approvals = Approvals::read(file);
+    let plugin = find(folder, &approvals, &mut Seen::default())
+        .remove(id)
+        .with_context(|| format!("no plugin {id} in {}", folder.display()))?;
+    // One whose value is what is wrong with it can still be given another.
+    let known = match &plugin.parts {
+        Ok(parts) => parts.settings.iter().any(|setting| setting.name == name),
+        Err(_) => approvals
+            .settings
+            .get(id)
+            .is_some_and(|set| set.contains_key(name)),
+    };
+    anyhow::ensure!(known, "{id} has no setting {name}");
+    let set = approvals.settings.entry(id.to_owned()).or_default();
+    match value {
+        Some(value) => {
+            settings::check_value(value).map_err(anyhow::Error::msg)?;
+            set.insert(name.to_owned(), value.to_owned());
+        }
+        None => _ = set.remove(name),
+    }
+    approvals.write(file)
 }
 
 /// `--turn-off-plugin`.
@@ -649,7 +726,7 @@ impl Plugin {
         })
     }
 
-    fn load(folder: &Path, digest: &str) -> Result<Parts, String> {
+    fn load(folder: &Path, digest: &str, set: &Values) -> Result<Parts, String> {
         let (folder, _) = trusted(folder)?;
         let (path, _) = trusted(&folder.join("plugin.json"))?;
         let text = std::fs::read(&path).map_err(|e| format!("plugin.json: {e}"))?;
@@ -659,9 +736,12 @@ impl Plugin {
             return Err("plugin.json: run and sync belong in two plugins: the first is about the machine that has it, the second changes others".into());
         }
         let unknown = manifest.unknown.into_keys().collect();
+        let settings = manifest.settings;
+        settings::check(&settings)?;
+        let values = settings::values(&settings, set);
         let command = manifest.run.clone();
         let scripts = match &manifest.sync {
-            Some(sync) => sync.scripts(&folder)?,
+            Some(sync) => sync.scripts(&folder, &settings)?,
             None => BTreeMap::new(),
         };
         let Some(run) = manifest.run else {
@@ -675,11 +755,18 @@ impl Plugin {
                 says: None,
                 run: None,
                 unknown,
+                settings,
+                values,
                 sync: manifest.sync,
                 scripts,
             });
         };
-        let mut run: Vec<PathBuf> = run.iter().map(PathBuf::from).collect();
+        settings::check_command(&run, &settings)?;
+        // Before the checks below, which a value must pass like any argument.
+        let mut run: Vec<PathBuf> = run
+            .iter()
+            .map(|word| settings::fill(word, &values).into())
+            .collect();
         let mut name = None;
         let Some(program) = run.first_mut() else {
             return Err("plugin.json: run names no program".into());
@@ -752,6 +839,8 @@ impl Plugin {
             says: Some(says),
             run: command,
             unknown,
+            settings,
+            values,
             sync: None,
             scripts,
         })
@@ -971,17 +1060,35 @@ fn first_said(plugin: &Plugin) -> Result<Vec<u8>, String> {
 
 /// `--check-plugin`: runs the plugin in `folder` as the agent would, and
 /// prints the first it says.
-pub fn check(folder: &Path) -> anyhow::Result<()> {
+pub fn check(folder: &Path, given: &[String]) -> anyhow::Result<()> {
     let folder = std::fs::canonicalize(folder)?;
     let id = folder.file_name().unwrap_or_default().to_string_lossy();
+    let mut set = Values::new();
+    for given in given {
+        let (name, value) = given
+            .split_once('=')
+            .with_context(|| format!("{given}: a setting is given as name=value"))?;
+        settings::check_value(value).map_err(anyhow::Error::msg)?;
+        set.insert(name.to_owned(), value.to_owned());
+    }
     let parts = check_name(&id)
         .and_then(|()| fingerprint(&folder))
-        .and_then(|digest| Plugin::load(&folder, &digest))
+        .and_then(|digest| Plugin::load(&folder, &digest, &set))
         .map_err(|problem| anyhow::anyhow!("{id}: {problem}"))?;
     anyhow::ensure!(
         parts.unknown.is_empty(),
         "{id}: plugin.json: unknown fields {}",
         parts.unknown.join(", ")
+    );
+    for name in set.keys() {
+        let known = parts.settings.iter().any(|setting| setting.name == *name);
+        anyhow::ensure!(known, "{id} has no setting {name}");
+    }
+    let missing = settings::missing(&parts.settings, &parts.values);
+    anyhow::ensure!(
+        missing.is_empty(),
+        "{id}: needs a value for {}: give it after the folder, as name=value",
+        missing.join(", ")
     );
     if let Some(sync) = &parts.sync {
         println!("ok: {id}: sync is well formed; it was not run");
@@ -1022,7 +1129,9 @@ mod tests {
     const STAYS: &str = r#"{"version":1,"run":["./run"]}"#;
 
     fn load(folder: &Path) -> Result<Plugin, String> {
-        Ok(Plugin::load(folder, &fingerprint(folder)?)?.says.unwrap())
+        Ok(Plugin::load(folder, &fingerprint(folder)?, &Values::new())?
+            .says
+            .unwrap())
     }
 
     fn finish(folder: &Path) -> Result<Vec<u8>, String> {
@@ -1291,7 +1400,7 @@ mod tests {
         let first = find(dir.path(), &approvals, &mut seen)["mine"].clone();
         let folder = dir.path().join("mine");
         // Told from a fresh look by a mark put on what was kept.
-        seen.0.get_mut(&folder).unwrap().1.digest = Some("kept".into());
+        seen.0.get_mut(&folder).unwrap().2.digest = Some("kept".into());
         assert_eq!(
             find(dir.path(), &approvals, &mut seen)["mine"]
                 .digest
@@ -1309,15 +1418,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let manifest = r#"{"version":1,"run":["./run"],"every_s":60,"chart":{}}"#;
         let folder = plugin(dir.path(), "later", manifest, "#!/bin/sh\n");
-        let found = Found::read(&folder);
+        let found = Found::read(&folder, &Values::new());
         assert!(found.info("later").problem.unwrap().contains("chart"));
         assert!(found.parts.unwrap().says.is_some());
-        assert!(check(&folder).is_err());
+        assert!(check(&folder, &[]).is_err());
 
         let both = r#"{"version":1,"run":["./run"],"sync":{"apply":[["a"]]}}"#;
         let folder = plugin(dir.path(), "both", both, "#!/bin/sh\n");
         assert!(
-            Found::read(&folder)
+            Found::read(&folder, &Values::new())
                 .parts
                 .unwrap_err()
                 .contains("two plugins")
@@ -1325,11 +1434,54 @@ mod tests {
     }
 
     #[test]
+    fn a_setting_changes_without_asking_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (folder, file) = (dir.path().join("plugins"), dir.path().join("state.json"));
+        std::fs::create_dir(&folder).unwrap();
+        let manifest = r#"{"version":1,"run":["./run","{settings.host}"],"every_s":60,
+            "settings":[{"name":"host","label":"Host"}]}"#;
+        let mine = plugin(&folder, "mine", manifest, "#!/bin/sh\necho \"$1\"\n");
+        turn_on("mine", Some(&fingerprint(&mine).unwrap()), &folder, &file).unwrap();
+        let mut seen = Seen::default();
+        let mut look = || find(&folder, &Approvals::read(&file), &mut seen)["mine"].clone();
+        assert!(look().waits().unwrap().contains("Host"));
+
+        assert!(set("mine", "hots", Some("a"), &folder, &file).is_err());
+        assert!(set("mine", "host", Some("-a"), &folder, &file).is_err());
+        set("mine", "host", Some("a b; c"), &folder, &file).unwrap();
+        let found = look();
+        assert!(found.on && !found.changed && found.waits().is_none());
+        let says = found.parts.unwrap().says.unwrap();
+        let printed = Process::start(&says)
+            .unwrap()
+            .finish(says.timeout, &Stop::default());
+        assert_eq!(printed.unwrap(), b"a b; c\n");
+
+        set("mine", "host", None, &folder, &file).unwrap();
+        assert!(look().waits().is_some());
+        assert!(check(&mine, &["host=x".into(), "other=y".into()]).is_err());
+    }
+
+    #[test]
+    fn a_setting_cannot_bring_in_a_script_from_elsewhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("script");
+        std::fs::write(&script, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&script, PermissionsExt::from_mode(0o644)).unwrap();
+        let manifest = r#"{"version":1,"run":["/bin/sh","{settings.script}"],"every_s":60,
+            "settings":[{"name":"script","label":"Script"}]}"#;
+        let folder = plugin(dir.path(), "mine", manifest, "");
+        let set = Values::from([("script".into(), script.display().to_string())]);
+        let problem = Plugin::load(&folder, "", &set).unwrap_err();
+        assert!(problem.contains("outside"), "{problem}");
+    }
+
+    #[test]
     fn a_plugin_that_only_syncs_runs_nothing_here() {
         let dir = tempfile::tempdir().unwrap();
         let manifest = r#"{"version":1,"sync":{"apply":[["./run","{repo}"]]}}"#;
         let folder = plugin(dir.path(), "dots", manifest, "echo hi\n");
-        let parts = Plugin::load(&folder, "").unwrap();
+        let parts = Plugin::load(&folder, "", &Values::new()).unwrap();
         assert!(parts.says.is_none());
         assert_eq!(parts.scripts["./run"], "echo hi\n");
     }

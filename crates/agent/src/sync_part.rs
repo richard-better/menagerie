@@ -7,6 +7,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::{self, Setting};
+
 const MAX_STEPS: usize = 16;
 const MAX_SCRIPT: u64 = 64 * 1024;
 /// What the app fills in. `RebuildScript` has the same list, and for
@@ -28,8 +30,15 @@ pub struct Sync {
 
 impl Sync {
     /// Checks the commands and reads the scripts they name.
-    pub fn scripts(&self, folder: &Path) -> Result<BTreeMap<String, String>, String> {
+    pub fn scripts(
+        &self,
+        folder: &Path,
+        settings: &[Setting],
+    ) -> Result<BTreeMap<String, String>, String> {
         let mut scripts = BTreeMap::new();
+        for step in &self.apply {
+            settings::check_command(step, settings)?;
+        }
         check("apply", &self.apply)?;
         if self.apply.is_empty() {
             return Err("plugin.json: sync: a list of commands is empty".into());
@@ -107,10 +116,10 @@ mod tests {
             (r#"{"apply":[["./a"]]}"#, "nonexistent"),
             (r#"{"apply":[["./../a"]]}"#, "outside"),
         ] {
-            let problem = sync(text).scripts(folder).unwrap_err();
+            let problem = sync(text).scripts(folder, &[]).unwrap_err();
             assert!(problem.contains(says), "{text}: {problem}");
         }
         let fine = r#"{"apply":[["jq","{a: .b}","{rev}"]]}"#;
-        assert!(sync(fine).scripts(folder).unwrap().is_empty());
+        assert!(sync(fine).scripts(folder, &[]).unwrap().is_empty());
     }
 }

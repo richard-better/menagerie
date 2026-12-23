@@ -6,12 +6,14 @@
 //!
 //!     menagerie-agent [--listen ADDR]   serve /status, /network, /readings, /metrics and /disk
 //!     menagerie-agent --once            print one /status as JSON and exit
-//!     menagerie-agent --check-plugin FOLDER
+//!     menagerie-agent --check-plugin FOLDER [SETTING=VALUE...]
 //!                                       run a plugin once, check what it says and exit
 //!     menagerie-agent --plugins         list this machine's plugins as JSON and exit
 //!     menagerie-agent --turn-on-plugin NAME [FINGERPRINT]
 //!     menagerie-agent --turn-off-plugin NAME
 //!                                       let a plugin run with the files it has, or stop it
+//!     menagerie-agent --set-plugin NAME SETTING [VALUE]
+//!                                       change what a plugin lets you set
 //!
 //! ADDR defaults to 127.0.0.1:9184 (or $MENAGERIE_AGENT_LISTEN). Publish it
 //! with `tailscale serve`, which says who is asking; see `access`.
@@ -27,6 +29,7 @@ mod plugins;
 mod probes;
 mod readings;
 mod revision;
+mod settings;
 mod snapshot;
 mod state;
 mod sync_part;
@@ -63,7 +66,8 @@ fn main() -> anyhow::Result<()> {
             "--scan-disk" => return disk::scan_in_this_process(),
             "--check-plugin" => {
                 let folder = args.next().context("--check-plugin needs a folder")?;
-                return plugins::check(folder.as_ref());
+                let given: Vec<String> = args.collect();
+                return plugins::check(folder.as_ref(), &given);
             }
             // The agent's own plugin, run by the agent itself.
             "--plugin" => match args.next().as_deref() {
@@ -76,6 +80,12 @@ fn main() -> anyhow::Result<()> {
                 let (seen, folder) = (args.next(), plugins::folder());
                 return plugins::turn_on(&id, seen.as_deref(), &folder, &approvals::file());
             }
+            "--set-plugin" => {
+                let id = args.next().context("--set-plugin needs a name")?;
+                let name = args.next().context("--set-plugin needs a setting")?;
+                let (value, folder) = (args.next(), plugins::folder());
+                return plugins::set(&id, &name, value.as_deref(), &folder, &approvals::file());
+            }
             "--turn-off-plugin" => {
                 let id = args.next().context("--turn-off-plugin needs a name")?;
                 return plugins::turn_off(&id, &approvals::file());
@@ -86,7 +96,7 @@ fn main() -> anyhow::Result<()> {
             }
             "-h" | "--help" => {
                 println!(
-                    "usage: menagerie-agent [--listen ADDR] [--once] [--check-plugin FOLDER] [--plugins] [--turn-on-plugin NAME [FINGERPRINT]] [--turn-off-plugin NAME]"
+                    "usage: menagerie-agent [--listen ADDR] [--once] [--check-plugin FOLDER] [--plugins] [--turn-on-plugin NAME [FINGERPRINT]] [--turn-off-plugin NAME] [--set-plugin NAME SETTING [VALUE]]"
                 );
                 return Ok(());
             }

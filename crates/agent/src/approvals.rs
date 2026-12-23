@@ -11,6 +11,8 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::settings::Values;
+
 const MAX_FILES: usize = 1000;
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_DEPTH: usize = 8;
@@ -22,6 +24,8 @@ pub struct Approvals {
     pub approved: BTreeMap<String, String>,
     /// The agent's own plugins turned off.
     pub off: BTreeSet<String>,
+    /// What the owner has set for each plugin.
+    pub settings: BTreeMap<String, Values>,
 }
 
 pub fn file() -> PathBuf {
