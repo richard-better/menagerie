@@ -51,6 +51,9 @@ for svg in assets/services/*.svg; do
 EOF
 done
 
+licenses=target/ios/Licenses
+rm -rf "$licenses"
+mkdir -p "$licenses"
 mise exec xcodegen -- xcodegen generate --quiet --spec ios/project.yml
 # The packages' versions. Without this Xcode picks its own, and writes them into the Mac's
 # file. To raise them, update the packages in Xcode and copy its file back here.
@@ -58,9 +61,33 @@ pins=ios/Menagerie.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 mkdir -p "$pins"
 cp ios/Package.resolved "$pins/"
 
+# One checkout of the packages for every build here, which their licenses come from.
+packages=$root/target/ios/packages
+xcodebuild -project ios/Menagerie.xcodeproj -scheme Menagerie \
+  -clonedSourcePackagesDirPath "$packages" -quiet -resolvePackageDependencies >/dev/null
+cp LICENSE "$licenses/Menagerie.txt"
+cp macos/Sources/Menagerie/Vendor/Xit/LICENSE "$licenses/Xit.txt"
+for package in "$packages"/checkouts/*; do
+  name=$(basename "$package")
+  for text in "$package"/LICENSE*; do
+    if [ ! -f "$text" ]; then
+      echo "$name has no license text to ship" >&2
+      exit 1
+    fi
+    cat "$text" >>"$licenses/$name.txt"
+  done
+  for text in "$package"/NOTICE*; do
+    if [ -f "$text" ]; then
+      printf '\n\n' >>"$licenses/$name.txt"
+      cat "$text" >>"$licenses/$name.txt"
+    fi
+  done
+done
+
 if $build; then
   xcodebuild -project ios/Menagerie.xcodeproj -scheme Menagerie \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath target/ios/build \
+    -clonedSourcePackagesDirPath "$packages" \
     -quiet build
   echo "Built target/ios/build/Build/Products/Debug-iphonesimulator/Menagerie.app"
 fi
@@ -89,6 +116,7 @@ if $device; then
   fi
   xcodebuild -project ios/Menagerie.xcodeproj -scheme Menagerie \
     -destination "id=$phone" -derivedDataPath target/ios/device \
+    -clonedSourcePackagesDirPath "$packages" \
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration -quiet build
   xcrun devicectl device install app --device "$phone" \
     target/ios/device/Build/Products/Debug-iphoneos/Menagerie.app

@@ -10,6 +10,7 @@ struct FleetList: View {
   @State private var path = NavigationPath()
   @State private var choosing = false
   @State private var pairing: PairingScreen.Step?
+  @State private var about = false
   var body: some View {
     NavigationStack(path: $path) {
       Group {
@@ -30,8 +31,9 @@ struct FleetList: View {
             Button("Exit Demo") { store.leaveDemo() }
           }
         }
-        if store.source != .none {
-          ToolbarItem(placement: .topBarTrailing) { menu }
+        ToolbarItem(placement: .topBarTrailing) {
+          // Before there is a fleet, Welcome has everything else.
+          if store.source == .none { aboutButton } else { menu }
         }
       }
     }
@@ -39,6 +41,7 @@ struct FleetList: View {
       if case .success(let url) = $0 { store.open(url) }
     }
     .sheet(item: $pairing) { PairingScreen(step: $0) }
+    .sheet(isPresented: $about) { AboutScreen() }
     .task(id: phase == .background) {
       // Agents report every few seconds; poll on the same beat while in view. A
       // screenshot or Control Center only makes the app inactive.
@@ -83,6 +86,10 @@ struct FleetList: View {
         Button("Show the Demo", systemImage: "sparkles") { store.useDemo() }
       }
       Button("Forget Host Keys", systemImage: "key") { HostKeys.forgetAll() }
+      Section { aboutButton }
     }
+  }
+  private var aboutButton: some View {
+    Button("About Menagerie", systemImage: "info.circle") { about = true }
   }
 }

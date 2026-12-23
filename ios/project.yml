@@ -26,7 +26,7 @@ settings:
     SWIFT_VERSION: "6.0"
     DEVELOPMENT_TEAM: S64PDPJKMJ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: true
     SWIFT_EMIT_LOC_STRINGS: false
@@ -64,6 +64,10 @@ targets:
         group: Trace
       - path: ../target/ios/Assets.xcassets
         buildPhase: resources
+      # The packages' license texts, for About.
+      - path: ../target/ios/Licenses
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: Menagerie
         product: FleetKit
@@ -86,6 +90,8 @@ targets:
       path: ../target/ios/Menagerie-Info.plist
       properties:
         CFBundleDisplayName: Menagerie
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         # Portrait but for a machine's screen; see Orientation.
         UISupportedInterfaceOrientations:
