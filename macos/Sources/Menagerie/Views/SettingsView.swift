@@ -25,12 +25,14 @@ struct SettingsView: View {
           Label(SettingsPane.plugins.title, systemImage: SettingsPane.plugins.icon)
             .tag(SettingsPane.plugins)
           ForEach(ownPlugins) { plugin in
-            PluginLabel(plugin: plugin, problem: model.live(plugin).problem != nil)
-              .tag(SettingsPane.plugin(plugin.id))
+            PluginLabel(
+              plugin: plugin, problem: plugin.info.on && model.live(plugin).problem != nil
+            )
+            .tag(SettingsPane.plugin(plugin.id))
           }
         }
       }
-      .navigationSplitViewColumnWidth(190)
+      .navigationSplitViewColumnWidth(215)
       .toolbar(removing: .sidebarToggle)
     } detail: {
       Form {
@@ -54,7 +56,7 @@ struct SettingsView: View {
     }
     .task { await model.readPlugins() }
     .tint(Palette.tint)
-    .frame(width: 720, height: 460)
+    .frame(width: 760, height: 500)
   }
   private var ownPlugins: [LocalPlugin] { model.plugins.filter { !$0.info.builtIn } }
   private var title: String {
