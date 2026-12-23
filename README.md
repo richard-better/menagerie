@@ -39,7 +39,7 @@ Or download the notarized `Menagerie-<version>.zip` from the [latest release](ht
 
 ## Discovering Tailscale devices on Mac
 
-With Tailscale installed and connected, click **+ Add** below the machine column. Without a fleet file, Menagerie opens **Add Machines** directly. Devices on your account appear first, tagged devices have their own section, and other people’s devices appear below their name and avatar in the two-column grid. Search by owner, name, address, tag or OS. Right-click a device to change its grouping on this Mac, copy its address or open SSH on an online computer.
+With Tailscale installed and connected, click **Add Machines** (+) at the foot of the machine column. Without a fleet file, Menagerie opens **Add Machines** directly. Devices on your account appear first, tagged devices have their own section, and other people’s devices appear below their name and avatar in the two-column grid. Search by owner, name, address, tag or OS. Right-click a device to change its grouping on this Mac, copy its address or open SSH on an online computer.
 
 Click **+** on a card to save the device in the fleet file. The first addition creates the usual starter file with this Mac. A checkmark opens an existing entry. Menagerie matches the Tailscale node ID first, then SSH and agent hostnames or addresses. New computers use their Tailscale IP for SSH. Adding a device neither installs an agent nor starts an SSH session.
 
