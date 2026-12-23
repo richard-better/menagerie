@@ -77,6 +77,7 @@ import ScreenKit
   var shouldReadTailnet: Bool {
     showsTailnet || fleet?.machines.values.contains { $0.tailscale != nil } == true
   }
+  @ObservationIgnored var readTailnet: @Sendable () throws -> Tailnet = { try Tailnet.read() }
   private var peerSessions: [TerminalID: TerminalSession] = [:]
   var peerSession: TerminalSession? {
     guard case .peerShell(let id, _) = focus else { return nil }
@@ -379,6 +380,7 @@ import ScreenKit
     guard !started else { return }
     started = true
     Task { await sharing.refresh() }
+    Task { await watchTailnet() }
     Task {
       await reload()
       resumeJobs()

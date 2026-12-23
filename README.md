@@ -43,7 +43,7 @@ With Tailscale installed and connected, click **+ Add** below the machine column
 
 Click **+** on a card to save the device in the fleet file. The first addition creates the usual starter file with this Mac. A checkmark opens an existing entry. Menagerie matches the Tailscale node ID first, then SSH and agent hostnames or addresses. New computers use their Tailscale IP for SSH. Adding a device neither installs an agent nor starts an SSH session.
 
-Menagerie reads local Tailscale status every 15 seconds while the fleet window shows discovery or has saved Tailscale nodes. For devices without an agent, the status badge reflects Tailscale availability. Owner names and photos stay out of the fleet file.
+Menagerie reads local Tailscale status every 15 seconds while it shows discovery or the fleet file has saved Tailscale nodes. For devices without an agent, the status badge reflects Tailscale availability. Owner names and photos stay out of the fleet file.
 
 ## The fleet file
 

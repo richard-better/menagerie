@@ -46,3 +46,26 @@ import Testing
   model.goBack()
   #expect(model.shouldReadTailnet)
 }
+
+@MainActor @Test func tailscaleStatusIsFollowedWithNoWindow() async throws {
+  func inventory(online: Bool) throws -> Tailnet {
+    try Tailnet(
+      data: Data(
+        """
+        {"BackendState":"Running","Peer":{"a":{"ID":"1","HostName":"lab","OS":"linux",
+          "Online":\(online),"TailscaleIPs":["100.70.0.1"]}}}
+        """.utf8))
+  }
+  let model = Model()
+  model.fleet = try Fleet.parse("version: 1\nmachines:\n  lab: { tailscale: '1' }")
+  model.inventory = try inventory(online: true)
+  #expect(model.status("lab") == .online)
+  let after = try inventory(online: false)
+  model.readTailnet = { after }
+  let watch = Task { await model.watchTailnet(every: .milliseconds(5)) }
+  defer { watch.cancel() }
+  for _ in 0..<400 where model.status("lab") != .offline {
+    try await Task.sleep(for: .milliseconds(5))
+  }
+  #expect(model.status("lab") == .offline)
+}

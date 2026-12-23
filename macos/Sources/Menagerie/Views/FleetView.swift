@@ -55,7 +55,7 @@ struct FleetView: View {
       await model.findScreen()
     }
     .task(id: model.shouldReadTailnet ? model.discoveryRevision : nil) {
-      if model.shouldReadTailnet { await model.watchTailnet() }
+      await model.lookAtTailnet()
     }
     .id(model.singleMachine)
     // The terminal and the log run dark up to the top of the window, so the
