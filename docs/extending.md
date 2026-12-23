@@ -149,4 +149,4 @@ Nobody can answer a prompt during a sync: use the tool's flags for that, and kno
 
 ## Examples
 
-[`examples/plugins/certificate`](../examples/plugins/certificate) warns when a site's certificate is about to expire. [`examples/plugins/chezmoi`](../examples/plugins/chezmoi) syncs dotfiles, and [`examples/plugins/compose`](../examples/plugins/compose) a Docker Compose project, timing its work.
+[`examples/plugins/certificate`](../examples/plugins/certificate) warns when a site's certificate is about to expire. [`examples/plugins/chezmoi`](../examples/plugins/chezmoi) syncs dotfiles, and [`examples/plugins/compose`](../examples/plugins/compose) a Docker Compose project, timing its work. [`examples/plugins/nord-exit`](../examples/plugins/nord-exit) shows which country each device leaves from.

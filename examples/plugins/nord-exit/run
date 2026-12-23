@@ -1,0 +1,18 @@
+#!/bin/sh
+# Which country each device leaves from, through a nord-exit gateway on this
+# machine: ./run CHECKOUT
+set -eu
+routes=$("$1/shared" list) || { echo "nord-exit does not answer" >&2; exit 1; }
+# Without Tailscale the rows have addresses for names.
+names=$(tailscale status 2>/dev/null) || names=
+{ printf '%s\n' "$names"; echo --; printf '%s\n' "$routes"; } | awk '
+  $0 == "--" { routes = 1; next }
+  !routes { name[$1] = $2; next }
+  NF == 2 && rows < 8 {
+    label = ($1 in name) ? name[$1] : $1
+    # Both come from other programs: nothing that would end the string.
+    gsub(/[^A-Za-z0-9._-]/, "", label); gsub(/[^A-Za-z -]/, "", $2)
+    printf "%s{\"label\":\"%s\",\"value\":\"%s\"}", (rows++ ? "," : "{\"version\":1,\"max_age_s\":300,\"rows\":["), substr(label, 1, 40), $2
+  }
+  END { print rows ? "]}" : "{\"version\":1,\"max_age_s\":300,\"rows\":[{\"label\":\"NordVPN\",\"value\":\"No devices\"}]}" }
+'

@@ -6,7 +6,7 @@ Status: agreed on 2026-12-22, in progress. Current source is authoritative once 
 
 From any Menagerie app you can see and control every machine you own, over Tailscale. Setting up one device is enough: pairing the iPhone with one Mac brings in the whole fleet. The agent and Nix are optional extras. A machine is useful in Menagerie with only Tailscale and SSH.
 
-In scope: the iPhone app on a real phone, the mesh, Screen, the agent, and the website's downloads. Parked: the NordVPN and Tailscale gateway, which will be an open source project of its own. Menagerie will treat its countries as ordinary Tailscale exits.
+In scope: the iPhone app on a real phone, the mesh, Screen, the agent, and the website's downloads. The NordVPN and Tailscale gateway is a project of its own, nord-exit. It now routes each device behind one exit, so its countries are not exits of their own: `plugins.md` says how Menagerie could show and change them.
 
 ## Rules
 

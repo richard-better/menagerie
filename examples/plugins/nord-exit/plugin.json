@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "run": ["./run", "/home/me/nord-exit"],
+  "every_s": 60,
+  "timeout_s": 20
+}
