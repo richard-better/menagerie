@@ -24,29 +24,29 @@ struct PluginsSection: View {
     }
     Section("Built In") {
       ForEach(model.plugins.filter(\.info.builtIn)) { plugin in
-        PluginRow(
-          plugin: model.live(plugin),
+        Toggle(
           isOn: Binding(
-            get: { plugin.info.on }, set: { on in Task { await model.turn(plugin, on: on) } }))
+            get: { plugin.info.on }, set: { on in Task { await model.turn(plugin, on: on) } })
+        ) {
+          Text("Deployed commit")
+          Text("Finds which commit this Mac runs")
+          if let problem = model.live(plugin).problem {
+            Text(problem).foregroundStyle(Palette.amber)
+          }
+        }
       }
       ForEach(syncs, id: \.id) { sync in
-        LabeledContent {
-        } label: {
-          Text(sync.id)
-          Text("Syncs \(sync.machines.formatted(.list(type: .and)))")
-        }
+        LabeledContent(sync.id, value: "Syncs \(sync.machines.formatted(.list(type: .and)))")
       }
     }
-    ForEach(others, id: \.name) { machine in
+    if !others.isEmpty {
       Section {
-        ForEach(machine.plugins) { PluginRow(plugin: $0, isOn: nil) }
+        ForEach(others, id: \.name) { OtherPlugins(machine: $0.name, plugins: $0.plugins) }
       } header: {
-        Text(machine.name)
+        Text("Other Machines")
       } footer: {
-        if machine.plugins.contains(where: { !$0.on }) {
-          Text("Turn one on there: menagerie-agent --turn-on-plugin and its name says how.")
-            .foregroundStyle(.secondary).textSelection(.enabled)
-        }
+        Text("Turned on and off on the machine itself, with menagerie-agent.")
+          .foregroundStyle(.secondary)
       }
     }
   }
@@ -62,9 +62,10 @@ struct PluginsSection: View {
   private var others: [(name: String, plugins: [CustomReadings.Plugin])] {
     (model.fleet?.order ?? []).compactMap { name in
       guard name != model.localName, let live = model.observations[name], live.freshReport() != nil,
-        let plugins = live.readings?.plugins, !plugins.isEmpty
+        let plugins = live.readings?.plugins, case let own = plugins.filter({ !$0.builtIn }),
+        !own.isEmpty
       else { return nil }
-      return (name, plugins)
+      return (name, own)
     }
   }
   private var guide: URL? { Bundle.main.url(forResource: "extending", withExtension: "md") }

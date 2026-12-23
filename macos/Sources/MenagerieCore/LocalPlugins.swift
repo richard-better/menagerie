@@ -60,6 +60,8 @@ public struct LocalPlugin: Decodable, Sendable, Equatable, Identifiable {
     description = try c.decodeIfPresent(String.self, forKey: .description)
     icon = try c.decodeIfPresent(String.self, forKey: .icon)
   }
+  /// Whether its files make a plugin; `info.problem` says what is wrong if not.
+  public var isUsable: Bool { run != nil || sync != nil || choice != nil }
   /// What to sync with, once it is turned on.
   public var syncPlugin: SyncPlugin? {
     guard info.on, !info.builtIn, let sync, isSet else { return nil }

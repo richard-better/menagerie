@@ -26,7 +26,7 @@ struct PluginSettingField: View {
         ) {
           if value.isEmpty { Text("Choose…").tag("") }
           ForEach(setting.options, id: \.value) { Text($0.label).tag($0.value) }
-        }.labelsHidden().fixedSize()
+        }.labelsHidden().fixedSize().tint(Palette.ink)
       }
     } label: {
       Text(setting.label)

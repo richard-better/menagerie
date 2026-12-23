@@ -23,18 +23,11 @@ struct ChoiceRows: View {
           if subject.option == nil { Text("Not set").tag(String?.none) }
           ForEach(state.list?.options ?? []) { Text($0.label).tag(Optional($0.id)) }
         }
-        .labelsHidden().fixedSize().disabled(state.changing != nil)
+        .labelsHidden().fixedSize().tint(Palette.ink).disabled(state.changing != nil)
       } label: {
         Text(subject.label)
       }
     }
-    if let problem = state.problem {
-      Text(problem).foregroundStyle(Palette.amber).textSelection(.enabled)
-    } else if state.list == nil {
-      Text(state.reading ? "Asking \(plugin.machine)…" : "Not read yet")
-        .foregroundStyle(Palette.muted)
-    } else if subjects.isEmpty {
-      Text("Nothing to choose for").foregroundStyle(Palette.muted)
-    }
+    ChoiceNote(state: state, machine: plugin.machine, isEmpty: subjects.isEmpty)
   }
 }

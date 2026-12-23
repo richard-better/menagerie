@@ -26,7 +26,8 @@ struct SettingsView: View {
             .tag(SettingsPane.plugins)
           ForEach(ownPlugins) { plugin in
             PluginLabel(
-              plugin: plugin, problem: plugin.info.on && model.live(plugin).problem != nil
+              plugin: plugin, problem: plugin.info.on && model.live(plugin).problem != nil,
+              selected: pane == .plugin(plugin.id)
             )
             .tag(SettingsPane.plugin(plugin.id))
           }
@@ -53,13 +54,18 @@ struct SettingsView: View {
         }
       }
       .formStyle(.grouped)
+      // Untinted, as on a machine's page: sage is for the main action. Switches
+      // and the selection have it as the app's accent.
+      .buttonStyle(.glass)
       .navigationTitle(title)
     }
     .task { await model.readPlugins() }
-    .tint(Palette.tint)
     .frame(width: 760, height: 500)
   }
-  private var ownPlugins: [LocalPlugin] { model.plugins.filter { !$0.info.builtIn } }
+  private var ownPlugins: [LocalPlugin] {
+    model.plugins.filter { !$0.info.builtIn }
+      .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+  }
   private var title: String {
     switch pane {
     case .plugins: "Plugins"
@@ -88,7 +94,8 @@ struct SettingsView: View {
     }
     Section {
       LabeledContent("Fleet file") {
-        Text(model.fleetPath).truncationMode(.middle).lineLimit(1).textSelection(.enabled)
+        Text((model.fleetPath as NSString).abbreviatingWithTildeInPath).truncationMode(.middle)
+          .lineLimit(1).textSelection(.enabled)
           .help(model.fleetPath)
       }
       HStack {
