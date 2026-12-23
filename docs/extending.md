@@ -54,23 +54,24 @@ Unknown fields are errors, and all output together stays under 64 KB.
 
 ## Rules
 
-- Only read. A plugin runs unasked, so it must not change the machine.
+- Only read. A plugin runs unasked, so it must not change the machine. Some commands that look like reads do more, such as mounting a disk or starting a service: avoid those.
 - Print no secrets: every device of the owner's can read the rows.
-- When you cannot find out, print the reason to stderr and exit with another status. Never print a guess, and never report `ok` for something you did not check.
+- When you cannot find out, print the reason to stderr and exit with another status. Never print a guess, and never report `ok` for something you did not check. "It never happened" is an answer; "I could not look" is a failure. If the two look alike, fail.
+- Text such as "3 hours ago" stays as printed until the next run. Run often enough for it to stay true, or print a date.
 - Use `attention` sparingly. Something healthy is `ok` with a plain value, with no "OK" or "healthy" in the text.
-- Expect a small environment: no terminal, nobody to answer a prompt, and a short `PATH`. Give full paths to tools outside `/usr/bin` and `/bin`. On macOS, reading Desktop, Documents, Downloads or other apps' data can fail for lack of permission.
+- Expect a small environment: no terminal, nobody to answer a prompt, and a short `PATH`. Give full paths to tools outside `/usr/bin` and `/bin`, and check that an interpreter exists: `/bin/sh` always does, `python3` and `jq` may not. On macOS, reading Desktop, Documents, Downloads or other apps' data can fail for lack of permission.
 - Build JSON with a tool that escapes strings (`jq -n --arg`, Python's `json`) if a value can hold a quote or a backslash.
 
 ## Checking your work
 
     menagerie-agent --check-plugin ~/.config/menagerie/plugins/<id>
 
-It runs the plugin once as the agent does and prints what it said, or what to fix, and exits with status 1 on a problem. In the Mac app the agent is at `Menagerie.app/Contents/MacOS/menagerie-agent`.
+It runs the plugin once and prints what it said, or what to fix, and exits with status 1 on a problem. The folder can be anywhere, so you can check copies. A check runs with your terminal's permissions, which on macOS can be more than the agent has: only step 4 below proves that the agent can read what the plugin reads. In the Mac app the agent is at `Menagerie.app/Contents/MacOS/menagerie-agent`.
 
 You are done when:
 
 1. The check passes, and its values match what you find by hand.
-2. You have made it fail on purpose, for example with a host that does not exist, and the check gives a reason the owner would understand.
+2. You have made it fail on purpose, in a copy of the folder whose `run` arguments name a host or a file that does not exist, and the check gives a reason the owner would understand.
 3. You have made the `attention` case happen, or shown how it would.
 4. The running agent lists it: `curl -s http://localhost:9184/readings`.
 
