@@ -11,7 +11,6 @@ struct PluginSettings: View {
       PluginSettingField(setting: setting, value: plugin.values[setting.name] ?? "") { value in
         Task { await model.set(plugin, setting.name, to: value) }
       }
-      .padding(.leading, 16)
     }
   }
 }

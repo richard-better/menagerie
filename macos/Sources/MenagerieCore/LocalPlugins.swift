@@ -3,7 +3,9 @@ import Foundation
 
 /// A plugin in this Mac's folder, or the agent's own.
 public struct LocalPlugin: Decodable, Sendable, Equatable, Identifiable {
-  enum CodingKeys: String, CodingKey { case digest, run, sync, scripts, settings, values }
+  enum CodingKeys: String, CodingKey {
+    case digest, run, sync, scripts, settings, values, title, description, icon
+  }
   /// Something the plugin lets its owner set.
   public struct Setting: Decodable, Sendable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey {
@@ -27,6 +29,11 @@ public struct LocalPlugin: Decodable, Sendable, Equatable, Identifiable {
   /// What they are now, with the defaults for those not set.
   public var values: [String: String]
   public var id: String { info.id }
+  /// How it presents itself; its folder's name when it does not.
+  public var title: String
+  public var description: String?
+  /// The name of an SF Symbol, which need not exist.
+  public var icon: String?
   public init(from decoder: any Decoder) throws {
     info = try CustomReadings.Plugin(from: decoder)
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -36,6 +43,9 @@ public struct LocalPlugin: Decodable, Sendable, Equatable, Identifiable {
     scripts = try c.decode([String: String].self, forKey: .scripts)
     settings = try c.decode([Setting].self, forKey: .settings)
     values = try c.decode([String: String].self, forKey: .values)
+    title = try c.decodeIfPresent(String.self, forKey: .title) ?? info.id
+    description = try c.decodeIfPresent(String.self, forKey: .description)
+    icon = try c.decodeIfPresent(String.self, forKey: .icon)
   }
   /// What to sync with, once it is turned on.
   public var syncPlugin: SyncPlugin? {

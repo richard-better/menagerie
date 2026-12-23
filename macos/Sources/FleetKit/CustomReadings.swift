@@ -76,8 +76,11 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
 
   /// The rows to show. One out of date asks for attention whatever it says,
   /// since the script that wrote it may have stopped.
-  public var lines: [Line] {
+  public var lines: [Line] { lines(of: nil) }
+  /// Those of one plugin.
+  public func lines(of id: String?) -> [Line] {
     readings.prefix(Self.maximumReadings).enumerated().flatMap { place, reading -> [Line] in
+      if let id, reading.id != id { return [] }
       if let problem = reading.problem {
         return [
           Line(

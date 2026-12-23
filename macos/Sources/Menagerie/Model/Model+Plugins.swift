@@ -19,6 +19,31 @@ extension Model {
       (try? RebuildScript.steps(action, plugin: RebuildScript.plugin(sync, from: syncPlugins)))
       != nil
   }
+  /// This Mac in the fleet.
+  var localName: String? {
+    fleet?.order.first { name in
+      fleet?.machines[name].map { Deployment.isLocal(name, $0) } ?? false
+    }
+  }
+  var localReport: LiveReport? { localName.flatMap { observations[$0] } }
+  /// The plugin with how it is doing, which the running agent knows.
+  func live(_ plugin: LocalPlugin) -> CustomReadings.Plugin {
+    var info = plugin.info
+    guard info.on, info.runs else { return info }
+    // Settings turns it on for whichever agent runs here, which can be one that
+    // Home Manager installed and that knows nothing of plugins.
+    guard let live = localReport, live.freshReport() != nil else {
+      info.problem = info.problem ?? "No agent is running on this Mac, so it does not run."
+      return info
+    }
+    guard let running = live.readings?.plugins else {
+      info.problem =
+        info.problem ?? "The agent running on this Mac is too old for plugins, so it does not run."
+      return info
+    }
+    info.problem = info.problem ?? running.first { $0.id == plugin.id }?.problem
+    return info
+  }
   /// Reads this Mac's plugins again. One that cannot be read leaves none on:
   /// what is approved is not guessed at.
   func readPlugins() async {

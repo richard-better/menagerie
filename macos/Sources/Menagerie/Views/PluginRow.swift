@@ -27,14 +27,17 @@ struct PluginRow: View {
     }
   }
   private var does: String {
-    let every = plugin.everyS.map {
+    [
+      plugin.builtIn && isOn == nil ? "Built in" : nil, Self.schedule(plugin),
+      plugin.syncs ? "Syncs machines" : nil,
+    ].compactMap(\.self).joined(separator: " · ")
+  }
+  /// When the agent runs it, if it does.
+  static func schedule(_ plugin: CustomReadings.Plugin) -> String? {
+    plugin.everyS.map {
       "Every "
         + Duration.seconds(Int64(min($0, 31_536_000))).formatted(
           .units(allowed: [.days, .hours, .minutes, .seconds], width: .wide))
-    }
-    return [
-      plugin.builtIn ? "Built in" : nil, every ?? (plugin.stays ? "Stays running" : nil),
-      plugin.syncs ? "Syncs machines" : nil,
-    ].compactMap(\.self).joined(separator: " · ")
+    } ?? (plugin.stays ? "Stays running" : nil)
   }
 }

@@ -165,3 +165,10 @@ private let tangled = [
   path.roundingDiagonals().forEach(record)
   #expect(kinds == ["move", "line", "curve"])
 }
+
+@Test func aPageOfSettingsIsRememberedByName() {
+  for pane in SettingsPane.general + [.plugins, .plugin("nord-exit")] {
+    #expect(SettingsPane(rawValue: pane.rawValue) == pane)
+  }
+  #expect(SettingsPane(rawValue: "gone") == nil)
+}

@@ -8,7 +8,7 @@ struct SettingsView: View {
   @AppStorage("settingsPane") private var pane = SettingsPane.fleet
   @Environment(\.openWindow) private var openWindow
   private var panes: [SettingsPane] {
-    SettingsPane.allCases.filter { pane in
+    SettingsPane.general.filter { pane in
       switch pane {
       case .agent: model.sharing.agent != nil
       // An iPhone follows a fleet file.
@@ -19,8 +19,16 @@ struct SettingsView: View {
   }
   var body: some View {
     NavigationSplitView(columnVisibility: .constant(.all)) {
-      List(panes, selection: Binding(get: { pane }, set: { pane = $0 ?? pane })) { pane in
-        Label(pane.title, systemImage: pane.icon)
+      List(selection: Binding(get: { pane }, set: { pane = $0 ?? pane })) {
+        ForEach(panes) { Label($0.title, systemImage: $0.icon) }
+        Section("Plugins") {
+          Label(SettingsPane.plugins.title, systemImage: SettingsPane.plugins.icon)
+            .tag(SettingsPane.plugins)
+          ForEach(ownPlugins) { plugin in
+            PluginLabel(plugin: plugin, problem: model.live(plugin).problem != nil)
+              .tag(SettingsPane.plugin(plugin.id))
+          }
+        }
       }
       .navigationSplitViewColumnWidth(190)
       .toolbar(removing: .sidebarToggle)
@@ -30,15 +38,31 @@ struct SettingsView: View {
         case .fleet: fleet
         case .agent: AgentSection(sharing: model.sharing)
         case .iPhones: PhonesSection(model: model)
-        case .plugins: PluginsSection(model: model)
         case .terminal: terminal
+        case .plugins: PluginsSection(model: model)
+        case .plugin(let id):
+          if let plugin = ownPlugins.first(where: { $0.id == id }) {
+            PluginPage(model: model, plugin: plugin).id(id)
+          } else {
+            // Its folder is gone.
+            PluginsSection(model: model)
+          }
         }
       }
       .formStyle(.grouped)
-      .navigationTitle(pane.title)
+      .navigationTitle(title)
     }
+    .task { await model.readPlugins() }
     .tint(Palette.tint)
     .frame(width: 720, height: 460)
+  }
+  private var ownPlugins: [LocalPlugin] { model.plugins.filter { !$0.info.builtIn } }
+  private var title: String {
+    switch pane {
+    case .plugins: "Plugins"
+    case .plugin(let id): ownPlugins.first { $0.id == id }?.title ?? "Plugins"
+    default: pane.title
+    }
   }
   @ViewBuilder private var fleet: some View {
     Section {
