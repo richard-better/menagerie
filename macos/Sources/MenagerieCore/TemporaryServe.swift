@@ -17,6 +17,7 @@ public final class TemporaryServe: Sendable {
     let process = Process()
     self.process = process
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.environment = Tailnet.environment
     // Tailscale serves until it is stopped, and would outlive an app that
     // crashed. The shell stops it once the app's end of the pipe closes, and
     // what it started with it: the client may be a wrapper script.

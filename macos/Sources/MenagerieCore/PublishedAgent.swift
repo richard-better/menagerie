@@ -76,9 +76,6 @@ public struct PublishedAgent: Sendable {
   private static func tailscale(
     _ arguments: [String], output: @Sendable (String) -> Void = { _ in }
   ) throws -> CommandResult {
-    guard let executable = Tailnet.executable else {
-      throw FleetError("Install Tailscale on this Mac.")
-    }
-    return try Runner.run(Command(executable, arguments, timeout: 10), output: output)
+    try Runner.run(Tailnet.command(arguments, timeout: 10), output: output)
   }
 }

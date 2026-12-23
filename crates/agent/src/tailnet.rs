@@ -44,7 +44,7 @@ pub struct Tailnet {
 impl Tailnet {
     pub fn read() -> Result<Self, String> {
         let executable = executable().ok_or("Tailscale is not installed")?;
-        let mut child = Command::new(executable)
+        let mut child = client(executable)
             .args(["status", "--json"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -148,6 +148,14 @@ pub fn in_tailscale_range(address: IpAddr) -> bool {
 /// the Home Assistant add-on, has none, though its host may be on a tailnet.
 pub fn is_installed() -> bool {
     executable().is_some()
+}
+
+/// The Mac app's own binary is its command line only when told so: under
+/// launchd, without a shell's variables, it would try to open its window.
+fn client(executable: PathBuf) -> Command {
+    let mut command = Command::new(executable);
+    command.env("TAILSCALE_BE_CLI", "1");
+    command
 }
 
 /// A service manager's `PATH` often lacks the client, so look where the
@@ -300,6 +308,13 @@ pub mod tests {
             tailnet.owner("100.64.0.2".parse().unwrap()),
             Some(Owner::Other)
         );
+    }
+
+    #[test]
+    fn the_client_is_told_to_be_a_command_line() {
+        let command = client("tailscale".into());
+        let set: Vec<_> = command.get_envs().collect();
+        assert_eq!(set, [("TAILSCALE_BE_CLI".as_ref(), Some("1".as_ref()))]);
     }
 
     #[test]

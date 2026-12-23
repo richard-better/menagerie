@@ -112,3 +112,14 @@ private func devices() throws -> [Tailnet.Peer] {
           id: 2, name: "Sam",
           photo: URL(string: "https://lh3.googleusercontent.com/avatar"))))
 }
+
+/// Tailscale's app binary opens its window instead when it has none of a
+/// shell's variables.
+@Test func tailscaleIsAlwaysToldToBeACommandLine() throws {
+  #expect(Tailnet.environment["TAILSCALE_BE_CLI"] == "1")
+  #expect(Tailnet.environment["PATH"] == ProcessInfo.processInfo.environment["PATH"])
+  if Tailnet.executable != nil {
+    let command = try Tailnet.command(["status"], timeout: 5)
+    #expect(command.environment?["TAILSCALE_BE_CLI"] == "1")
+  }
+}

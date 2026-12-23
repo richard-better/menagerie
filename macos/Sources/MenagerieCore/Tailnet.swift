@@ -77,9 +77,20 @@ public struct Tailnet: Sendable {
     (peers + [me].compactMap(\.self)).first { $0.addresses.contains(address) }
   }
 
-  public static func read() throws -> Self {
+  /// The app's own binary is its command line only when told so: without a
+  /// shell's variables, as from the Dock, it would try to open its window.
+  static var environment: [String: String] {
+    ProcessInfo.processInfo.environment.merging(["TAILSCALE_BE_CLI": "1"]) { $1 }
+  }
+  static func command(_ arguments: [String], timeout: TimeInterval) throws -> Command {
     guard let executable else { throw FleetError("Install Tailscale on this Mac.") }
-    let result = try Runner.run(Command(executable, ["status", "--json"], timeout: 5))
+    var command = Command(executable, arguments, timeout: timeout)
+    command.environment = environment
+    return command
+  }
+
+  public static func read() throws -> Self {
+    let result = try Runner.run(command(["status", "--json"], timeout: 5))
     guard result.status == 0 else { throw FleetError("Open Tailscale and check your connection.") }
     return try Self(data: Data(result.output.utf8))
   }
