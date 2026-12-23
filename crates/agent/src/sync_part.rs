@@ -63,6 +63,9 @@ impl Sync {
             if !name.starts_with("./") || scripts.contains_key(name) {
                 continue;
             }
+            if !crate::approvals::stays_inside(Path::new(name)) {
+                return Err(format!("{name} is outside the plugin's folder"));
+            }
             let (path, found) = super::plugins::trusted(&folder.join(name))?;
             if !found.is_file() || found.len() > MAX_SCRIPT {
                 return Err(format!("{name} must be a script of at most 64 KB"));
@@ -122,6 +125,7 @@ mod tests {
             (r#"{"apply":[["a","{generation}"]]}"#, "only rollback"),
             (r#"{"apply":[["a","b\nc"]]}"#, "line break"),
             (r#"{"apply":[["./a"]]}"#, "nonexistent"),
+            (r#"{"apply":[["./../a"]]}"#, "outside"),
         ] {
             let problem = sync(text).scripts(folder).unwrap_err();
             assert!(problem.contains(says), "{text}: {problem}");

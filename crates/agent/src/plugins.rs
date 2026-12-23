@@ -23,7 +23,7 @@ use anyhow::Context;
 use menagerie_protocol::{CustomReading, PluginInfo, Probe, Revision};
 use serde::{Deserialize, Serialize};
 
-use crate::approvals::{Approvals, fingerprint};
+use crate::approvals::{Approvals, fingerprint, stays_inside};
 use crate::document::{self, Document};
 use crate::snapshot::{Shared, now_ms};
 use crate::sync_part::Sync;
@@ -508,6 +508,15 @@ impl Plugin {
         let Some(program) = run.first_mut() else {
             return Err("plugin.json: run names no program".into());
         };
+        // What is approved is the plugin's folder and the names of programs
+        // elsewhere, which are updated on their own.
+        let own = program.starts_with(".");
+        if program.is_relative() && !stays_inside(program) {
+            return Err(format!(
+                "{} is outside the plugin's folder",
+                program.display()
+            ));
+        }
         // A bare name is looked up in the agent's own PATH.
         if program.components().count() > 1 {
             let (file, found) = trusted(&folder.join(&*program))?;
@@ -519,9 +528,18 @@ impl Plugin {
         }
         // A script given to an interpreter runs just the same.
         for argument in &mut run[1..] {
-            if folder.join(&*argument).is_file() {
-                *argument = trusted(&folder.join(&*argument))?.0;
+            if !folder.join(&*argument).is_file() {
+                continue;
             }
+            let (file, found) = trusted(&folder.join(&*argument))?;
+            let covered = argument.is_relative() && stays_inside(argument);
+            if !own && !covered && found.uid() != 0 {
+                return Err(format!(
+                    "{} is outside the plugin's folder, so a change to it would go unseen",
+                    argument.display()
+                ));
+            }
+            *argument = file;
         }
         if manifest
             .every_s
@@ -937,6 +955,30 @@ mod tests {
         let loaded = load(&folder).unwrap();
         std::fs::write(folder.join("helper"), "new").unwrap();
         assert!(Process::start(&loaded).err().unwrap().contains("changed"));
+    }
+
+    #[test]
+    fn a_plugins_own_files_are_in_its_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("script");
+        std::fs::write(&script, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&script, PermissionsExt::from_mode(0o755)).unwrap();
+        let elsewhere = script.display();
+        let outside = [
+            r#"["./../script"]"#.to_owned(),
+            r#"["../script"]"#.to_owned(),
+            r#"["/bin/sh","../script"]"#.to_owned(),
+            format!(r#"["/bin/sh","{elsewhere}"]"#),
+        ];
+        for (index, run) in outside.iter().enumerate() {
+            let manifest = format!(r#"{{"version":1,"run":{run},"every_s":60}}"#);
+            let folder = plugin(dir.path(), &format!("p{index}"), &manifest, "");
+            assert!(finish(&folder).unwrap_err().contains("outside"), "{run}");
+        }
+        // Data for the plugin's own program may be anywhere.
+        let manifest = format!(r#"{{"version":1,"run":["./run","{elsewhere}"],"every_s":60}}"#);
+        let folder = plugin(dir.path(), "reads", &manifest, "#!/bin/sh\n");
+        assert!(finish(&folder).is_ok());
     }
 
     #[test]

@@ -83,6 +83,25 @@ pub fn fingerprint(folder: &Path) -> Result<String, String> {
     Ok(all.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// Whether this is what Finder leaves when someone looks at the folder, by how
+/// such a file starts. No script does.
+fn finders(path: &Path) -> bool {
+    let mut start = [0; 8];
+    std::fs::symlink_metadata(path).is_ok_and(|found| found.is_file())
+        && std::fs::File::open(path)
+            .and_then(|mut file| file.read_exact(&mut start))
+            .is_ok()
+        && start == *b"\0\0\0\x01Bud1"
+}
+
+/// Whether a relative `path` stays in the folder it is relative to, whose files
+/// the fingerprint covers.
+pub fn stays_inside(path: &Path) -> bool {
+    use std::path::Component;
+    path.components()
+        .all(|part| matches!(part, Component::CurDir | Component::Normal(_)))
+}
+
 fn list(root: &Path, folder: &Path, depth: usize, files: &mut Vec<PathBuf>) -> Result<(), String> {
     let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
     if depth > MAX_DEPTH {
@@ -90,8 +109,7 @@ fn list(root: &Path, folder: &Path, depth: usize, files: &mut Vec<PathBuf>) -> R
     }
     for entry in std::fs::read_dir(folder).map_err(failed)? {
         let path = entry.map_err(failed)?.path();
-        // Finder leaves these when someone looks at the folder.
-        if path.file_name().is_some_and(|name| name == ".DS_Store") {
+        if path.file_name().is_some_and(|name| name == ".DS_Store") && finders(&path) {
             continue;
         }
         // Through links, which is how Home Manager puts files there.
@@ -123,8 +141,11 @@ mod tests {
         std::fs::write(path("lib/more"), "two").unwrap();
         let print = || fingerprint(dir.path()).unwrap();
         let first = print();
-        std::fs::write(path(".DS_Store"), "looked").unwrap();
+        std::fs::write(path(".DS_Store"), b"\0\0\0\x01Bud1\0").unwrap();
         assert_eq!(print(), first);
+        std::fs::write(path(".DS_Store"), "echo not Finder's").unwrap();
+        assert_ne!(print(), first);
+        std::fs::remove_file(path(".DS_Store")).unwrap();
 
         std::fs::write(path("lib/more"), "three").unwrap();
         let edited = print();
