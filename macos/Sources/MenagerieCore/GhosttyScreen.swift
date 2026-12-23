@@ -162,7 +162,7 @@ public enum TerminalInput {
   }
   public static func paste(_ text: String, bracketed: Bool) -> Data {
     guard pasteRejection(text) == nil else { return Data() }
-    let safe = bracketed ? text.replacingOccurrences(of: "\u{1b}", with: "") : text
+    let safe = bracketed ? replacing("\u{1b}", in: text, with: "") : text
     let bytes = Array(safe.utf8)
     return bracketed
       ? Data(Array("\u{1b}[200~".utf8) + bytes + Array("\u{1b}[201~".utf8)) : Data(bytes)

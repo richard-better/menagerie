@@ -78,3 +78,12 @@ private func listing(_ options: String, _ subjects: String) -> String {
   }
   #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "x").path))
 }
+
+/// An apostrophe that carries an accent is one character to Swift, and still an
+/// apostrophe to a shell.
+@Test func quotingHoldsWhateverAnApostropheCarries() throws {
+  for text in ["'\u{301}; echo out #", "a'b", "'", "\u{200d}'\u{200d}", "'\u{fe0f}$(echo out)'"] {
+    let result = try Runner.run(Command("/bin/sh", ["-c", "printf %s " + shellQuote(text)]))
+    #expect(Array(result.output.utf8) == Array(text.utf8))
+  }
+}

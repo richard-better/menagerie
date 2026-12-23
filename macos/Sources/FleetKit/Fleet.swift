@@ -197,7 +197,7 @@ public struct Fleet: Sendable, Equatable {
   /// A first fleet file: this Mac alone, with what else a fleet holds as comments.
   public static func starter(hostname: String) -> String {
     let plain = hostname.wholeMatch(of: /[A-Za-z][A-Za-z0-9-]*/) != nil
-    let name = plain ? hostname : "'" + hostname.replacingOccurrences(of: "'", with: "''") + "'"
+    let name = plain ? hostname : "'" + replacing("'", in: hostname, with: "''") + "'"
     return """
       # Menagerie's fleet file. The app reads it again whenever you save it.
       # The README describes every field and how to install the agent:
