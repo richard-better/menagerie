@@ -1,5 +1,8 @@
 {
   "version": 1,
+  "title": "Docker Compose",
+  "description": "Brings a Compose project up to date",
+  "icon": "shippingbox",
   "sync": {
     "apply": [["./apply.sh"]]
   }

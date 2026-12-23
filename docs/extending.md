@@ -34,6 +34,9 @@ A new plugin is off until its owner turns it on, on that machine: in the Mac app
 | `every_s` | How often to run it, from 10. Leave it out for a program that stays running. |
 | `timeout_s` | How long a run may take, 1 to 600. Default 30. |
 | `sync` | How to sync machines, instead of `run`. For both, write two plugins. |
+| `title` | Its name in Menagerie's Settings, where it has a page of its own. Up to 40 characters; the folder's name without it. |
+| `description` | One line on what it is for, up to 120 characters |
+| `icon` | The name of an SF Symbol, such as `lock.shield` |
 | `settings` | What the owner can set, such as a host or a folder. See [Settings](#settings). |
 
 The checker refuses fields it does not know. An older agent leaves them out and says so in Settings, except in `sync`, where it refuses the plugin.

@@ -534,8 +534,8 @@ def plugin(id, every=None, built_in=False, problem=None):
 READINGS = {
     "studio": {
         "version": 1,
-        "readings": [reading("time-machine", "Time Machine", "2 hours ago")],
-        "plugins": [plugin("commit", built_in=True), plugin("time-machine", HOUR)],
+        "readings": [reading("certificate", "Certificate", "until 22 February")],
+        "plugins": [plugin("commit", built_in=True), plugin("certificate", HOUR)],
     },
     "homeserver": {
         "version": 1,

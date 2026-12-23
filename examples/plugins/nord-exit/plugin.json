@@ -1,5 +1,8 @@
 {
   "version": 1,
+  "title": "NordVPN",
+  "description": "Shows which country each device leaves from",
+  "icon": "globe.europe.africa",
   "run": ["./run", "{settings.checkout}"],
   "every_s": 60,
   "timeout_s": 20,

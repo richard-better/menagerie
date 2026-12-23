@@ -1,5 +1,8 @@
 {
   "version": 1,
+  "title": "Certificate",
+  "description": "Warns before a site’s certificate expires",
+  "icon": "lock.shield",
   "run": ["./run", "{settings.host}", "{settings.port}"],
   "every_s": 3600,
   "timeout_s": 20,

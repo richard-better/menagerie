@@ -1,5 +1,8 @@
 {
   "version": 1,
+  "title": "chezmoi",
+  "description": "Syncs dotfiles from the fleet’s repository",
+  "icon": "house",
   "sync": {
     "apply": [["chezmoi", "apply", "--source", "{repo}", "--no-tty", "--force"]]
   }
