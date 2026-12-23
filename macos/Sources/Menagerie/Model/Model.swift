@@ -561,7 +561,7 @@ import ScreenKit
       })
   }
   /// Keeps the job's log and result up to date while `work` runs.
-  private func track(_ name: String, _ job: Job, work: () async throws -> Void) async {
+  private func track(_ job: Job, work: () async throws -> Void) async {
     let logUpdates = Task {
       while job.running {
         job.text = job.output.text
@@ -570,13 +570,11 @@ import ScreenKit
         try? await Task.sleep(for: .milliseconds(200))
       }
     }
-    var failure: String?
     do {
       try await work()
       job.result = "Succeeded"
     } catch {
-      failure = String(describing: error)
-      job.result = failure
+      job.result = String(describing: error)
     }
     job.running = false
     job.ended = .now
@@ -585,8 +583,13 @@ import ScreenKit
     job.output.finish()
     job.text = job.output.text
     job.trace = job.output.trace
+  }
+  /// Says that a job ended, once nothing else waits to be done for it: the
+  /// first time, macOS asks whether Menagerie may, and that can stay unanswered.
+  private func notify(_ name: String, _ job: Job) async {
     // A job left running as the app quits has not finished.
     guard !job.cancel.isLeaving else { return }
+    let failure = job.result == "Succeeded" ? nil : job.result
     await notifications.completed(machine: name, action: job.action, failure: failure)
   }
   @discardableResult func deploy(
@@ -628,7 +631,7 @@ import ScreenKit
       }
     return Task {
       var paths: Set<String> = []
-      await track(name, job) {
+      await track(job) {
         if local {
           defer { resolvingCheckout = false }
           guard let claimed = await claim(steps.flatMap(\.checkouts), cancel: job.cancel) else {
@@ -641,6 +644,7 @@ import ScreenKit
       mutatingCheckouts.subtract(paths)
       await poll()
       keepTrace(name, job)
+      await notify(name, job)
     }
   }
   /// Saves a finished job's trace, with the generation a successful build
@@ -700,9 +704,10 @@ import ScreenKit
     let observer = observer(name, job)
     let following = following
     return Task {
-      await track(name, job) { try await following(record.job, job.cancel, job.output, observer) }
+      await track(job) { try await following(record.job, job.cancel, job.output, observer) }
       await poll()
       keepTrace(name, job)
+      await notify(name, job)
     }
   }
   func loadChanges() {

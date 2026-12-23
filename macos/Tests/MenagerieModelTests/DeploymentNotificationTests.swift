@@ -80,3 +80,33 @@ func deploymentCompletionNotifiesForSyncAndRollback(fails: Bool) async throws {
   #expect(model.jobs["test"]?.signIn == nil)
   #expect(model.jobs["test"]?.result == "Succeeded")
 }
+
+@MainActor @Test func aJobIsKeptWhileMacOSStillAsksAboutNotifications() async throws {
+  let repo = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: repo) }
+  _ = try Runner.git(repo.path, ["init", "-q", "-b", "main"])
+  let (answer, answered) = AsyncStream<Void>.makeStream()
+  var keptBeforeAsking = false
+  var model: Model?
+  let notifications = DeploymentNotifications(
+    requestAuthorization: {
+      keptBeforeAsking = model?.traceRecords.count == 1
+      for await _ in answer {}
+      return false
+    }, post: { _ in })
+  model = Model(notifications: notifications)
+  model?.fleet = try Fleet.parse(
+    "version: 1\nmachines: {test: {agent: 'http://127.0.0.1:1', sync: {preset: nix-darwin, repo: '\(repo.path)'}}}"
+  )
+  let pending = model?.deploy("test", action: .sync) { _, _, buffer in
+    buffer.append("▸ Switch this Mac\n")
+  }
+  // Someone answers in the end, whether or not the job waited for it.
+  Task {
+    try? await Task.sleep(for: .seconds(2))
+    answered.finish()
+  }
+  await pending?.value
+  #expect(keptBeforeAsking)
+}
