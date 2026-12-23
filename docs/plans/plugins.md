@@ -69,14 +69,15 @@ Something a machine can be asked to set for one of several subjects, from a list
 
 It is not a general button. An action with no state to read back, such as restarting a service, is a different shape, and should wait for a plugin that needs it.
 
-## Open questions
+## Decided
 
-1. **The iPhone.** The owner's plugins are on the Mac, so the phone could not make a choice. An approved plugin could travel with the sealed fleet file, which already carries commands. That is worth it for choices, and would let the phone sync with them too.
-2. **Settings per plugin.** `nord-exit` needs the path of its checkout, and changing it in `plugin.json` asks for approval again. Values kept apart from the approved files would fix that. They still reach a command, so they must stay single arguments, and the approval should name them.
+**The iPhone** is to make choices too, and to sync with the owner's plugins (agreed on 2026-12-23). An approved plugin travels with the sealed fleet file, which already carries commands, along with its settings. The Mac's agent adds only those turned on there when the phone asks, so turning one off on the Mac takes it from the phone.
+
+**Settings per plugin** are built: declared in the approved files, with the values kept apart.
 
 ## Order
 
 1. nord-exit: approve the node, test it live, then DNS per country and starting after a reboot.
-2. Settings per plugin.
+2. Settings per plugin (done).
 3. Choices on the Mac, with nord-exit as the first.
 4. The same on the iPhone.

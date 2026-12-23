@@ -1,6 +1,10 @@
 {
   "version": 1,
-  "run": ["./run", "example.com", "443"],
+  "run": ["./run", "{settings.host}", "{settings.port}"],
   "every_s": 3600,
-  "timeout_s": 20
+  "timeout_s": 20,
+  "settings": [
+    {"name": "host", "label": "Host", "help": "The site whose certificate to watch"},
+    {"name": "port", "label": "Port", "default": "443"}
+  ]
 }

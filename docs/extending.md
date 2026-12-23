@@ -34,11 +34,41 @@ A new plugin is off until its owner turns it on, on that machine: in the Mac app
 | `every_s` | How often to run it, from 10. Leave it out for a program that stays running. |
 | `timeout_s` | How long a run may take, 1 to 600. Default 30. |
 | `sync` | How to sync machines, instead of `run`. For both, write two plugins. |
+| `settings` | What the owner can set, such as a host or a folder. See [Settings](#settings). |
 
 The checker refuses fields it does not know. An older agent leaves them out and says so in Settings, except in `sync`, where it refuses the plugin.
 
 - **With `every_s`**, the program prints one document and exits with status 0. Prefer this.
 - **Without it**, the program stays running and prints one document per line, flushed, whenever it has news. It is started again if it stops. Use this only when starting is expensive.
+
+## Settings
+
+Anything the owner may want to change belongs in a setting, not in `run` itself: they can change a setting without having to approve the plugin again.
+
+```json
+{
+  "version": 1,
+  "run": ["./run", "{settings.host}", "{settings.port}"],
+  "every_s": 3600,
+  "settings": [
+    { "name": "host", "label": "Host", "help": "The site to look at" },
+    { "name": "port", "label": "Port", "default": "443" }
+  ]
+}
+```
+
+| Field | |
+| --- | --- |
+| `name` | What the arguments call it, as `{settings.name}`: `a-z`, `0-9` and `-` |
+| `label` | What Menagerie's Settings calls it, up to 40 characters |
+| `help` | Optional: a line under it, up to 120 characters |
+| `default` | Without one, the plugin waits until the owner gives a value |
+
+Up to 8. They work in the arguments of `run` and of the commands in `sync`, not as the program to run. A value is text of up to 200 characters on one line that does not start with `-`. It arrives as a part of one argument, whatever is in it. In a script, quote it (`"$1"`), and never pass it to `eval` or `sh -c`.
+
+Settings are not for secrets: they are kept in plain text. Have the plugin read a secret from where the owner already keeps it.
+
+The owner changes them in the Mac app's Settings, or with `menagerie-agent --set-plugin <id> <setting> <value>`.
 
 ## The document
 
@@ -79,7 +109,7 @@ These are for `run`.
 
     menagerie-agent --check-plugin ~/.config/menagerie/plugins/<id>
 
-It runs the plugin once and prints what it said, or what to fix, and exits with status 1 on a problem. The folder can be anywhere, so you can check copies. A check runs with your terminal's permissions, which on macOS can be more than the agent has: only the running agent, once the plugin is on, proves that it can read the same. In the Mac app the agent is at `Menagerie.app/Contents/MacOS/menagerie-agent`.
+Give settings after the folder, such as `host=example.com port=8443`. It runs the plugin once and prints what it said, or what to fix, and exits with status 1 on a problem. The folder can be anywhere, so you can check copies. A check runs with your terminal's permissions, which on macOS can be more than the agent has: only the running agent, once the plugin is on, proves that it can read the same. In the Mac app the agent is at `Menagerie.app/Contents/MacOS/menagerie-agent`.
 
 You are done when:
 
