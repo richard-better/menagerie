@@ -8,11 +8,10 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use menagerie_protocol::{AgentInfo, Millis, Probe, Probes, Sample, Status, VERSION};
+use menagerie_protocol::{AgentInfo, Millis, Probe, Probes, Revision, Sample, Status, VERSION};
 use sysinfo::System;
 
 use crate::probes;
-use crate::revision::{self, Roots};
 
 const HISTORY_EVERY: Duration = Duration::from_secs(60);
 /// 24 hours of one-minute samples.
@@ -60,6 +59,11 @@ impl Shared {
         }
     }
 
+    /// What the plugins say the machine runs.
+    pub fn set_revision(&self, revision: Probe<Revision>) {
+        self.update(|s| s.probes.revision = revision);
+    }
+
     fn update(&self, f: impl FnOnce(&mut Snapshot)) {
         let mut snapshot = self.0.lock().unwrap_or_else(|e| e.into_inner());
         f(&mut snapshot);
@@ -104,35 +108,30 @@ enum Kind {
     Disk,
     Battery,
     Temperature,
-    Revision,
     System,
     History,
 }
 
-const SCHEDULE: [(Kind, Duration); 8] = [
+const SCHEDULE: [(Kind, Duration); 7] = [
     (Kind::Load, Duration::from_secs(5)),
     (Kind::Memory, Duration::from_secs(5)),
     (Kind::Disk, Duration::from_secs(300)),
     (Kind::Battery, Duration::from_secs(30)),
     (Kind::Temperature, Duration::from_secs(30)),
-    // Reading two small files; cheap enough to catch a switch within seconds.
-    (Kind::Revision, Duration::from_secs(10)),
     (Kind::System, Duration::from_secs(60)),
     (Kind::History, HISTORY_EVERY),
 ];
 
 pub struct Prober {
     shared: Shared,
-    roots: Roots,
     /// Kept between runs: sysinfo refreshes memory figures in place.
     system: Result<System, String>,
 }
 
 impl Prober {
-    pub fn new(shared: Shared, roots: Roots) -> Self {
+    pub fn new(shared: Shared) -> Self {
         Self {
             shared,
-            roots,
             system: System::new().map_err(|e| e.to_string()),
         }
     }
@@ -164,11 +163,6 @@ impl Prober {
                 let r = probes::temperature();
                 self.shared
                     .update(|s| record_optional(&mut s.probes.temperature, every, r));
-            }
-            Kind::Revision => {
-                let r = revision::read(&self.roots);
-                self.shared
-                    .update(|s| record_optional(&mut s.probes.revision, every, r));
             }
             Kind::System => {
                 let r = probes::system_info();
@@ -250,25 +244,14 @@ mod tests {
 
     #[test]
     fn a_full_run_fills_the_always_available_probes() {
-        let dir = std::env::temp_dir();
         let shared = Shared::new();
-        let mut prober = Prober::new(
-            shared.clone(),
-            Roots {
-                current_system: dir.join("menagerie-no-such-system"),
-                system_profile: dir.join("menagerie-no-such-profile"),
-                home: None,
-                store: dir.join("menagerie-no-such-store"),
-            },
-        );
+        let mut prober = Prober::new(shared.clone());
         prober.run_all();
         let status = shared.status();
         assert!(status.probes.load.value.is_some());
         assert!(status.probes.memory.value.is_some());
         assert!(status.probes.disk.value.is_some());
         assert!(status.probes.system.value.is_some());
-        assert_eq!(status.probes.revision.value, None);
-        assert!(status.probes.revision.error.is_none());
         assert_eq!(status.load_history.len(), 1);
     }
 }

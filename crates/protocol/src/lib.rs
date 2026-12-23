@@ -181,6 +181,8 @@ pub enum RevisionSource {
     NixDarwin,
     Nixos,
     HomeManager,
+    /// A plugin of the owner's, for a machine Nix does not configure.
+    Plugin,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -237,6 +239,23 @@ pub struct Reading {
 pub struct CustomReadings {
     pub version: u32,
     pub readings: Vec<CustomReading>,
+    /// The plugins the machine has, for Settings.
+    #[serde(default)]
+    pub plugins: Vec<PluginInfo>,
+}
+
+/// A plugin of the machine's agent, and how it is doing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PluginInfo {
+    pub id: String,
+    /// Comes with the agent, rather than from the owner's folder.
+    pub built_in: bool,
+    pub on: bool,
+    /// How often it runs. Absent for one that stays running.
+    pub every_s: Option<u64>,
+    /// How long ago it last said something the agent could use.
+    pub age_ms: Option<u64>,
+    pub problem: Option<String>,
 }
 
 /// One file of the readings folder.

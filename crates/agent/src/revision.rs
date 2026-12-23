@@ -7,11 +7,15 @@
 //! when both exist, since it is what a sync rebuilds.
 
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use menagerie_protocol::{Generation, Revision, RevisionSource};
+
+use crate::document::{self, Document};
 
 /// Where to look. Real paths in production, a temporary tree in tests.
 #[derive(Debug, Clone)]
@@ -31,6 +35,37 @@ impl Roots {
             home: std::env::var_os("HOME").map(PathBuf::from),
             store: PathBuf::from("/nix/store"),
         }
+    }
+}
+
+/// How often to look: reading two small files, cheap enough to catch a switch
+/// within seconds.
+const EVERY: Duration = Duration::from_secs(10);
+
+/// `--plugin nix`: says what the machine runs until nobody listens. It stays
+/// running to remember the generations it has read.
+pub fn run_as_plugin() -> anyhow::Result<()> {
+    let roots = Roots::system();
+    loop {
+        let revision = read(&roots).map_err(anyhow::Error::msg)?;
+        let document = Document {
+            version: document::VERSION,
+            max_age_s: 3 * EVERY.as_secs(),
+            rows: Vec::new(),
+            revision: revision.map(Into::into),
+        };
+        let mut line = serde_json::to_vec(&document)?;
+        line.push(b'\n');
+        let mut stdout = std::io::stdout().lock();
+        if stdout
+            .write_all(&line)
+            .and_then(|()| stdout.flush())
+            .is_err()
+        {
+            return Ok(());
+        }
+        drop(stdout);
+        std::thread::sleep(EVERY);
     }
 }
 

@@ -8,15 +8,19 @@
 //!     menagerie-agent --once            print one /status as JSON and exit
 //!     menagerie-agent --check-readings [PATH]
 //!                                       check a readings file or folder and exit
+//!     menagerie-agent --check-plugin FOLDER
+//!                                       run a plugin once, check what it says and exit
 //!
 //! ADDR defaults to 127.0.0.1:9184 (or $MENAGERIE_AGENT_LISTEN). Publish it
 //! with `tailscale serve`, which says who is asking; see `access`.
 
 mod access;
 mod disk;
+mod document;
 mod fleet_copy;
 mod metrics;
 mod network;
+mod plugins;
 mod probes;
 mod readings;
 mod revision;
@@ -25,6 +29,7 @@ mod state;
 mod tailnet;
 
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use anyhow::Context;
 use axum::Router;
@@ -35,6 +40,7 @@ use axum::response::{IntoResponse, Json};
 use axum::routing::{get, post};
 
 use disk::Disk;
+use plugins::Plugins;
 use snapshot::{Prober, Shared};
 
 const DEFAULT_LISTEN: &str = "127.0.0.1:9184";
@@ -53,13 +59,22 @@ fn main() -> anyhow::Result<()> {
                 let path = args.next().map_or_else(readings::folder, Into::into);
                 return readings::check(&path);
             }
+            "--check-plugin" => {
+                let folder = args.next().context("--check-plugin needs a folder")?;
+                return plugins::check(folder.as_ref());
+            }
+            // The agent's own plugin, run by the agent itself.
+            "--plugin" => match args.next().as_deref() {
+                Some("nix") => return revision::run_as_plugin(),
+                other => anyhow::bail!("no such plugin: {other:?}"),
+            },
             "--version" => {
                 println!("menagerie-agent {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             "-h" | "--help" => {
                 println!(
-                    "usage: menagerie-agent [--listen ADDR] [--once] [--check-readings [PATH]]"
+                    "usage: menagerie-agent [--listen ADDR] [--once] [--check-readings [PATH]] [--check-plugin FOLDER]"
                 );
                 return Ok(());
             }
@@ -68,9 +83,11 @@ fn main() -> anyhow::Result<()> {
     }
 
     let shared = Shared::new();
-    let mut prober = Prober::new(shared.clone(), revision::Roots::system());
+    let plugins = Plugins::start(plugins::folder(), plugins::off_file(), shared.clone())?;
+    let mut prober = Prober::new(shared.clone());
     // Fill the cache before the first request, so nothing reads empty.
     prober.run_all();
+    plugins.settle(Duration::from_secs(10));
 
     if once {
         println!("{}", serde_json::to_string_pretty(&shared.status())?);
@@ -93,7 +110,7 @@ fn main() -> anyhow::Result<()> {
         .name("network".into())
         .spawn(move || watcher.run_forever(addr.port()))?;
 
-    let app = app(shared, network);
+    let app = app(shared, network, plugins);
 
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -115,7 +132,7 @@ fn main() -> anyhow::Result<()> {
         })
 }
 
-fn app(shared: Shared, network: network::Shared) -> Router {
+fn app(shared: Shared, network: network::Shared, plugins: Plugins) -> Router {
     let owner_only = Router::new()
         .route("/network", get(network_report))
         .route_layer(from_fn_with_state(network.clone(), access::owner_only))
@@ -130,7 +147,7 @@ fn app(shared: Shared, network: network::Shared) -> Router {
             Router::new()
                 .route("/readings", get(readings::answer))
                 .route_layer(from_fn_with_state(network.clone(), access::owner_only))
-                .with_state(readings::folder()),
+                .with_state((readings::folder(), plugins)),
         );
     Router::new()
         .route("/", get(index))
@@ -218,7 +235,7 @@ mod tests {
         let mut request = request.body(Body::empty()).unwrap();
         let caller = SocketAddr::new(caller.parse().unwrap(), 1);
         request.extensions_mut().insert(ConnectInfo(caller));
-        app(Shared::new(), network.clone())
+        app(Shared::new(), network.clone(), Plugins::default())
             .oneshot(request)
             .await
             .unwrap()

@@ -32,12 +32,29 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
     /// More about it, for a tooltip or VoiceOver.
     public var detail: String?
   }
+  /// A plugin of the machine's agent, and how it is doing.
+  public struct Plugin: Decodable, Sendable, Equatable, Identifiable {
+    enum CodingKeys: String, CodingKey {
+      case id, on, problem
+      case builtIn = "built_in"
+      case everyS = "every_s"
+      case ageMS = "age_ms"
+    }
+    public var id: String
+    public var builtIn: Bool
+    public var on: Bool
+    /// How often it runs; nil for one that stays running.
+    public var everyS: UInt64?
+    public var ageMS: UInt64?
+    public var problem: String?
+  }
   public var version: Int
   public var readings: [Reading]
+  public var plugins: [Plugin]?
 
   /// Agents and scripts on other machines are not trusted to keep to the
   /// limits the agent checks.
-  static let maximumReadings = 32
+  static let maximumReadings = 64
   static let maximumRows = 8
   static let maximumText = 80
   static let byteLimit = 1024 * 1024
@@ -53,11 +70,11 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
   /// The rows to show. One out of date asks for attention whatever it says,
   /// since the script that wrote it may have stopped.
   public var lines: [Line] {
-    readings.prefix(Self.maximumReadings).flatMap { reading -> [Line] in
+    readings.prefix(Self.maximumReadings).enumerated().flatMap { place, reading -> [Line] in
       if let problem = reading.problem {
         return [
           Line(
-            id: reading.id, label: Self.clean(reading.id), value: "Unreadable",
+            id: "\(place)", label: Self.clean(reading.id), value: "Unreadable",
             needsAttention: true, detail: String(problem.prefix(300)))
         ]
       }
@@ -66,7 +83,7 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
         .units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1))
       return reading.rows.prefix(Self.maximumRows).enumerated().map { index, row in
         Line(
-          id: "\(reading.id)/\(index)", label: Self.clean(row.label), value: Self.clean(row.value),
+          id: "\(place)/\(index)", label: Self.clean(row.label), value: Self.clean(row.value),
           needsAttention: old || row.state != "ok",
           detail: old ? "Not updated for \(age)" : nil)
       }

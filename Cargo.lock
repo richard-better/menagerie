@@ -574,6 +574,7 @@ dependencies = [
  "chacha20poly1305",
  "disktree-scanner",
  "menagerie-protocol",
+ "rustix",
  "serde",
  "serde_json",
  "starship-battery",
