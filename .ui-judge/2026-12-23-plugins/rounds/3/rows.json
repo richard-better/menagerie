@@ -1,0 +1,290 @@
+{
+  "Typography": {
+    "new": {
+      "reviewers": {
+        "Grok": 7.5,
+        "Neon": 7.5,
+        "Opus": 8.0,
+        "Sol": 7.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.5
+    },
+    "established": {
+      "reviewers": {
+        "Grok": 8.0,
+        "Neon": 8.5,
+        "Opus": 8.0,
+        "Sol": 8.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 8.0
+    }
+  },
+  "Hierarchy": {
+    "new": {
+      "reviewers": {
+        "Grok": 7.0,
+        "Neon": 7.5,
+        "Opus": 8.0,
+        "Sol": 7.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.25
+    },
+    "established": {
+      "reviewers": {
+        "Grok": 8.5,
+        "Neon": 8.5,
+        "Opus": 8.0,
+        "Sol": 8.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 8.5
+    }
+  },
+  "Spacing and density": {
+    "new": {
+      "reviewers": {
+        "Grok": 7.0,
+        "Neon": 7.5,
+        "Opus": 8.0,
+        "Sol": 7.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.5
+    },
+    "established": {
+      "reviewers": {
+        "Grok": 8.0,
+        "Neon": 8.5,
+        "Opus": 8.0,
+        "Sol": 8.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 8.0
+    }
+  },
+  "Colour and contrast": {
+    "new": {
+      "reviewers": {
+        "Grok": 8.0,
+        "Neon": 7.5,
+        "Opus": 8.0,
+        "Sol": 7.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.75
+    },
+    "established": {
+      "reviewers": {
+        "Grok": 8.5,
+        "Neon": 9.0,
+        "Opus": 8.0,
+        "Sol": 8.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 8.25
+    }
+  },
+  "Iconography": {
+    "new": {
+      "reviewers": {
+        "Grok": 7.5,
+        "Neon": 7.5,
+        "Opus": 7.5,
+        "Sol": 7.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.5
+    },
+    "established": {
+      "reviewers": {
+        "Grok": 8.0,
+        "Neon": 8.5,
+        "Opus": 7.5,
+        "Sol": 8.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 8.0
+    }
+  },
+  "Consistency and polish": {
+    "new": {
+      "reviewers": {
+        "Grok": 7.0,
+        "Neon": 7.0,
+        "Opus": 7.5,
+        "Sol": 7.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.25
+    },
+    "established": {
+      "reviewers": {
+        "Grok": 8.5,
+        "Neon": 8.5,
+        "Opus": 8.0,
+        "Sol": 8.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 8.25
+    }
+  },
+  "Clarity": {
+    "new": {
+      "reviewers": {
+        "Grok": 7.5,
+        "Neon": 8.0,
+        "Opus": 7.5,
+        "Sol": 7.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.5
+    },
+    "established": {
+      "reviewers": {
+        "Grok": 8.0,
+        "Neon": 8.5,
+        "Opus": 7.5,
+        "Sol": 7.5
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.75
+    }
+  },
+  "case: Same app": {
+    "new": {
+      "reviewers": {
+        "Grok": 7.5,
+        "Neon": 7.5,
+        "Opus": 8.0,
+        "Sol": 8.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.75
+    },
+    "established": {
+      "reviewers": {
+        "Grok": 1.0,
+        "Neon": 1.0,
+        "Opus": 1.0,
+        "Sol": 1.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 1.0
+    }
+  },
+  "case: Informed yes": {
+    "new": {
+      "reviewers": {
+        "Grok": 7.0,
+        "Neon": 7.5,
+        "Opus": 8.0,
+        "Sol": 7.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 7.25
+    },
+    "established": {
+      "reviewers": {
+        "Grok": 1.0,
+        "Neon": 1.0,
+        "Opus": 1.0,
+        "Sol": 1.0
+      },
+      "spread": {
+        "Grok": 0.0,
+        "Neon": 0.0,
+        "Opus": 0.0,
+        "Sol": 0.0
+      },
+      "median": 1.0
+    }
+  }
+}
