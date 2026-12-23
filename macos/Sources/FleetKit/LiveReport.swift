@@ -4,14 +4,25 @@ public struct LiveReport: Sendable {
   public var report: AgentStatus?
   public var received: Date?
   public var error: String?
-  public init(report: AgentStatus? = nil, received: Date? = nil, error: String? = nil) {
+  /// What the owner's scripts left on the machine; nil when its agent is too
+  /// old to say, or does not say it to this device.
+  public var readings: CustomReadings?
+  public init(
+    report: AgentStatus? = nil, received: Date? = nil, error: String? = nil,
+    readings: CustomReadings? = nil
+  ) {
     self.report = report
     self.received = received
     self.error = error
+    self.readings = readings
   }
   public func freshReport(now: Date = Date()) -> AgentStatus? {
     guard let received, now.timeIntervalSince(received) < 35 else { return nil }
     return report
+  }
+  /// The rows of its scripts, while the report they came with is fresh.
+  public func readingLines(now: Date = Date()) -> [CustomReadings.Line] {
+    freshReport(now: now) == nil ? [] : readings?.lines ?? []
   }
   /// When the machine last read which commit it runs, on this device's clock.
   /// Its agent looks every few seconds, so a report can arrive after a rebuild

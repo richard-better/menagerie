@@ -87,6 +87,10 @@ struct MachineDetails: View {
           Divider()
           ServiceList(services: machine.services) { model.health["\(model.selected)/\($0)"] }
         }
+        if let lines = model.observations[model.selected]?.readingLines(), !lines.isEmpty {
+          Divider()
+          ReadingList(lines: lines)
+        }
         if let checkout = model.checkoutNotice {
           CheckoutStatus(checkout: checkout, commit: model.loadChanges)
         }

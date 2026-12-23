@@ -50,11 +50,11 @@ public enum Poller {
     }
     return (data, response)
   }
-  private static func agent(_ url: String, session: URLSession, deadline: Duration) async throws
-    -> Data
-  {
+  private static func agent(
+    _ url: String, limit: Int = 2 * 1024 * 1024, session: URLSession, deadline: Duration
+  ) async throws -> Data {
     try await withThrowingTaskGroup(of: Data.self) { group in
-      group.addTask { try await get(url, session: session).0 }
+      group.addTask { try await get(url, limit: limit, session: session).0 }
       group.addTask {
         try await Task.sleep(for: deadline)
         throw FleetError("Agent request exceeded total deadline")
@@ -62,6 +62,17 @@ public enum Poller {
       defer { group.cancelAll() }
       return try await group.next()!
     }
+  }
+  /// The machine's custom readings. An agent that has none to give, because it
+  /// is older or this device is not its owner's, is no error.
+  private static func readings(_ agent: String, session: URLSession, deadline: Duration) async
+    -> CustomReadings?
+  {
+    guard
+      let data = try? await Self.agent(
+        agent + "/readings", limit: CustomReadings.byteLimit, session: session, deadline: deadline)
+    else { return nil }
+    return try? CustomReadings.decode(data)
   }
   private static func health(_ url: String, session: URLSession, deadline: Duration) async throws {
     try await withThrowingTaskGroup(of: Void.self) { group in
@@ -95,14 +106,15 @@ public enum Poller {
       for (name, machine) in fleet.machines {
         if let agent = machine.agent {
           group.addTask {
+            let base = agent.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             do {
+              async let readings = Self.readings(base, session: session, deadline: agentDeadline)
               let data = try await Self.agent(
-                agent.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/status",
-                session: session, deadline: agentDeadline)
+                base + "/status", session: session, deadline: agentDeadline)
+              let report = try JSONDecoder().decode(AgentStatus.self, from: data)
+              let received = Date()
               return .agent(
-                name,
-                LiveReport(
-                  report: try JSONDecoder().decode(AgentStatus.self, from: data), received: Date()))
+                name, LiveReport(report: report, received: received, readings: await readings))
             } catch {
               return .agent(
                 name,

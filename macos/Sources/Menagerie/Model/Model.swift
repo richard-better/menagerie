@@ -466,6 +466,7 @@ import ScreenKit
       if observation.report == nil {
         observation.report = observations[name]?.report
         observation.received = observations[name]?.received
+        observation.readings = observations[name]?.readings
       }
       observations[name] = observation
     }

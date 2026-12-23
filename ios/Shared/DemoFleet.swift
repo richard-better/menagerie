@@ -191,7 +191,8 @@ struct DemoFleet: Sendable {
     var reports: [String: LiveReport] = [:]
     for name in Self.fleet.order {
       let seen = name == "voyager" ? now.addingTimeInterval(-Self.voyagerLastSeen) : now
-      reports[name] = LiveReport(report: report(name, at: seen), received: seen)
+      reports[name] = LiveReport(
+        report: report(name, at: seen), received: seen, readings: Self.readings[name])
     }
     var drift: [String: Counts] = [:]
     for commit in Self.commits {
@@ -211,6 +212,17 @@ struct DemoFleet: Sendable {
       subjects: Dictionary(uniqueKeysWithValues: Self.commits.map { ($0.rev, $0.subject) }),
       taken: now)
   }
+
+  /// What scripts of the owner's left on the machines, as `/readings` has it.
+  private static let readings: [String: CustomReadings] = [
+    "homeserver": """
+    {"version": 1, "readings": [
+      {"id": "backup", "age_ms": 25000000, "max_age_s": 93600, "problem": null, "rows": [
+        {"label": "Photo backup", "value": "412 GB", "state": "ok"}]},
+      {"id": "certificate", "age_ms": 60000, "max_age_s": 93600, "problem": null, "rows": [
+        {"label": "Certificate", "value": "4 days left", "state": "attention"}]}]}
+    """
+  ].compactMapValues { try? CustomReadings.decode(Data($0.utf8)) }
 
   /// The machine's `/status` at `date`, as its agent would serve it.
   private func report(_ name: String, at date: Date) -> AgentStatus? {

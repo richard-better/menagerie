@@ -1,0 +1,82 @@
+import Foundation
+
+/// What an agent reports at `GET /readings`: the rows the owner's own scripts
+/// left on the machine. `docs/extending.md` describes the files.
+public struct CustomReadings: Decodable, Sendable, Equatable {
+  /// One script's file.
+  public struct Reading: Decodable, Sendable, Equatable {
+    enum CodingKeys: String, CodingKey {
+      case id, rows, problem
+      case ageMS = "age_ms"
+      case maxAgeS = "max_age_s"
+    }
+    public var id: String
+    /// How old the file was when the agent answered.
+    public var ageMS: UInt64
+    public var maxAgeS: UInt64
+    public var rows: [Row]
+    /// Why the agent could not use the file.
+    public var problem: String?
+  }
+  public struct Row: Decodable, Sendable, Equatable {
+    public var label: String
+    public var value: String
+    public var state: String
+  }
+  /// One row as the apps show it.
+  public struct Line: Sendable, Equatable, Identifiable {
+    public var id: String
+    public var label: String
+    public var value: String
+    public var needsAttention: Bool
+    /// More about it, for a tooltip or VoiceOver.
+    public var detail: String?
+  }
+  public var version: Int
+  public var readings: [Reading]
+
+  /// Agents and scripts on other machines are not trusted to keep to the
+  /// limits the agent checks.
+  static let maximumReadings = 32
+  static let maximumRows = 8
+  static let maximumText = 80
+  static let byteLimit = 1024 * 1024
+
+  public static func decode(_ data: Data) throws -> CustomReadings {
+    let answer = try JSONDecoder().decode(CustomReadings.self, from: data)
+    guard answer.version == 1 else {
+      throw FleetError("Unsupported readings version \(answer.version)")
+    }
+    return answer
+  }
+
+  /// The rows to show. One out of date asks for attention whatever it says,
+  /// since the script that wrote it may have stopped.
+  public var lines: [Line] {
+    readings.prefix(Self.maximumReadings).flatMap { reading -> [Line] in
+      if let problem = reading.problem {
+        return [
+          Line(
+            id: reading.id, label: Self.clean(reading.id), value: "Unreadable",
+            needsAttention: true, detail: String(problem.prefix(300)))
+        ]
+      }
+      let old = reading.ageMS / 1000 > reading.maxAgeS
+      let age = Duration.seconds(Double(reading.ageMS / 1000)).formatted(
+        .units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1))
+      return reading.rows.prefix(Self.maximumRows).enumerated().map { index, row in
+        Line(
+          id: "\(reading.id)/\(index)", label: Self.clean(row.label), value: Self.clean(row.value),
+          needsAttention: old || row.state != "ok",
+          detail: old ? "Not updated for \(age)" : nil)
+      }
+    }
+  }
+  private static func clean(_ text: String) -> String {
+    String(
+      text.prefix(maximumText).map { character in
+        character.unicodeScalars.contains { $0.properties.generalCategory == .control }
+          ? " " : character
+      })
+  }
+}

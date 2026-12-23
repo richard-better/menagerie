@@ -197,6 +197,7 @@ import Observation
       if observation.report == nil {
         observation.report = reports[name]?.report
         observation.received = reports[name]?.received
+        observation.readings = reports[name]?.readings
       }
       reports[name] = observation
     }
