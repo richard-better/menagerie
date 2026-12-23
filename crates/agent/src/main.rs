@@ -179,6 +179,16 @@ fn app(shared: Shared, network: network::Shared, plugins: Plugins) -> Router {
         )
         .merge(
             Router::new()
+                .route("/plugins/{phone}", get(fleet_copy::plugins))
+                .route_layer(from_fn_with_state(network.clone(), access::owner_only))
+                .with_state(fleet_copy::Sources {
+                    phones: fleet_copy::phones_file(),
+                    plugins: plugins::folder(),
+                    approvals: approvals::file(),
+                }),
+        )
+        .merge(
+            Router::new()
                 .route("/readings", get(readings::answer))
                 .route_layer(from_fn_with_state(network.clone(), access::owner_only))
                 .with_state(plugins),

@@ -45,7 +45,7 @@ Those run locally, without SSH or a login shell in front. After changing the scr
 
 ## Plugins
 
-With chezmoi on the `PATH`, sync with the example plugin through the real agent, on a repository and a home folder made for the test: `cargo build -p menagerie-agent && MENAGERIE_TEST_AGENT=$PWD/target/debug/menagerie-agent swift test --package-path macos --filter chezmoiSyncs`.
+With chezmoi on the `PATH`, sync with the example plugin through the real agent, on a repository and a home folder made for the test: `cargo build -p menagerie-agent && MENAGERIE_TEST_AGENT=$PWD/target/debug/menagerie-agent swift test --package-path macos --filter chezmoiSyncs`. `--filter aPairedPhoneGetsTheChoices` has the same agent hand a plugin to a paired iPhone.
 
 ## Tests intentionally not retained
 

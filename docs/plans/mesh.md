@@ -34,6 +34,7 @@ In scope: the iPhone app on a real phone, the mesh, Screen, the agent, and the w
 | --- | --- |
 | `GET /status` | This machine, live |
 | `GET /fleet/{phone}` | The fleet file, sealed for one paired iPhone |
+| `GET /plugins/{phone}` | The choices turned on on this machine, sealed the same way |
 | `GET /network` | The last reading of every other machine on the account, with its age and which agent saw it |
 
 - It finds other agents from `tailscale status --json`, with no configuration, and asks only computers on the same account.

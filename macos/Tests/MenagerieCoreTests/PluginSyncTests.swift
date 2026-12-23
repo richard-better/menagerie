@@ -64,3 +64,57 @@ private let agent = ProcessInfo.processInfo.environment["MENAGERIE_TEST_AGENT"]
   await #expect(throws: (any Error).self) { try await store.turnOn(shown) }
   #expect(try await store.list().first { $0.id == "chezmoi" }?.info.changed == true)
 }
+
+/// What a paired iPhone gets from a real agent: the choices turned on, and none
+/// once they are off.
+@Test(.enabled(if: agent != nil)) func aPairedPhoneGetsTheChoicesTurnedOn() async throws {
+  let base = FileManager.default.temporaryDirectory.appending(path: "phone-\(UUID())").path
+  defer { try? FileManager.default.removeItem(atPath: base) }
+  let plugins = base + "/config/menagerie/plugins"
+  try FileManager.default.createDirectory(atPath: plugins, withIntermediateDirectories: true)
+  let example = URL(filePath: #filePath).appending(
+    path: "../../../../examples/plugins/nord-country")
+  try FileManager.default.copyItem(
+    atPath: example.standardized.path, toPath: plugins + "/nord-country")
+  _ = try Runner.run(Command("/bin/chmod", ["-R", "go-w", base])).checked()
+  let phone = PairedPhone(name: "phone", device: "1", fleet: base + "/fleet.yaml")
+  try PairedPhones(path: base + "/state/menagerie/phones.json").add(phone)
+
+  let environment = ProcessInfo.processInfo.environment.merging([
+    "XDG_CONFIG_HOME": base + "/config", "XDG_STATE_HOME": base + "/state",
+  ]) { $1 }
+  let port = 19_184
+  let serving = Process()
+  serving.executableURL = URL(filePath: try #require(agent))
+  serving.arguments = ["--listen", "127.0.0.1:\(port)"]
+  serving.environment = environment
+  try serving.run()
+  defer {
+    serving.terminate()
+    serving.waitUntilExit()
+  }
+  let pairing = Pairing(
+    mac: "mac", host: "127.0.0.1", agentPort: port, id: phone.id, key: phone.key)
+  func choices() async throws -> [ChoicePlugin] {
+    try await Pairing.choices(in: pairing.fetchPlugins())
+  }
+  for _ in 0..<100 where (try? await choices()) == nil {
+    try await Task.sleep(for: .milliseconds(100))
+  }
+  #expect(try await choices().isEmpty)
+
+  var store = LocalPlugins(agent: try #require(agent))
+  store.environment = environment
+  try await store.turnOn(try #require(try await store.list().first { $0.id == "nord-country" }))
+  try await store.set("checkout", of: "nord-country", to: "/srv/nord-exit")
+  try await store.set("machine", of: "nord-country", to: "box")
+  let sent = try await choices()
+  #expect(sent == [try #require(try await store.list().compactMap(\.choicePlugin).first)])
+  #expect(try sent.first?.listScript().contains("/srv/nord-exit") == true)
+
+  var stranger = pairing
+  stranger.key = Sealed.newKey()
+  await #expect(throws: (any Error).self) { try await stranger.fetchPlugins() }
+  try await store.turnOff("nord-country")
+  #expect(try await choices().isEmpty)
+}

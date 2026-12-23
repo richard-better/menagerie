@@ -1,5 +1,5 @@
 //! `GET /fleet/{phone}`: this machine's fleet file, for an iPhone paired with
-//! the Mac app here. The app lists its phones in a file of its own, each with
+//! the Mac app here, and `GET /plugins/{phone}`: the choices turned on here. The app lists its phones in a file of its own, each with
 //! the key they share. The answer is sealed with that key, for that one
 //! request, so a network that poses as this Mac cannot hand a phone a fleet of
 //! its own making.
@@ -38,24 +38,58 @@ pub async fn answer(
     Param(id): Param<String>,
     Query(request): Query<Request>,
 ) -> Response {
-    match sealed(&phones, &id, &request.nonce) {
+    respond(sealed(&phones, &id, "fleet", &request.nonce, |phone| {
+        std::fs::read(&phone.fleet).ok()
+    }))
+}
+
+/// Where the owner's plugins are, and what is turned on.
+#[derive(Clone)]
+pub struct Sources {
+    pub phones: PathBuf,
+    pub plugins: PathBuf,
+    pub approvals: PathBuf,
+}
+
+pub async fn plugins(
+    State(from): State<Sources>,
+    Param(id): Param<String>,
+    Query(request): Query<Request>,
+) -> Response {
+    // Telling what is on reads every file the plugins have.
+    let body = tokio::task::spawn_blocking(move || {
+        sealed(&from.phones, &id, "plugins", &request.nonce, |_| {
+            crate::plugins::choices(&from.plugins, &from.approvals).ok()
+        })
+    });
+    respond(body.await.ok().flatten())
+}
+
+fn respond(body: Option<Vec<u8>>) -> Response {
+    match body {
         Some(body) => ([(header::CONTENT_TYPE, "application/octet-stream")], body).into_response(),
         None => (StatusCode::NOT_FOUND, "no such phone\n").into_response(),
     }
 }
 
 /// Read afresh each time: a phone removed in the app gets nothing more.
-fn sealed(phones: &Path, id: &str, nonce: &str) -> Option<Vec<u8>> {
+fn sealed(
+    phones: &Path,
+    id: &str,
+    what: &str,
+    nonce: &str,
+    content: impl FnOnce(&Phone) -> Option<Vec<u8>>,
+) -> Option<Vec<u8>> {
     let phones: Vec<Phone> = serde_json::from_slice(&std::fs::read(phones).ok()?).ok()?;
     let phone = phones.into_iter().find(|phone| phone.id == id)?;
-    let fleet = std::fs::read(&phone.fleet).ok()?;
-    let purpose = format!("menagerie fleet {id} {nonce}");
+    let content = content(&phone)?;
+    let purpose = format!("menagerie {what} {id} {nonce}");
     let once = ChaCha20Poly1305::generate_nonce(&mut OsRng);
     let body = ChaCha20Poly1305::new(&phone.key.into())
         .encrypt(
             &once,
             Payload {
-                msg: &fleet,
+                msg: &content,
                 aad: purpose.as_bytes(),
             },
         )
@@ -80,7 +114,12 @@ mod tests {
         ]);
         std::fs::write(&phones, list.to_string()).unwrap();
 
-        let body = sealed(&phones, "a", "n1").unwrap();
+        let sealed = |id: &str, nonce: &str| {
+            sealed(&phones, id, "fleet", nonce, |phone| {
+                std::fs::read(&phone.fleet).ok()
+            })
+        };
+        let body = sealed("a", "n1").unwrap();
         let open = |key: u8, purpose: &str| {
             let (once, msg) = body.split_at(12);
             ChaCha20Poly1305::new(&[key; 32].into())
@@ -97,8 +136,10 @@ mod tests {
         assert!(open(8, "menagerie fleet a n1").is_none(), "another key");
         assert!(open(7, "menagerie fleet a n2").is_none(), "an old answer");
 
-        assert!(sealed(&phones, "b", "n1").is_none());
+        assert!(open(7, "menagerie plugins a n1").is_none(), "another thing");
+
+        assert!(sealed("b", "n1").is_none());
         std::fs::write(&phones, "[]").unwrap();
-        assert!(sealed(&phones, "a", "n1").is_none(), "removed in the app");
+        assert!(sealed("a", "n1").is_none(), "removed in the app");
     }
 }

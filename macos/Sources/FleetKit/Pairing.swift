@@ -27,15 +27,27 @@ public struct Pairing: Codable, Equatable, Sendable {
     self.logins = logins
   }
 
-  /// The purpose an agent seals a fleet file for: one phone's one request.
-  static func copyPurpose(id: String, nonce: String) -> String { "menagerie fleet \(id) \(nonce)" }
+  /// The purpose an agent seals its answer for: one phone's one request.
+  static func copyPurpose(of what: String = "fleet", id: String, nonce: String) -> String {
+    "menagerie \(what) \(id) \(nonce)"
+  }
   /// The Mac's fleet file as it is now, from its agent.
   public func fetchFleet(session: URLSession = .shared) async throws -> String {
+    String(decoding: try await fetch("fleet", session: session), as: UTF8.self)
+  }
+  /// The choices turned on on the Mac, as its agent lists them (`choices(in:)`).
+  public func fetchPlugins(session: URLSession = .shared) async throws -> Data {
+    try await fetch("plugins", session: session)
+  }
+  public static func choices(in list: Data) throws -> [ChoicePlugin] {
+    try JSONDecoder().decode([LocalPlugin].self, from: list).compactMap(\.choicePlugin)
+  }
+  private func fetch(_ what: String, session: URLSession) async throws -> Data {
     let nonce = Sealed.newKey().map { String(format: "%02x", $0) }.joined()
     let (data, _) = try await Poller.get(
-      "http://\(host):\(agentPort)/fleet/\(id)?nonce=\(nonce)", session: session)
-    let file = try Sealed.open(data, key: key, purpose: Self.copyPurpose(id: id, nonce: nonce))
-    return String(decoding: file, as: UTF8.self)
+      "http://\(host):\(agentPort)/\(what)/\(id)?nonce=\(nonce)", session: session)
+    return try Sealed.open(
+      data, key: key, purpose: Self.copyPurpose(of: what, id: id, nonce: nonce))
   }
 }
 

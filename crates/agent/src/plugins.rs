@@ -625,7 +625,23 @@ struct Listed {
 
 /// `--plugins`: the plugins on this machine, as JSON.
 pub fn print_list(folder: &Path, approvals: &Path) -> anyhow::Result<()> {
-    let listed: Vec<_> = find(folder, &Approvals::read(approvals), &mut Seen::default())
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&listed(folder, approvals))?
+    );
+    Ok(())
+}
+
+/// The choices that are turned on here, as `--plugins` prints them, for a
+/// paired iPhone to make them itself.
+pub fn choices(folder: &Path, approvals: &Path) -> serde_json::Result<Vec<u8>> {
+    let mut listed = listed(folder, approvals);
+    listed.retain(|plugin| plugin.info.on && plugin.choice.is_some());
+    serde_json::to_vec(&listed)
+}
+
+fn listed(folder: &Path, approvals: &Path) -> Vec<Listed> {
+    find(folder, &Approvals::read(approvals), &mut Seen::default())
         .into_iter()
         .map(|(id, found)| {
             let info = found.info(&id);
@@ -647,9 +663,7 @@ pub fn print_list(folder: &Path, approvals: &Path) -> anyhow::Result<()> {
                 about,
             }
         })
-        .collect();
-    println!("{}", serde_json::to_string_pretty(&listed)?);
-    Ok(())
+        .collect()
 }
 
 /// `--turn-on-plugin`: lets the plugin run while its files have the fingerprint
@@ -1263,6 +1277,31 @@ mod tests {
         );
         let problem = finish(&fails).unwrap_err();
         assert_eq!(problem, "no disk");
+    }
+
+    #[test]
+    fn a_phone_gets_only_the_choices_turned_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let (folder, approvals) = (dir.path().join("plugins"), dir.path().join("on.json"));
+        std::fs::create_dir(&folder).unwrap();
+        let country = r#"{"version":1,"choice":{"title":"Country","list":["l"],
+            "set":["s","{subject}","{option}"]}}"#;
+        let edited = plugin(&folder, "country", country, "");
+        plugin(&folder, "waits", country, "");
+        plugin(&folder, "says", ONCE, "#!/bin/sh\n");
+        let sent = || {
+            let sent = choices(&folder, &approvals).unwrap();
+            let sent: Vec<serde_json::Value> = serde_json::from_slice(&sent).unwrap();
+            sent.iter().map(|p| p["id"].to_string()).collect::<Vec<_>>()
+        };
+        assert!(sent().is_empty());
+        for id in ["country", "says"] {
+            let digest = fingerprint(&folder.join(id)).unwrap();
+            turn_on(id, Some(&digest), &folder, &approvals).unwrap();
+        }
+        assert_eq!(sent(), ["\"country\""]);
+        std::fs::write(edited.join("run"), "echo edited").unwrap();
+        assert!(sent().is_empty());
     }
 
     #[test]
