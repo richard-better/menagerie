@@ -33,7 +33,7 @@ struct MachineBar: ToolbarContent {
       // Sage is for Sync alone.
       .tint(Palette.ink)
     }
-    if store.canSync(name) {
+    if store.can(.sync, on: name) {
       ToolbarSpacer(.flexible, placement: .bottomBar)
       ToolbarItem(placement: .bottomBar) {
         SyncButton(name: name, status: status, action: sync)

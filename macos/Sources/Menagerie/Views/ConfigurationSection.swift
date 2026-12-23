@@ -28,14 +28,16 @@ struct ConfigurationSection: View {
               .labelStyle(.titleAndIcon).buttonStyle(.glass).controlSize(.large).fixedSize()
               .help("Open Nix Explorer")
           }
-          Button {
-            model.focus = .inputs
-          } label: {
-            HStack {
-              Text("Flake Updates")
-              Image(systemName: "chevron.right").font(.caption)
-            }
-          }.buttonStyle(.glass).controlSize(.large).fixedSize()
+          if model.usesNix {
+            Button {
+              model.focus = .inputs
+            } label: {
+              HStack {
+                Text("Flake Updates")
+                Image(systemName: "chevron.right").font(.caption)
+              }
+            }.buttonStyle(.glass).controlSize(.large).fixedSize()
+          }
         }
       }
     }

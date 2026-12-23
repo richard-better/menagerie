@@ -31,7 +31,7 @@ struct MachineCommands: Commands {
         .disabled(model.screenAddress == nil || model.focus == .screen)
       Button("Flake Updates") { model.focus = .inputs }
         .keyboardShortcut("u", modifiers: [.command, .shift])
-        .disabled(model.fleet?.repoPath == nil || model.focus == .inputs)
+        .disabled(!model.usesNix || model.focus == .inputs)
       #if MENAGERIE_MESH
         Button("Show Mesh") { model.focus = .mesh }
           .disabled(model.fleet?.order.isEmpty != false || model.focus == .mesh)

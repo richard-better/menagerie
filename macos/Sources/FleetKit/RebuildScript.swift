@@ -99,14 +99,18 @@ public enum RebuildScript {
       "cd \(shellPath(sync.repo ?? ".")) || exit 1\necho 'Pulling the checkout...'\n"
       + pull(branch: fleet.branch) + "\n" + flakeAssignment(rev: rev) + "\n"
     if sync.preset.isNix { return prepared + commands }
-    return prepared + "rev=\(rev) || exit 1\n" + commands + " || exit\n" + recordDeployed
+    // What is not committed is deployed too, unless the plugin goes by the
+    // commit, and the record must not claim otherwise.
+    let dirty = plugin?.definition.anyCommit == true ? "" : "$(git status --porcelain)"
+    return prepared + "rev=\(rev) || exit 1\ndirty=\(dirty) || exit 1\n" + commands + " || exit\n"
+      + recordDeployed
   }
   /// Leaves the commit in `$rev` for the machine's agent, which has no other way
   /// to know it where Nix does not record it. The sync has worked by then, so a
   /// failure here is only said.
   static let recordDeployed = #"""
     state=${XDG_STATE_HOME:-$HOME/.local/state}/menagerie
-    mkdir -p "$state" && echo "$rev" >"$state/deployed" || echo 'Could not record the commit for the agent'
+    mkdir -p "$state" && echo "$rev${dirty:+-dirty}" >"$state/deployed" || echo 'Could not record the commit for the agent'
     """#
   /// Sets `$flake` to the checkout in the current directory at `rev`, a
   /// commit hash or a shell expression that prints one.

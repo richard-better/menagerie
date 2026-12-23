@@ -55,10 +55,66 @@ private func plugin(_ sync: String, scripts: [String: String] = [:]) throws -> S
   let fleet = try Fleet.parse("version: 1\nmachines: {box: {ssh: me@box, sync: {preset: dots}}}")
   let script = try RebuildScript.remote(.sync, fleet: fleet, name: "box", plugins: ["dots": dots])
   let commands = try #require(
-    script.components(separatedBy: "rev=$(git rev-parse HEAD) || exit 1\n").last)
+    script.components(separatedBy: "dirty=$(git status --porcelain) || exit 1\n").last)
   let result = try Runner.run(Command("/bin/sh", ["-c", commands]))
   #expect(result.status == 1 && result.output.isEmpty)
   #expect(!script.contains("\\"))
+}
+
+@Test func whatIsNotCommittedIsRecordedAsSuch() throws {
+  let repo = try Repository()
+  defer { repo.remove() }
+  try repo.write("edited", "not committed")
+  let state = repo.path + "-state"
+  defer { try? FileManager.default.removeItem(atPath: state) }
+  for (sync, ending) in [
+    (#"{"apply": [["true"]]}"#, "-dirty\n"),
+    (#"{"apply": [["true"]], "any_commit": true}"#, "\n"),
+  ] {
+    let fleet = try Fleet.parse("version: 1\nmachines: {box: {ssh: me@box, sync: {preset: dots}}}")
+    let script = try RebuildScript.remote(
+      .sync, fleet: fleet, name: "box", plugins: ["dots": plugin(sync)])
+    let start = try #require(script.range(of: "\nrev=$(git rev-parse HEAD)")?.lowerBound)
+    var command = Command("/bin/sh", ["-c", String(script[start...])], directory: repo.path)
+    command.environment = ProcessInfo.processInfo.environment.merging(["XDG_STATE_HOME": state]) {
+      $1
+    }
+    _ = try Runner.run(command).checked()
+    let recorded = try String(contentsOfFile: state + "/menagerie/deployed", encoding: .utf8)
+    let head = try Runner.git(repo.path, ["rev-parse", "HEAD"]).dropLast()
+    #expect(recorded == head + ending)
+  }
+}
+
+/// The example's own script, with a `docker` that only takes its time.
+@Test func theComposeExampleTimesItsWork() throws {
+  let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let docker = folder.appending(path: "docker")
+  try Data("#!/bin/sh\nsleep 0.2\necho \"docker $*\"\n".utf8).write(to: docker)
+  try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: docker.path)
+  let example = URL(filePath: #filePath).appending(path: "../../../../examples/plugins/compose")
+    .standardized
+  struct Manifest: Decodable { var sync: SyncPlugin.Definition }
+  let manifest = try JSONDecoder().decode(
+    Manifest.self, from: Data(contentsOf: example.appending(path: "plugin.json")))
+  let compose = SyncPlugin(
+    id: "compose", definition: manifest.sync,
+    scripts: [
+      "./apply.sh": try String(contentsOf: example.appending(path: "apply.sh"), encoding: .utf8)
+    ])
+  var command = Command("/bin/sh", ["-c", try compose.shell(compose.steps(.sync), values: [:])])
+  command.environment = ["PATH": folder.path + ":/usr/bin:/bin"]
+  let output = OutputBuffer()
+  _ = try Runner.run(command, cancel: Cancellation(), output: { output.append($0) }).checked()
+  output.finish()
+  let spans = output.trace.spans
+  #expect(
+    spans.map(\.name) == ["Pull images", "Build images", "Start services", "Wait until healthy"])
+  #expect(spans.map(\.work) == [.download, .build, .deploy, .check])
+  #expect(spans.allSatisfy { $0.kind == .task && $0.duration(at: .now) >= 0.15 })
+  #expect(output.text.hasPrefix("Pull images...\ndocker compose pull --quiet\nBuild images...\n"))
 }
 
 @Test func aPluginOffersOnlyWhatItCanDo() throws {

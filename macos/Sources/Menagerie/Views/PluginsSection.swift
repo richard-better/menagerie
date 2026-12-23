@@ -66,7 +66,7 @@ struct PluginsSection: View {
         Text(machine.name)
       } footer: {
         if machine.plugins.contains(where: { !$0.on }) {
-          Text("Turn one on there, with menagerie-agent --turn-on-plugin and its name.")
+          Text("Turn one on there: menagerie-agent --turn-on-plugin and its name says how.")
             .foregroundStyle(.secondary).textSelection(.enabled)
         }
       }
@@ -80,10 +80,19 @@ struct PluginsSection: View {
   /// The plugin with how it is doing, which the running agent knows.
   private func live(_ plugin: LocalPlugin) -> CustomReadings.Plugin {
     var info = plugin.info
-    let running = local.flatMap { model.observations[$0]?.readings?.plugins }
-    if info.on, let running = running?.first(where: { $0.id == plugin.id }) {
-      info.problem = info.problem ?? running.problem
+    guard info.on, info.runs else { return info }
+    // Settings turns it on for whichever agent runs here, which can be one that
+    // Home Manager installed and that knows nothing of plugins.
+    guard let local, let live = model.observations[local], live.freshReport() != nil else {
+      info.problem = info.problem ?? "No agent is running on this Mac, so it does not run."
+      return info
     }
+    guard let running = live.readings?.plugins else {
+      info.problem =
+        info.problem ?? "The agent running on this Mac is too old for plugins, so it does not run."
+      return info
+    }
+    info.problem = info.problem ?? running.first { $0.id == plugin.id }?.problem
     return info
   }
   /// Menagerie's own ways to sync that the fleet uses.
@@ -110,8 +119,10 @@ struct PluginsSection: View {
       does.append(
         "It changes the machines you sync with it" + (sync.root ? ", as root." : "."))
     }
+    let commands = [plugin.run].compactMap(\.self) + (plugin.sync?.apply ?? [])
+    does.append(commands.prefix(6).map { $0.joined(separator: " ") }.joined(separator: "\n"))
     does.append("Look at its files first. If they change, it turns off until you turn it on again.")
-    return does.joined(separator: " ")
+    return does.joined(separator: "\n\n")
   }
   private var guide: URL? { Bundle.main.url(forResource: "extending", withExtension: "md") }
   private func show(_ plugin: LocalPlugin) {

@@ -14,7 +14,7 @@ struct FleetActions: View {
         Button("Pair iPhone", systemImage: "iphone") { model.isPairing = true }
           .help("Pair an iPhone with this Mac").disabled(!model.canPair)
       }
-      if model.fleet?.repoPath != nil {
+      if model.usesNix {
         Button("Flake Updates", systemImage: "shippingbox") { model.focus = .inputs }
           .help("Review and update flake inputs")
       }

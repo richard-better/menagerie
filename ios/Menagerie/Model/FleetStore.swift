@@ -154,10 +154,13 @@ import Observation
   }
   func report(_ name: String) -> AgentStatus? { reports[name]?.report }
   func health(_ name: String, service index: Int) -> String? { healthChecks["\(name)/\(index)"] }
-  /// Whether the phone can rebuild `name`: it syncs and has an SSH destination.
-  func canSync(_ name: String) -> Bool {
-    guard let machine = fleet.machines[name], machine.sync != nil else { return false }
-    return source == .demo || machine.ssh != nil
+  /// Whether the phone can do `action` on `name`: it has an SSH destination, and
+  /// syncs in a way of Menagerie's own. The owner's plugins are on their Mac.
+  func can(_ action: RebuildAction, on name: String) -> Bool {
+    guard let machine = fleet.machines[name], let sync = machine.sync,
+      source == .demo || machine.ssh != nil
+    else { return false }
+    return (try? RebuildScript.steps(action, plugin: RebuildScript.plugin(sync, from: [:]))) != nil
   }
 
   /// Reads the fleet file again, polls the agents, and reloads the history when
@@ -272,7 +275,7 @@ import Observation
   // MARK: Rebuilding
 
   @discardableResult func run(_ action: RebuildAction, on name: String) -> SyncJob? {
-    guard jobs[name]?.running != true, canSync(name), let backend else { return jobs[name] }
+    guard jobs[name]?.running != true, can(action, on: name), let backend else { return jobs[name] }
     let job = SyncJob(machine: name, action: action)
     jobs[name] = job
     signInDismissed = false

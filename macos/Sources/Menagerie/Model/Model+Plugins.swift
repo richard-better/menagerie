@@ -7,6 +7,11 @@ extension Model {
     Dictionary(
       plugins.compactMap(\.syncPlugin).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
   }
+  /// Whether `name` syncs with a plugin of the owner's.
+  func usesOwnPlugin(_ name: String) -> Bool {
+    guard let preset = fleet?.machines[name]?.sync?.preset else { return false }
+    return preset != .custom && !preset.isNix
+  }
   /// Whether `name` can go back to a generation, or to an older commit.
   func canChange(_ name: String, to action: Deployment.Action) -> Bool {
     guard let sync = fleet?.machines[name]?.sync else { return false }

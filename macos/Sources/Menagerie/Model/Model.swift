@@ -17,6 +17,11 @@ import ScreenKit
     var fleet: Fleet?
   #endif
   var singleMachine: Bool { fleet?.machines.count == 1 }
+  /// Whether the checkout is a Nix configuration, with flake inputs to update.
+  var usesNix: Bool {
+    fleet?.repoPath != nil
+      && fleet?.machines.values.contains { $0.sync?.preset.isNix ?? false } == true
+  }
   /// Why the fleet file is not in use. A file that stops parsing leaves the
   /// last fleet it gave in place, with its terminals and reports.
   enum FleetProblem: Equatable {
@@ -373,7 +378,9 @@ import ScreenKit
       let revision = report.probes.revision.value
     else {
       return
-        "This machine doesn't report which commit built it. Rebuild it from a configuration that sets system.configurationRevision."
+        fleet?.machines[name]?.sync?.preset.isNix == true
+        ? "This machine doesn't report which commit built it. Rebuild it from a configuration that sets system.configurationRevision."
+        : "This machine doesn't report which commit it has. Sync it once, with an up-to-date agent on it."
     }
     guard fleet?.repoPath != nil else {
       return "Add repo: to the fleet file to compare this machine with your checkout."
@@ -402,7 +409,6 @@ import ScreenKit
         await poll()
         try? await Task.sleep(for: .seconds(10))
         await reload()
-        await readPlugins()
       }
     }
   }
@@ -593,11 +599,24 @@ import ScreenKit
     await notifications.completed(machine: name, action: job.action, failure: failure)
   }
   @discardableResult func deploy(
-    _ name: String, action: Deployment.Action,
+    _ name: String, action: Deployment.Action, looked: Bool = false,
     run: (@Sendable ([DeploymentStep], Cancellation, OutputBuffer) async throws -> Void)? = nil
   ) -> Task<Void, Never>? {
     guard let fleet, jobs[name]?.running != true else { return nil }
     error = nil
+    // One of the owner's plugins runs as it is now, or not at all: it may have
+    // been turned off or edited since the list was read.
+    if !looked, usesOwnPlugin(name) {
+      return Task {
+        await readPlugins()
+        guard let started = deploy(name, action: action, looked: true, run: run) else {
+          // Nothing to follow: `error` says why.
+          if focus == .sync, jobs[name] == nil { focus = nil }
+          return
+        }
+        await started.value
+      }
+    }
     // A rebuild already running there is followed, not started over.
     if let record = record(for: name) {
       selected = name

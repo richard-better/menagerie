@@ -3,10 +3,12 @@ import Foundation
 
 /// A plugin in this Mac's folder, or the agent's own.
 public struct LocalPlugin: Decodable, Sendable, Equatable, Identifiable {
-  enum CodingKeys: String, CodingKey { case digest, sync, scripts }
+  enum CodingKeys: String, CodingKey { case digest, run, sync, scripts }
   public var info: CustomReadings.Plugin
   /// The fingerprint of its files; nil for the agent's own.
   public var digest: String?
+  /// The program the agent runs, and its arguments.
+  public var run: [String]?
   public var sync: SyncPlugin.Definition?
   public var scripts: [String: String]
   public var id: String { info.id }
@@ -14,6 +16,7 @@ public struct LocalPlugin: Decodable, Sendable, Equatable, Identifiable {
     info = try CustomReadings.Plugin(from: decoder)
     let c = try decoder.container(keyedBy: CodingKeys.self)
     digest = try c.decodeIfPresent(String.self, forKey: .digest)
+    run = try c.decodeIfPresent([String].self, forKey: .run)
     sync = try c.decodeIfPresent(SyncPlugin.Definition.self, forKey: .sync)
     scripts = try c.decode([String: String].self, forKey: .scripts)
   }

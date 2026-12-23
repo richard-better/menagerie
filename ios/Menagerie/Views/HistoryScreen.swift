@@ -63,9 +63,10 @@ struct HistoryScreen: View {
     }
   }
   private func action(for item: HistoryItem) -> RebuildAction? {
-    guard !item.running, store.canSync(name) else { return nil }
-    if let generation = item.generation { return .rollback(to: generation) }
-    return .build(commit: item.commit.hash)
+    guard !item.running else { return nil }
+    let back = item.generation.map { RebuildAction.rollback(to: $0) }
+    return [back, .build(commit: item.commit.hash)].compactMap(\.self)
+      .first { store.can($0, on: name) }
   }
   private var confirming: Binding<Bool> {
     Binding {

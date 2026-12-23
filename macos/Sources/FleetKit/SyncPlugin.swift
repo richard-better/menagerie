@@ -97,7 +97,7 @@ public struct SyncPlugin: Sendable, Equatable {
   }
 
   /// The commands as lines of a shell script, `values` being shell words.
-  func shell(_ steps: [[String]], values: [String: String]) throws -> String {
+  package func shell(_ steps: [[String]], values: [String: String]) throws -> String {
     try steps.map { step in
       var words = step.map { word in
         word.isEmpty ? "''" : Self.fill(word, values, text: Self.quoted)

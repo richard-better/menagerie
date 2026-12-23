@@ -1,9 +1,9 @@
 import Foundation
 
-/// What an agent reports at `GET /readings`: the rows the owner's own scripts
-/// left on the machine. `docs/extending.md` describes the files.
+/// What an agent reports at `GET /readings`: the rows its plugins have, and the
+/// plugins themselves. `docs/extending.md` describes them.
 public struct CustomReadings: Decodable, Sendable, Equatable {
-  /// One script's file.
+  /// One plugin's rows.
   public struct Reading: Decodable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
       case id, rows, problem
@@ -11,11 +11,11 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
       case maxAgeS = "max_age_s"
     }
     public var id: String
-    /// How old the file was when the agent answered.
+    /// How old they were when the agent answered.
     public var ageMS: UInt64
     public var maxAgeS: UInt64
     public var rows: [Row]
-    /// Why the agent could not use the file.
+    /// Why there are none.
     public var problem: String?
   }
   public struct Row: Decodable, Sendable, Equatable {
@@ -81,7 +81,7 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
       if let problem = reading.problem {
         return [
           Line(
-            id: "\(place)", label: Self.clean(reading.id), value: "Unreadable",
+            id: "\(place)", label: Self.clean(reading.id), value: "Failed",
             needsAttention: true, detail: String(problem.prefix(300)))
         ]
       }
