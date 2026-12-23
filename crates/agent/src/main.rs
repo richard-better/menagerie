@@ -8,6 +8,7 @@
 //!     menagerie-agent --once            print one /status as JSON and exit
 //!     menagerie-agent --check-plugin FOLDER [SETTING=VALUE...]
 //!                                       run a plugin once, check what it says and exit
+//!     menagerie-agent --check-choices   check what a plugin's list printed, on stdin
 //!     menagerie-agent --plugins         list this machine's plugins as JSON and exit
 //!     menagerie-agent --turn-on-plugin NAME [FINGERPRINT]
 //!     menagerie-agent --turn-off-plugin NAME
@@ -20,6 +21,7 @@
 
 mod access;
 mod approvals;
+mod choice_part;
 mod disk;
 mod document;
 mod fleet_copy;
@@ -69,6 +71,7 @@ fn main() -> anyhow::Result<()> {
                 let given: Vec<String> = args.collect();
                 return plugins::check(folder.as_ref(), &given);
             }
+            "--check-choices" => return choice_part::check_stdin(),
             // The agent's own plugin, run by the agent itself.
             "--plugin" => match args.next().as_deref() {
                 Some("commit") => return revision::run_as_plugin(),
@@ -96,7 +99,7 @@ fn main() -> anyhow::Result<()> {
             }
             "-h" | "--help" => {
                 println!(
-                    "usage: menagerie-agent [--listen ADDR] [--once] [--check-plugin FOLDER] [--plugins] [--turn-on-plugin NAME [FINGERPRINT]] [--turn-off-plugin NAME] [--set-plugin NAME SETTING [VALUE]]"
+                    "usage: menagerie-agent [--listen ADDR] [--once] [--check-plugin FOLDER] [--check-choices] [--plugins] [--turn-on-plugin NAME [FINGERPRINT]] [--turn-off-plugin NAME] [--set-plugin NAME SETTING [VALUE]]"
                 );
                 return Ok(());
             }

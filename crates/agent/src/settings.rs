@@ -13,6 +13,7 @@ use crate::plugins::hides;
 const MAX_SETTINGS: usize = 8;
 pub const MAX_HELP: usize = 120;
 const MAX_VALUE: usize = 200;
+const MAX_OPTIONS: usize = 32;
 const PREFIX: &str = "settings.";
 
 pub type Values = BTreeMap<String, String>;
@@ -28,6 +29,53 @@ pub struct Setting {
     /// Without one the plugin waits for a value.
     #[serde(default)]
     pub default: Option<String>,
+    #[serde(default)]
+    pub kind: Kind,
+    /// What a `list` offers.
+    #[serde(default)]
+    pub options: Vec<Choice>,
+}
+
+/// How Settings asks for it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    #[default]
+    Text,
+    /// `on` or `off`, and off unless `default` says otherwise.
+    Switch,
+    /// One of `options`.
+    List,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Choice {
+    pub value: String,
+    pub label: String,
+}
+
+impl Setting {
+    /// Whether `value` can be this setting's.
+    pub fn allows(&self, value: &str) -> Result<(), String> {
+        check_value(value)?;
+        let there_is = |values: Vec<&str>| {
+            if values.contains(&value) {
+                return Ok(());
+            }
+            Err(format!("{} is one of {}", self.name, values.join(", ")))
+        };
+        match self.kind {
+            Kind::Text => Ok(()),
+            Kind::Switch => there_is(vec!["on", "off"]),
+            Kind::List => there_is(self.options.iter().map(|o| o.value.as_str()).collect()),
+        }
+    }
+
+    fn fallback(&self) -> Option<String> {
+        let off = (self.kind == Kind::Switch).then(|| "off".to_owned());
+        self.default.clone().or(off)
+    }
 }
 
 /// Checks what `settings` of a manifest says.
@@ -57,8 +105,22 @@ pub fn check(settings: &[Setting]) -> Result<(), String> {
                 ));
             }
         }
+        if (setting.kind == Kind::List) == setting.options.is_empty()
+            || setting.options.len() > MAX_OPTIONS
+        {
+            return wrong(format!(
+                "{name}: options are for a list, which has 1 to {MAX_OPTIONS}"
+            ));
+        }
+        for option in &setting.options {
+            if check_value(&option.value).is_err() || !is_line(&option.label, MAX_LABEL) {
+                return wrong(format!("{name}: an option has a value and a label"));
+            }
+        }
         if let Some(default) = &setting.default {
-            check_value(default).map_err(|why| format!("plugin.json: settings: {name}: {why}"))?;
+            setting
+                .allows(default)
+                .map_err(|why| format!("plugin.json: settings: {name}: {why}"))?;
         }
     }
     Ok(())
@@ -106,9 +168,10 @@ pub fn values(settings: &[Setting], set: &Values) -> Values {
         .filter_map(|setting| {
             let value = set
                 .get(&setting.name)
-                .filter(|value| check_value(value).is_ok())
-                .or(setting.default.as_ref())?;
-            Some((setting.name.clone(), value.clone()))
+                .filter(|value| setting.allows(value).is_ok())
+                .cloned()
+                .or_else(|| setting.fallback())?;
+            Some((setting.name.clone(), value))
         })
         .collect()
 }
@@ -171,6 +234,22 @@ mod tests {
         assert!(check_command(&words(&["./run", "{settings.host}"]), &set).is_ok());
         assert!(check_command(&words(&["{settings.host}"]), &set).is_err());
         assert!(check_command(&words(&["./run", "{settings.hots}"]), &set).is_err());
+    }
+
+    #[test]
+    fn a_switch_and_a_list_take_only_their_own_values() {
+        let set = settings(
+            r#"[{"name":"loud","label":"Loud","kind":"switch"},
+                {"name":"size","label":"Size","kind":"list","options":[
+                    {"value":"s","label":"Small"},{"value":"l","label":"Large"}]}]"#,
+        );
+        check(&set).unwrap();
+        assert_eq!(values(&set, &Values::new())["loud"], "off");
+        assert_eq!(missing(&set, &values(&set, &Values::new())), ["Size"]);
+        assert!(set[0].allows("yes").is_err() && set[0].allows("on").is_ok());
+        assert!(set[1].allows("m").unwrap_err().contains("s, l"));
+        let bare = settings(r#"[{"name":"a","label":"a","kind":"list"}]"#);
+        assert!(check(&bare).is_err());
     }
 
     #[test]

@@ -25,6 +25,7 @@ use menagerie_protocol::{CustomReading, PluginInfo, Probe, Revision, RevisionSou
 use serde::{Deserialize, Serialize};
 
 use crate::approvals::{self, Approvals, Marks, fingerprint, marks, stays_inside};
+use crate::choice_part::Choice;
 use crate::document::{self, Document};
 use crate::settings::{self, Setting, Values};
 use crate::snapshot::{Shared, now_ms};
@@ -35,6 +36,9 @@ const COMMIT: &str = "commit";
 /// Names the owner's plugins cannot take: the agent's own, and the apps'.
 const TAKEN: [&str; 5] = [COMMIT, "custom", "home-manager", "nix-darwin", "nixos"];
 const MAX_PLUGINS: usize = 32;
+/// The setting every choice has: where it is made. Menagerie knows the fleet, so
+/// the plugin does not declare it.
+const MACHINE: &str = "machine";
 const MAX_BYTES: usize = 64 * 1024;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const RESCAN: Duration = Duration::from_secs(5);
@@ -55,6 +59,7 @@ struct Manifest {
     every_s: Option<u64>,
     timeout_s: Option<u64>,
     sync: Option<Sync>,
+    choice: Option<Choice>,
     #[serde(default)]
     settings: Vec<Setting>,
     title: Option<String>,
@@ -105,8 +110,8 @@ struct Found {
     parts: Result<Parts, String>,
 }
 
-/// What a plugin does: say something, or sync. Not both: what it says is about
-/// the machine that has it, and what it syncs is mostly others.
+/// What a plugin does: say something, sync, or offer a choice. One of them:
+/// what it says is about the machine that has it, and the others change others.
 #[derive(Debug, Clone, PartialEq)]
 struct Parts {
     says: Option<Plugin>,
@@ -119,7 +124,10 @@ struct Parts {
     /// What they are, with the defaults for those not set.
     values: Values,
     sync: Option<Sync>,
-    /// The scripts `sync` names, by those names.
+    choice: Option<Choice>,
+    /// The machine the choice is made on, once the owner has said.
+    machine: Option<String>,
+    /// The scripts `sync` or `choice` names, by those names.
     scripts: BTreeMap<String, String>,
 }
 
@@ -409,6 +417,7 @@ impl Found {
             on: self.on,
             changed: self.changed,
             syncs: parts.is_ok_and(|parts| parts.sync.is_some()),
+            chooses: parts.is_ok_and(|parts| parts.choice.is_some()),
             stays: says.is_some_and(|says| says.every.is_none()),
             every_s: says.and_then(|says| says.every).map(|e| e.as_secs()),
             age_ms: None,
@@ -426,7 +435,10 @@ impl Found {
     /// What it needs from its owner before it can do anything.
     fn waits(&self) -> Option<String> {
         let parts = self.parts.as_ref().ok()?;
-        let missing = settings::missing(&parts.settings, &parts.values);
+        let mut missing = settings::missing(&parts.settings, &parts.values);
+        if parts.choice.is_some() && parts.machine.is_none() {
+            missing.insert(0, "Machine".into());
+        }
         (!missing.is_empty()).then(|| format!("Needs a value for {}.", missing.join(", ")))
     }
 
@@ -540,6 +552,8 @@ fn find(folder: &Path, approvals: &Approvals, seen: &mut Seen) -> BTreeMap<Strin
             settings: Vec::new(),
             values: Values::new(),
             sync: None,
+            choice: None,
+            machine: None,
             scripts: BTreeMap::new(),
         }),
     };
@@ -597,6 +611,8 @@ struct Listed {
     digest: Option<String>,
     run: Option<Vec<String>>,
     sync: Option<Sync>,
+    choice: Option<Choice>,
+    machine: Option<String>,
     scripts: BTreeMap<String, String>,
     settings: Vec<Setting>,
     values: Values,
@@ -620,6 +636,8 @@ pub fn print_list(folder: &Path, approvals: &Path) -> anyhow::Result<()> {
                 digest: found.digest,
                 run: parts.as_ref().and_then(|parts| parts.run.clone()),
                 sync: parts.as_ref().and_then(|parts| parts.sync.clone()),
+                choice: parts.as_ref().and_then(|parts| parts.choice.clone()),
+                machine: parts.as_ref().and_then(|parts| parts.machine.clone()),
                 scripts: parts.map(|parts| parts.scripts).unwrap_or_default(),
                 settings,
                 values,
@@ -649,6 +667,13 @@ pub fn turn_on(id: &str, seen: Option<&str>, folder: &Path, file: &Path) -> anyh
                 }
                 for step in parts.sync.iter().flat_map(|sync| &sync.apply) {
                     println!("A sync runs: {}", shown(step));
+                }
+                for step in parts
+                    .choice
+                    .iter()
+                    .flat_map(|choice| [&choice.list, &choice.set])
+                {
+                    println!("A choice runs: {}", shown(step));
                 }
                 for setting in &parts.settings {
                     println!(
@@ -685,7 +710,13 @@ pub fn set(
         .with_context(|| format!("no plugin {id} in {}", folder.display()))?;
     // One whose value is what is wrong with it can still be given another.
     let known = match &plugin.parts {
-        Ok(parts) => parts.settings.iter().any(|setting| setting.name == name),
+        Ok(parts) => {
+            let setting = parts.settings.iter().find(|setting| setting.name == name);
+            if let (Some(setting), Some(value)) = (setting, value) {
+                setting.allows(value).map_err(anyhow::Error::msg)?;
+            }
+            setting.is_some() || parts.choice.is_some() && name == MACHINE
+        }
         Err(_) => approvals
             .settings
             .get(id)
@@ -770,8 +801,15 @@ impl Plugin {
         let text = std::fs::read(&path).map_err(|e| format!("plugin.json: {e}"))?;
         let manifest: Manifest =
             document::versioned(&text).map_err(|e| format!("plugin.json: {e}"))?;
-        if manifest.run.is_some() && manifest.sync.is_some() {
-            return Err("plugin.json: run and sync belong in two plugins: the first is about the machine that has it, the second changes others".into());
+        let does = [
+            manifest.run.is_some(),
+            manifest.sync.is_some(),
+            manifest.choice.is_some(),
+        ];
+        match does.iter().filter(|does| **does).count() {
+            0 => return Err("plugin.json: needs run, sync or choice".into()),
+            1 => {}
+            _ => return Err("plugin.json: run, sync and choice belong in two plugins or more: the first is about the machine that has it, the others change machines".into()),
         }
         let unknown = manifest.unknown.into_keys().collect();
         let about = About {
@@ -784,14 +822,21 @@ impl Plugin {
         settings::check(&settings)?;
         let values = settings::values(&settings, set);
         let command = manifest.run.clone();
-        let scripts = match &manifest.sync {
-            Some(sync) => sync.scripts(&folder, &settings)?,
-            None => BTreeMap::new(),
+        if manifest.choice.is_some() && settings.iter().any(|s| s.name == MACHINE) {
+            return Err(format!(
+                "plugin.json: settings: every choice has a {MACHINE} already"
+            ));
+        }
+        let machine = manifest
+            .choice
+            .as_ref()
+            .and_then(|_| set.get(MACHINE).cloned());
+        let scripts = match (&manifest.sync, &manifest.choice) {
+            (Some(sync), _) => sync.scripts(&folder, &settings)?,
+            (_, Some(choice)) => choice.scripts(&folder, &settings)?,
+            _ => BTreeMap::new(),
         };
         let Some(run) = manifest.run else {
-            if manifest.sync.is_none() {
-                return Err("plugin.json: needs run or sync".into());
-            }
             if manifest.every_s.or(manifest.timeout_s).is_some() {
                 return Err("plugin.json: every_s and timeout_s are for run".into());
             }
@@ -803,6 +848,8 @@ impl Plugin {
                 settings,
                 values,
                 sync: manifest.sync,
+                choice: manifest.choice,
+                machine,
                 scripts,
             });
         };
@@ -888,6 +935,8 @@ impl Plugin {
             settings,
             values,
             sync: None,
+            choice: None,
+            machine: None,
             scripts,
         })
     }
@@ -1127,8 +1176,9 @@ pub fn check(folder: &Path, given: &[String]) -> anyhow::Result<()> {
         parts.unknown.join(", ")
     );
     for name in set.keys() {
-        let known = parts.settings.iter().any(|setting| setting.name == *name);
-        anyhow::ensure!(known, "{id} has no setting {name}");
+        let setting = parts.settings.iter().find(|setting| setting.name == *name);
+        let setting = setting.with_context(|| format!("{id} has no setting {name}"))?;
+        setting.allows(&set[name]).map_err(anyhow::Error::msg)?;
     }
     let missing = settings::missing(&parts.settings, &parts.values);
     anyhow::ensure!(
@@ -1139,6 +1189,10 @@ pub fn check(folder: &Path, given: &[String]) -> anyhow::Result<()> {
     if let Some(sync) = &parts.sync {
         println!("ok: {id}: sync is well formed; it was not run");
         println!("{}", serde_json::to_string_pretty(sync)?);
+    }
+    if let Some(choice) = &parts.choice {
+        println!("ok: {id}: choice is well formed; it was not run");
+        println!("{}", serde_json::to_string_pretty(choice)?);
     }
     let Some(plugin) = parts.says else {
         return Ok(());

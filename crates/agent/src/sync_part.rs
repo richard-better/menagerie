@@ -35,38 +35,50 @@ impl Sync {
         folder: &Path,
         settings: &[Setting],
     ) -> Result<BTreeMap<String, String>, String> {
-        let mut scripts = BTreeMap::new();
-        for step in &self.apply {
-            settings::check_command(step, settings)?;
-        }
-        check("apply", &self.apply)?;
         if self.apply.is_empty() {
             return Err("plugin.json: sync: a list of commands is empty".into());
         }
-        for step in &self.apply {
-            let name = &step[0];
-            if !name.starts_with("./") || scripts.contains_key(name) {
-                continue;
-            }
-            if !crate::approvals::stays_inside(Path::new(name)) {
-                return Err(format!("{name} is outside the plugin's folder"));
-            }
-            let (path, found) = super::plugins::trusted(&folder.join(name))?;
-            if !found.is_file() || found.len() > MAX_SCRIPT {
-                return Err(format!("{name} must be a script of at most 64 KB"));
-            }
-            let text = std::fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
-            if text.contains('\0') {
-                return Err(format!("{name} is not a shell script"));
-            }
-            scripts.insert(name.clone(), text);
-        }
-        Ok(scripts)
+        scripts("sync: apply", &self.apply, &VALUES, folder, settings)
     }
 }
 
-fn check(field: &str, steps: &[Vec<String>]) -> Result<(), String> {
-    let wrong = |why: String| Err(format!("plugin.json: sync: {field}: {why}"));
+/// Checks commands the app runs for a plugin, which can use `values`, and reads
+/// the scripts they name.
+pub fn scripts(
+    field: &str,
+    steps: &[Vec<String>],
+    values: &[&str],
+    folder: &Path,
+    settings: &[Setting],
+) -> Result<BTreeMap<String, String>, String> {
+    let mut scripts = BTreeMap::new();
+    for step in steps {
+        settings::check_command(step, settings)?;
+    }
+    check(field, steps, values)?;
+    for step in steps {
+        let name = &step[0];
+        if !name.starts_with("./") || scripts.contains_key(name) {
+            continue;
+        }
+        if !crate::approvals::stays_inside(Path::new(name)) {
+            return Err(format!("{name} is outside the plugin's folder"));
+        }
+        let (path, found) = super::plugins::trusted(&folder.join(name))?;
+        if !found.is_file() || found.len() > MAX_SCRIPT {
+            return Err(format!("{name} must be a script of at most 64 KB"));
+        }
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
+        if text.contains('\0') {
+            return Err(format!("{name} is not a shell script"));
+        }
+        scripts.insert(name.clone(), text);
+    }
+    Ok(scripts)
+}
+
+fn check(field: &str, steps: &[Vec<String>], values: &[&str]) -> Result<(), String> {
+    let wrong = |why: String| Err(format!("plugin.json: {field}: {why}"));
     if steps.len() > MAX_STEPS {
         return wrong(format!("more than {MAX_STEPS} commands"));
     }
@@ -85,8 +97,8 @@ fn check(field: &str, steps: &[Vec<String>]) -> Result<(), String> {
                     continue;
                 };
                 let value = !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase());
-                if value && !VALUES.contains(&name) {
-                    return wrong(format!("there is no {{{name}}}; there are {VALUES:?}"));
+                if value && !values.contains(&name) {
+                    return wrong(format!("there is no {{{name}}}; there are {values:?}"));
                 }
             }
         }

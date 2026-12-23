@@ -261,6 +261,8 @@ pub struct PluginInfo {
     pub changed: bool,
     /// The Mac app can sync machines with it.
     pub syncs: bool,
+    /// The Mac app offers a choice with it.
+    pub chooses: bool,
     /// It stays running instead of running every so often.
     pub stays: bool,
     pub every_s: Option<u64>,
