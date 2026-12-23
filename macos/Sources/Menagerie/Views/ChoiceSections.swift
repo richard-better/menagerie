@@ -9,10 +9,10 @@ struct ChoiceSections: View {
     ForEach(model.offers(on: model.selected), id: \.plugin.id) { choice in
       let state = model.choice(choice.plugin)
       Divider()
-      VStack(alignment: .leading, spacing: 4) {
-        Text(choice.plugin.definition.title).font(Metrics.heading).padding(.bottom, 4)
+      VStack(alignment: .leading, spacing: 12) {
+        Text(choice.plugin.definition.title).font(Metrics.heading)
         LazyVGrid(
-          columns: Metrics.valueColumns, alignment: .leading, spacing: 2
+          columns: Metrics.valueColumns, alignment: .leading, spacing: 14
         ) {
           ForEach(choice.subjects) { subject in
             ChoiceMenu(

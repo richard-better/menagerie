@@ -74,6 +74,11 @@ public struct LocalPlugin: Decodable, Sendable, Equatable, Identifiable {
       id: id, definition: choice, machine: machine, scripts: scripts, settings: values)
   }
   private var isSet: Bool { settings.allSatisfy { values[$0.name] != nil } }
+  /// What its owner has to say before it can do anything, by label.
+  public var missing: [String] {
+    (choice != nil && machine == nil ? ["Machine"] : [])
+      + settings.filter { values[$0.name] == nil }.map(\.label)
+  }
 }
 
 /// This Mac's plugins, through the agent that ships in the app: it alone checks

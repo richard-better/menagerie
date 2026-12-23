@@ -6,26 +6,21 @@ import SwiftUI
 struct ReadingList: View {
   var lines: [CustomReadings.Line]
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text("Readings").font(Metrics.heading).padding(.bottom, 4)
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Readings").font(Metrics.heading)
       LazyVGrid(
-        columns: Metrics.valueColumns, alignment: .leading, spacing: 2
+        columns: Metrics.valueColumns, alignment: .leading, spacing: 14
       ) {
         ForEach(lines) { line in
-          VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-              Text(line.label).foregroundStyle(Palette.ink)
-              Spacer(minLength: 8)
-              Text(line.value).monospacedDigit()
-                .foregroundStyle(line.needsAttention ? Palette.amber : Palette.muted)
-            }
-            .font(.callout).lineLimit(1).truncationMode(.tail)
-            // Amber says that something is wrong, and this what.
+          MachineValue(label: line.label) {
+            // Amber is on what is wrong: the reason, when there is one.
+            Text(line.value).monospacedDigit().foregroundStyle(
+              line.detail != nil
+                ? Palette.muted : line.needsAttention ? Palette.amber : Palette.ink)
             if let detail = line.detail {
-              Text(detail).font(.caption).foregroundStyle(Palette.muted).lineLimit(2)
+              Text(detail).font(.callout).foregroundStyle(Palette.amber).lineLimit(2)
             }
           }
-          .padding(.vertical, 6)
           .help([line.value, line.detail].compactMap(\.self).joined(separator: "\n"))
           .accessibilityElement(children: .ignore)
           .accessibilityLabel(line.label)

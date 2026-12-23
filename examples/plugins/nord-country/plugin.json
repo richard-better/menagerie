@@ -1,7 +1,7 @@
 {
   "version": 1,
   "title": "NordVPN Country",
-  "description": "Chooses the country each device leaves from",
+  "description": "Changes a device’s exit country",
   "icon": "flag",
   "choice": {
     "title": "Exit Country",

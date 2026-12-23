@@ -519,6 +519,7 @@ def reading(id, label, value, state="ok", age=HOUR):
 def plugin(id, every=None, built_in=False, problem=None):
     return {
         "id": id,
+        "title": id.replace("-", " ").capitalize(),
         "built_in": built_in,
         "on": True,
         "changed": False,
@@ -535,7 +536,7 @@ def plugin(id, every=None, built_in=False, problem=None):
 READINGS = {
     "studio": {
         "version": 1,
-        "readings": [reading("certificate", "Certificate", "until 22 February")],
+        "readings": [reading("certificate", "Certificate", "61 days left")],
         "plugins": [plugin("commit", built_in=True), plugin("certificate", HOUR)],
     },
     "homeserver": {
@@ -607,7 +608,7 @@ def write_plugins():
     manifest = {
         "version": 1,
         "title": "NordVPN Country",
-        "description": "Chooses the country each device leaves from",
+        "description": "Changes a device’s exit country",
         "icon": "flag",
         "choice": {
             "title": "Exit Country",

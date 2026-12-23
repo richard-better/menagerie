@@ -13,9 +13,17 @@ struct PluginApproval: View {
       VStack(alignment: .leading, spacing: 2) {
         // By its folder, which is checked, and not only by what it calls itself.
         Text("Turn on “\(plugin.id)”?").font(.title2).bold()
-        if let called { Text(called).font(.callout).foregroundStyle(Palette.muted) }
+        Group {
+          if let called { Text(called) }
+          Text(plugin.folder).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+        }
+        .font(.callout).foregroundStyle(Palette.muted)
       }
-      Text(reach).fixedSize(horizontal: false, vertical: true)
+      VStack(alignment: .leading, spacing: 8) {
+        Text(reach).fontWeight(.semibold)
+        Text(when)
+      }
+      .fixedSize(horizontal: false, vertical: true)
       ScrollView {
         Text(plugin.commandsWithLabels).font(.callout.monospaced()).textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading).padding(12)
@@ -24,8 +32,12 @@ struct PluginApproval: View {
       .frame(minHeight: 44, maxHeight: 160).fixedSize(horizontal: false, vertical: true)
       .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: Metrics.cornerRadius))
       .accessibilityLabel("Commands")
-      Text(later).font(.callout).foregroundStyle(Palette.muted)
-        .fixedSize(horizontal: false, vertical: true)
+      VStack(alignment: .leading, spacing: 4) {
+        Text("If its files change, it turns off until you turn it on again.")
+        if let free { Text(free) }
+      }
+      .font(.callout).foregroundStyle(Palette.muted)
+      .fixedSize(horizontal: false, vertical: true)
       HStack {
         Button("Show in Finder", action: plugin.showInFinder)
         Spacer()
@@ -46,21 +58,28 @@ struct PluginApproval: View {
   }
   private var reach: String {
     if let sync = plugin.sync {
-      let who = sync.root ? "root" : "your account there"
-      return "On the machines you sync with it, it can do everything \(who) can.\nA sync runs:"
+      return
+        "It can do everything \(sync.root ? "root" : "your account") can on the machines you sync with it."
     }
     if plugin.choice != nil {
-      return
-        "On the machine you pick, it can do everything your account there can.\nIt runs these when you look at the choice and when you choose:"
+      return "It can do everything your account can on \(plugin.machine ?? "the machine you pick")."
     }
-    let when = plugin.info.everyS == nil ? "It stays running" : pluginSchedule(plugin.info)
-    return
-      "It can do everything your account can on this Mac.\n\(when ?? "It runs")\(plugin.info.everyS == nil ? ":" : ", it runs:")"
+    return "It can do everything your account can on this Mac."
   }
-  private var later: String {
-    let settings = (plugin.choice == nil ? [] : ["Machine"]) + plugin.settings.map(\.label)
-    let files = "If its files change, it turns off until you turn it on again."
-    guard !settings.isEmpty else { return files }
-    return files + " Changing \(settings.formatted(.list(type: .or))) does not turn it off."
+  private var when: String {
+    if plugin.sync != nil { return "A sync runs:" }
+    if plugin.choice != nil { return "When you look at the choice, and when you choose, it runs:" }
+    guard plugin.info.everyS != nil, let every = pluginSchedule(plugin.info) else {
+      return "It stays running:"
+    }
+    return "\(every), it runs:"
+  }
+  /// What can change without asking again.
+  private var free: String? {
+    let settings =
+      ((plugin.choice == nil ? [] : ["Machine"]) + plugin.settings.map(\.label)).map { "“\($0)”" }
+    guard !settings.isEmpty else { return nil }
+    let which = settings.formatted(.list(type: .or))
+    return "Changing the \(which) setting does not turn it off."
   }
 }

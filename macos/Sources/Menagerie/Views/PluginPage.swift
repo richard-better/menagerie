@@ -22,12 +22,19 @@ struct PluginPage: View {
         Label(plugin.description ?? "On this Mac", systemImage: PluginLabel.symbol(plugin))
       }
       .accessibilityLabel(plugin.title)
+      // Nothing to approve yet: what it would run is not settled.
+      .disabled(!plugin.info.on && !plugin.missing.isEmpty)
     } footer: {
       if let problem = model.pluginProblem ?? (plugin.info.on ? live.problem : broken) {
         Text(problem).foregroundStyle(Palette.amber).textSelection(.enabled)
       } else if plugin.info.changed {
         Text("Its files changed after you turned it on. Look at them, then turn it on again.")
           .foregroundStyle(Palette.amber)
+      } else if !plugin.info.on, !plugin.missing.isEmpty {
+        Text(
+          "To turn it on, first set \(plugin.missing.map { "“\($0)”" }.formatted(.list(type: .and)))."
+        )
+        .foregroundStyle(.secondary)
       }
     }
     .sheet(item: $asking) { shown in
@@ -67,6 +74,7 @@ struct PluginPage: View {
     }
     Section("What It Does") {
       if let runs = pluginSchedule(plugin.info) { LabeledContent("Runs", value: runs) }
+      if plugin.choice != nil { LabeledContent("Runs", value: "When you look or choose") }
       if plugin.sync != nil {
         LabeledContent(
           "Syncs",

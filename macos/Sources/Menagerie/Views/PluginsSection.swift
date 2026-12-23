@@ -2,23 +2,13 @@ import AppKit
 import MenagerieCore
 import SwiftUI
 
-/// Settings: how other machines' plugins are doing, which are turned on there,
-/// the parts of Menagerie that are plugins, and how to get one. This Mac's have
-/// pages of their own.
+/// Settings: the parts of Menagerie that are plugins, how to get one of your own,
+/// which then has a page of its own, and how those on other machines are doing,
+/// which are turned on there.
 struct PluginsSection: View {
   var model: Model
   @State private var copied = false
   var body: some View {
-    if !others.isEmpty {
-      Section {
-        ForEach(others, id: \.name) { OtherPlugins(machine: $0.name, plugins: $0.plugins) }
-      } header: {
-        Text("Other Machines")
-      } footer: {
-        Text("Turn these on and off on the machine itself.")
-          .foregroundStyle(.secondary)
-      }
-    }
     Section("Built In") {
       ForEach(model.plugins.filter(\.info.builtIn)) { plugin in
         Toggle(
@@ -33,7 +23,11 @@ struct PluginsSection: View {
         }
       }
       ForEach(syncs, id: \.id) { sync in
-        LabeledContent(sync.id, value: "Syncs \(sync.machines.formatted(.list(type: .and)))")
+        LabeledContent {
+        } label: {
+          Text(sync.id)
+          Text("Syncs \(sync.machines.formatted(.list(type: .and)))")
+        }
       }
     }
     Section {
@@ -43,10 +37,22 @@ struct PluginsSection: View {
         Text("Make a plugin")
         Text("Paste the prompt into a coding agent and say what you want to see.")
       }
-      LabeledContent("This Mac’s plugins") { Button("Show in Finder", action: showFolder) }
+      LabeledContent("Plugins folder") { Button("Show in Finder", action: showFolder) }
+    } header: {
+      Text("Your Own")
     } footer: {
       if let problem = model.pluginProblem {
         Text(problem).foregroundStyle(Palette.amber).textSelection(.enabled)
+      }
+    }
+    if !others.isEmpty {
+      Section {
+        ForEach(others, id: \.name) { OtherPlugins(machine: $0.name, plugins: $0.plugins) }
+      } header: {
+        Text("Other Machines")
+      } footer: {
+        Text("Turn these on and off on the machine itself.")
+          .foregroundStyle(.secondary)
       }
     }
   }

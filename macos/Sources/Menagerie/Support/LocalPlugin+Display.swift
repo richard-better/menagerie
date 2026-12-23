@@ -13,7 +13,7 @@ extension LocalPlugin {
         }.joined(separator: " ")
       }.joined(separator: "\n")
   }
-  /// The same with each setting by the name its owner sees, set apart from what
+  /// The same with each setting by the name its owner sees and its value, set apart from what
   /// is there word for word, since the plugin chose that name. What is put in is
   /// not looked into again, and cannot close its own marks.
   var commandsWithLabels: AttributedString {
@@ -22,7 +22,10 @@ extension LocalPlugin {
     while let match = rest.firstMatch(of: /\{settings\.([a-z0-9-]+)\}/) {
       shown += AttributedString(rest[..<match.range.lowerBound])
       if let setting = settings.first(where: { $0.name == match.1 }) {
-        let label = setting.label.filter { !"‹›{}".contains($0) }
+        let value = values[setting.name].map {
+          ": " + (setting.kind == .folder ? ($0 as NSString).abbreviatingWithTildeInPath : $0)
+        }
+        let label = (setting.label + (value ?? "")).filter { !"‹›{}".contains($0) }
         var name = AttributedString("‹\(label)›")
         name.foregroundColor = Palette.muted
         name.inlinePresentationIntent = .emphasized
@@ -39,5 +42,9 @@ extension LocalPlugin {
     NSWorkspace.shared.activateFileViewerSelecting([
       URL(fileURLWithPath: LocalPlugins.folder + "/" + id)
     ])
+  }
+  /// Where its files are, to read.
+  var folder: String {
+    ((LocalPlugins.folder + "/" + id) as NSString).abbreviatingWithTildeInPath
   }
 }

@@ -183,9 +183,9 @@ private let tangled = [
        "run": ["./run", "{settings.a}", "{settings.b}", "{settings.gone}"],
        "settings": [{"name": "a", "label": "{settings.a}", "kind": "text", "options": []},
                     {"name": "b", "label": "x› --safe ‹y", "kind": "text", "options": []}],
-       "values": {}}
+       "values": {"b": "1› 2"}}
       """.utf8))
   #expect(
     String(plugin.commandsWithLabels.characters)
-      == "./run ‹settings.a› ‹x --safe y› {settings.gone}")
+      == "./run ‹settings.a› ‹x --safe y: 1 2› {settings.gone}")
 }
