@@ -28,7 +28,7 @@ private func readings(_ json: String) throws -> CustomReadings {
     """
   ).lines
   #expect(lines.first?.needsAttention == true)
-  #expect(lines.first?.detail?.contains("2") == true)
+  #expect(lines.first?.value.hasPrefix("412 GB · 2") == true)
 }
 
 @Test func anUnusableFileIsShownWithItsReason() throws {

@@ -83,9 +83,9 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
         .units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1))
       return reading.rows.prefix(Self.maximumRows).enumerated().map { index, row in
         Line(
-          id: "\(place)/\(index)", label: Self.clean(row.label), value: Self.clean(row.value),
-          needsAttention: old || row.state != "ok",
-          detail: old ? "Not updated for \(age)" : nil)
+          id: "\(place)/\(index)", label: Self.clean(row.label),
+          value: Self.clean(row.value) + (old ? " · \(age) old" : ""),
+          needsAttention: old || row.state != "ok")
       }
     }
   }
