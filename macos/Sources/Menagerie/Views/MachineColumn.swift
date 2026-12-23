@@ -52,8 +52,13 @@ struct MachineColumn: View {
     VStack(alignment: .leading, spacing: 6) {
       DeviceIcon(machine: machine, status: status, size: 44, badge: 12).padding(.bottom, 6)
       Text(model.selected).font(.title.bold()).lineLimit(2).truncationMode(.middle)
-      Text(machineSubtitle(machine, uptime: report?.probes.system.value?.uptimeS))
-        .foregroundStyle(Palette.muted).font(.callout)
+      // With nothing to sync from, that it does not sync is no news.
+      Text(
+        model.fleet?.repoPath == nil && machine.sync == nil
+          ? machineToolbarSubtitle(machine, report: report)
+          : machineSubtitle(machine, uptime: report?.probes.system.value?.uptimeS)
+      )
+      .foregroundStyle(Palette.muted).font(.callout)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 24).padding(.vertical, 18)
