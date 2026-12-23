@@ -111,11 +111,14 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
       let old = reading.ageMS / 1000 > reading.maxAgeS
       let age = Duration.seconds(Int64(min(reading.ageMS / 1000, 315_360_000))).formatted(
         .units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1))
+      // Rows that are kept while the plugin fails say why they are old, once.
+      let why = old ? plugins?.first { $0.id == reading.id }?.problem : nil
       return reading.rows.prefix(Self.maximumRows).enumerated().map { index, row in
         Line(
           id: "\(place)/\(index)", label: Self.clean(row.label),
           value: Self.clean(row.value) + (old ? " · \(age) old" : ""),
-          needsAttention: old || row.state != "ok")
+          needsAttention: old || row.state != "ok",
+          detail: index == 0 ? why.map { String($0.prefix(300)) } : nil)
       }
     }
   }

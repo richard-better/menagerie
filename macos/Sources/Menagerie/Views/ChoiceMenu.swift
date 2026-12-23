@@ -28,16 +28,20 @@ struct ChoiceMenu: View {
         ZStack(alignment: .trailing) {
           HStack(spacing: 5) {
             Text(chosen)
-            Image(systemName: "chevron.up.chevron.down").font(.caption2)
+            // As a pop-up button in Settings has it: this one can be changed.
+            Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+              .frame(width: 18, height: 18).background(Palette.ink.opacity(0.1), in: .circle)
               .accessibilityHidden(true)
           }
-          .foregroundStyle(Palette.muted).opacity(changing ? 0 : 1)
+          .foregroundStyle(Palette.ink).opacity(changing ? 0 : 1)
           if changing { ProgressView().controlSize(.small) }
         }
       }
       .font(.callout).lineLimit(1).truncationMode(.tail)
       .padding(.horizontal, 8).padding(.vertical, 6).contentShape(.rect)
       .hoverHighlight()
+      // The highlight reaches past the text, which keeps to its column.
+      .padding(.horizontal, -8)
     }
     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
     .disabled(disabled)

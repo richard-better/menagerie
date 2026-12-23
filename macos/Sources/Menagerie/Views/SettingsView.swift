@@ -26,8 +26,7 @@ struct SettingsView: View {
             .tag(SettingsPane.plugins)
           ForEach(ownPlugins) { plugin in
             PluginLabel(
-              plugin: plugin, problem: plugin.info.on && model.live(plugin).problem != nil,
-              selected: pane == .plugin(plugin.id)
+              plugin: plugin, problem: plugin.info.on && model.live(plugin).problem != nil
             )
             .tag(SettingsPane.plugin(plugin.id))
           }
@@ -56,7 +55,7 @@ struct SettingsView: View {
       .formStyle(.grouped)
       // Untinted, as on a machine's page: sage is for the main action. Switches
       // and the selection have it as the app's accent.
-      .buttonStyle(.glass)
+      .buttonStyle(.glass).buttonBorderShape(.capsule)
       .navigationTitle(title)
     }
     .task { await model.readPlugins() }

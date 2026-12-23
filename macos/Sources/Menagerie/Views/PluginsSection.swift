@@ -2,24 +2,21 @@ import AppKit
 import MenagerieCore
 import SwiftUI
 
-/// Settings: how to get a plugin, the parts of Menagerie that are plugins, and
-/// what other machines report of theirs, which are turned on there. This Mac's
-/// have pages of their own.
+/// Settings: how other machines' plugins are doing, which are turned on there,
+/// the parts of Menagerie that are plugins, and how to get one. This Mac's have
+/// pages of their own.
 struct PluginsSection: View {
   var model: Model
   @State private var copied = false
   var body: some View {
-    Section {
-      LabeledContent {
-        Button(copied ? "Copied" : "Copy Prompt", action: copyPrompt).disabled(guide == nil)
-      } label: {
-        Text("Make a plugin")
-        Text("Paste the prompt into a coding agent and say what you want to see.")
-      }
-      LabeledContent("This Mac’s plugins") { Button("Show in Finder", action: showFolder) }
-    } footer: {
-      if let problem = model.pluginProblem {
-        Text(problem).foregroundStyle(Palette.amber).textSelection(.enabled)
+    if !others.isEmpty {
+      Section {
+        ForEach(others, id: \.name) { OtherPlugins(machine: $0.name, plugins: $0.plugins) }
+      } header: {
+        Text("Other Machines")
+      } footer: {
+        Text("Turn these on and off on the machine itself.")
+          .foregroundStyle(.secondary)
       }
     }
     Section("Built In") {
@@ -39,14 +36,17 @@ struct PluginsSection: View {
         LabeledContent(sync.id, value: "Syncs \(sync.machines.formatted(.list(type: .and)))")
       }
     }
-    if !others.isEmpty {
-      Section {
-        ForEach(others, id: \.name) { OtherPlugins(machine: $0.name, plugins: $0.plugins) }
-      } header: {
-        Text("Other Machines")
-      } footer: {
-        Text("Turned on and off on the machine itself, with menagerie-agent.")
-          .foregroundStyle(.secondary)
+    Section {
+      LabeledContent {
+        Button(copied ? "Copied" : "Copy Prompt", action: copyPrompt).disabled(guide == nil)
+      } label: {
+        Text("Make a plugin")
+        Text("Paste the prompt into a coding agent and say what you want to see.")
+      }
+      LabeledContent("This Mac’s plugins") { Button("Show in Finder", action: showFolder) }
+    } footer: {
+      if let problem = model.pluginProblem {
+        Text(problem).foregroundStyle(Palette.amber).textSelection(.enabled)
       }
     }
   }

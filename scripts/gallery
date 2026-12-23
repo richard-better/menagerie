@@ -549,7 +549,7 @@ READINGS = {
             plugin("certificate", HOUR),
             plugin("containers", 60),
             plugin("commit", built_in=True),
-            plugin("photo-backup", DAY, problem="could not reach the bucket (exit status: 1)"),
+            plugin("photo-backup", DAY, problem="could not reach the bucket"),
         ],
     },
 }
@@ -608,9 +608,9 @@ def write_plugins():
         "version": 1,
         "title": "NordVPN Country",
         "description": "Chooses the country each device leaves from",
-        "icon": "globe.europe.africa",
+        "icon": "flag",
         "choice": {
-            "title": "Country",
+            "title": "Exit Country",
             "list": ["./list.sh", str(routes)],
             "set": ["./set.sh", str(routes), "{subject}", "{option}"],
         },

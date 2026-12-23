@@ -7,14 +7,13 @@ struct OtherPlugins: View {
   var machine: String
   var plugins: [CustomReadings.Plugin]
   var body: some View {
-    LabeledContent {
-      Text(on.isEmpty ? "None on" : on.map(\.id).formatted(.list(type: .and)))
-        .multilineTextAlignment(.trailing)
-    } label: {
+    VStack(alignment: .leading, spacing: 2) {
       Text(machine)
+      Text(on.isEmpty ? "None on" : on.map(\.id).formatted(.list(type: .and)))
+        .font(.callout).foregroundStyle(Palette.muted)
       ForEach(plugins.filter { $0.changed || $0.on && $0.problem != nil }) { plugin in
         Text("\(plugin.id): \(plugin.changed ? "changed, so it is off" : plugin.problem ?? "")")
-          .foregroundStyle(Palette.amber).textSelection(.enabled)
+          .font(.callout).foregroundStyle(Palette.amber).textSelection(.enabled)
       }
     }
   }

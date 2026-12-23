@@ -73,3 +73,16 @@ private func readings(_ json: String) throws -> CustomReadings {
   #expect(answer.lines.count == 1)
   #expect(answer.plugins?.first?.on == true && answer.plugins?.first?.chooses == false)
 }
+
+@Test func rowsKeptFromBeforeAFailureSayWhyOnce() throws {
+  let answer = try CustomReadings.decode(
+    Data(
+      """
+      {"version": 1,
+       "plugins": [{"id": "backup", "on": true, "problem": "could not reach the bucket"}],
+       "readings": [{"id": "backup", "age_ms": 172800000, "max_age_s": 60, "problem": null,
+         "rows": [{"label": "Size", "value": "412 GB", "state": "ok"},
+                  {"label": "Files", "value": "9", "state": "ok"}]}]}
+      """.utf8))
+  #expect(answer.lines.map(\.detail) == ["could not reach the bucket", nil])
+}

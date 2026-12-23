@@ -57,6 +57,10 @@ enum Metrics {
   static let serviceTile: CGFloat = 24
   static let serviceGlyph: CGFloat = 14
   static let hoverOpacity = 0.06
+  /// Values on a machine's page, in the columns its meters keep.
+  static let valueColumns = [
+    GridItem(.adaptive(minimum: 200), spacing: 32, alignment: .topLeading)
+  ]
   /// Section headings in the detail, such as Load and Services.
   static let heading: Font = .title3.weight(.semibold)
 }

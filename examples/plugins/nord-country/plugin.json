@@ -2,9 +2,9 @@
   "version": 1,
   "title": "NordVPN Country",
   "description": "Chooses the country each device leaves from",
-  "icon": "globe.europe.africa",
+  "icon": "flag",
   "choice": {
-    "title": "Country",
+    "title": "Exit Country",
     "list": ["./list.sh", "{settings.checkout}"],
     "set": ["./set.sh", "{settings.checkout}", "{subject}", "{option}"]
   },
