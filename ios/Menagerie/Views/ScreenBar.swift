@@ -10,8 +10,14 @@ struct ScreenBar: View {
   var style: VNCHUDButtonStyle
   var close: () -> Void
   /// Every button, the library's menu among them, in the width there is.
-  static func style(width: CGFloat) -> VNCHUDButtonStyle {
-    VNCHUDButtonStyle(size: CGSize(width: min(54, width / 7), height: 48), symbolPointSize: 18)
+  static func style(
+    width: CGFloat, screen: ScreenConnection, controls: VNCDesktopControls
+  ) -> VNCHUDButtonStyle {
+    var count: CGFloat = 6
+    if controls.commandPlatform == .mac { count += 2 }
+    if screen.session.canSelectRemoteDisplay { count += 1 }
+    return VNCHUDButtonStyle(
+      size: CGSize(width: min(54, width / count), height: 48), symbolPointSize: 18)
   }
   var body: some View {
     let clipboard = screen.clipboard
@@ -45,6 +51,29 @@ struct ScreenBar: View {
         icon("doc.on.clipboard")
       }
       .accessibilityLabel("Clipboard")
+      if controls.commandPlatform == .mac {
+        Menu {
+          Button("Application Windows", systemImage: "macwindow.on.rectangle") {
+            press(.applicationWindows)
+          }
+          Button("Move Left a Space", systemImage: "arrow.left") { press(.spaceLeft) }
+          Button("Move Right a Space", systemImage: "arrow.right") { press(.spaceRight) }
+        } label: {
+          icon("rectangle.3.group")
+        } primaryAction: {
+          press(.missionControl)
+        }
+        .accessibilityLabel("Mission Control")
+        Button {
+          press(.spotlight)
+          // To type what to look for.
+          keyboard.capture()
+          keyboard.softwareKeyboardRequested = true
+        } label: {
+          icon("magnifyingglass")
+        }
+        .accessibilityLabel("Spotlight")
+      }
       VNCRemoteCommandsMenu(controls: controls)
         .labelStyle(ScreenBarLabelStyle(style: style))
       if screen.session.canSelectRemoteDisplay {
@@ -68,6 +97,10 @@ struct ScreenBar: View {
     } set: {
       if let id = $0 { screen.session.selectRemoteDisplay(id: id) }
     }
+  }
+  private func press(_ shortcut: MacShortcut) {
+    keyboard.noteExternalInput()
+    screen.press(shortcut)
   }
   private func icon(_ name: String) -> some View {
     Label("", systemImage: name).labelStyle(ScreenBarLabelStyle(style: style))

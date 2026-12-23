@@ -10,26 +10,31 @@ struct ScreenView: View {
   var screen: ScreenConnection
   @State private var keyboard = VNCKeyboardCapture()
   @State private var controls = VNCDesktopControls()
+  /// Touch or trackpad, as last chosen, on whichever machine.
+  @AppStorage("screenPointer") private var pointer = RemotePointerMode.direct
   var body: some View {
     Group {
       switch screen.phase {
       case .showing:
         RemoteDesktopView(
           session: screen.session, keyboardCapture: keyboard, isFullScreen: true,
-          clipboardSynchronizer: screen.clipboard,
+          clipboardSynchronizer: screen.clipboard, initialPointerMode: pointer,
           hudMenuExtras: VNCHUDMenuExtras(display: { quality })
         )
         .desktopControls(controls)
         // On its side the phone has no height to spare: the bar floats there.
         .hudAccessory(
           docksToBottom: height == .regular, providesKeyboardButton: true,
-          buttonStyle: ScreenBar.style, behind: { _ in EmptyView() },
+          buttonStyle: { ScreenBar.style(width: $0, screen: screen, controls: controls) },
+          behind: { _ in EmptyView() },
           beside: { style in
             ScreenBar(
               screen: screen, keyboard: keyboard, controls: controls,
               style: style, close: close)
           }
         )
+        // Chosen in the bar or in the library's menu.
+        .onChange(of: controls.pointerMode) { _, mode in pointer = mode }
         // The library keeps its bar clear of the edges and of the keyboard.
         .ignoresSafeArea()
         .tint(.white)
