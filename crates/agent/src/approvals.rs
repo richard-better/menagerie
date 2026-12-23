@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
@@ -45,6 +45,39 @@ impl Approvals {
         std::fs::set_permissions(&draft, PermissionsExt::from_mode(0o600))?;
         std::fs::rename(&draft, file).with_context(|| format!("could not write {}", file.display()))
     }
+}
+
+/// Held while the approvals are read, changed and written, so that two changes
+/// at once cannot undo each other.
+pub fn lock(file: &Path) -> anyhow::Result<std::fs::File> {
+    let folder = file.parent().context("no folder for the approvals")?;
+    std::fs::create_dir_all(folder)?;
+    let lock = std::fs::File::create(folder.join(".plugins.lock"))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+/// What the files look like without reading them. The time of the last change
+/// to a file's entry is the system's, so an edit cannot hide from it.
+pub type Marks = Vec<(PathBuf, u64, u64, i64, i64)>;
+
+pub fn marks(folder: &Path) -> Result<Marks, String> {
+    let mut files = Vec::new();
+    list(folder, folder, 0, &mut files)?;
+    files.sort();
+    files
+        .into_iter()
+        .map(|name| {
+            let found = std::fs::metadata(folder.join(&name)).map_err(|e| e.to_string())?;
+            Ok((
+                name,
+                found.ino(),
+                found.len(),
+                found.ctime(),
+                found.ctime_nsec(),
+            ))
+        })
+        .collect()
 }
 
 /// A fingerprint of every file in a plugin's folder: names, contents and

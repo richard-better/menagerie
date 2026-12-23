@@ -6,8 +6,6 @@
 //!
 //!     menagerie-agent [--listen ADDR]   serve /status, /network, /readings, /metrics and /disk
 //!     menagerie-agent --once            print one /status as JSON and exit
-//!     menagerie-agent --check-readings [PATH]
-//!                                       check a readings file or folder and exit
 //!     menagerie-agent --check-plugin FOLDER
 //!                                       run a plugin once, check what it says and exit
 //!     menagerie-agent --plugins         list this machine's plugins as JSON and exit
@@ -45,6 +43,8 @@ use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Json};
 use axum::routing::{get, post};
 
+use tokio::signal::unix::{SignalKind, signal};
+
 use disk::Disk;
 use plugins::Plugins;
 use snapshot::{Prober, Shared};
@@ -61,10 +61,6 @@ fn main() -> anyhow::Result<()> {
             "--once" => once = true,
             // A scan of the disk for `/disk`, run by the agent itself.
             "--scan-disk" => return disk::scan_in_this_process(),
-            "--check-readings" => {
-                let path = args.next().map_or_else(readings::folder, Into::into);
-                return readings::check(&path);
-            }
             "--check-plugin" => {
                 let folder = args.next().context("--check-plugin needs a folder")?;
                 return plugins::check(folder.as_ref());
@@ -90,7 +86,7 @@ fn main() -> anyhow::Result<()> {
             }
             "-h" | "--help" => {
                 println!(
-                    "usage: menagerie-agent [--listen ADDR] [--once] [--check-readings [PATH]] [--check-plugin FOLDER] [--plugins] [--turn-on-plugin NAME] [--turn-off-plugin NAME]"
+                    "usage: menagerie-agent [--listen ADDR] [--once] [--check-plugin FOLDER] [--plugins] [--turn-on-plugin NAME [FINGERPRINT]] [--turn-off-plugin NAME]"
                 );
                 return Ok(());
             }
@@ -99,16 +95,19 @@ fn main() -> anyhow::Result<()> {
     }
 
     let shared = Shared::new();
-    let plugins = Plugins::start(plugins::folder(), approvals::file(), shared.clone())?;
     let mut prober = Prober::new(shared.clone());
     // Fill the cache before the first request, so nothing reads empty.
     prober.run_all();
-    plugins.settle(Duration::from_secs(10));
-
     if once {
+        // Without the plugins, which this would start only to end them.
+        shared.set_revision(revision::probe());
         println!("{}", serde_json::to_string_pretty(&shared.status())?);
         return Ok(());
     }
+
+    let running = Plugins::start(plugins::folder(), approvals::file(), shared.clone())?;
+    let plugins = running.plugins.clone();
+    plugins.settle(Duration::from_secs(10));
 
     std::thread::Builder::new()
         .name("probes".into())
@@ -136,16 +135,22 @@ fn main() -> anyhow::Result<()> {
                 .await
                 .with_context(|| format!("listen on {addr}"))?;
             eprintln!("menagerie-agent listening on http://{addr}");
-            axum::serve(
+            let served = axum::serve(
                 listener,
                 app.into_make_service_with_connect_info::<SocketAddr>(),
-            )
-            .with_graceful_shutdown(async {
-                let _ = tokio::signal::ctrl_c().await;
-            })
-            .await?;
+            );
+            let mut ended = signal(SignalKind::terminate())?;
+            // Not waiting for the connections that apps keep open, only for the
+            // plugins, which would otherwise go on without the agent.
+            tokio::select! {
+                result = served.into_future() => result?,
+                _ = ended.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+            }
             anyhow::Ok(())
-        })
+        })?;
+    running.end();
+    Ok(())
 }
 
 fn app(shared: Shared, network: network::Shared, plugins: Plugins) -> Router {
@@ -163,7 +168,7 @@ fn app(shared: Shared, network: network::Shared, plugins: Plugins) -> Router {
             Router::new()
                 .route("/readings", get(readings::answer))
                 .route_layer(from_fn_with_state(network.clone(), access::owner_only))
-                .with_state((readings::folder(), plugins)),
+                .with_state(plugins),
         );
     Router::new()
         .route("/", get(index))

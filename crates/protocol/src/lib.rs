@@ -185,6 +185,9 @@ pub enum RevisionSource {
     Deployed,
     /// A plugin of the owner's.
     Plugin,
+    /// One of a later version: a report is not refused for it.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -282,7 +285,6 @@ pub struct CustomReading {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ReadingRow {
     pub label: String,
     pub value: String,
@@ -296,6 +298,9 @@ pub enum ReadingState {
     #[default]
     Ok,
     Attention,
+    /// One of a later version, which the apps show as needing attention.
+    #[serde(other)]
+    Other,
 }
 
 /// What an agent reports at `GET /disk`, and answers `POST /disk/scan` with:

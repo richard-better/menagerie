@@ -17,7 +17,7 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use menagerie_protocol::{Generation, Revision, RevisionSource};
+use menagerie_protocol::{Generation, Probe, Revision, RevisionSource};
 
 use crate::document::{self, Document};
 
@@ -73,6 +73,20 @@ pub fn run_as_plugin() -> anyhow::Result<()> {
         }
         drop(stdout);
         std::thread::sleep(EVERY);
+    }
+}
+
+/// What the machine runs, looked at once.
+pub fn probe() -> Probe<Revision> {
+    let (value, error) = match read(&Roots::system()) {
+        Ok(value) => (value, None),
+        Err(error) => (None, Some(error)),
+    };
+    Probe {
+        value,
+        at: Some(crate::snapshot::now_ms()),
+        every_s: EVERY.as_secs() as u32,
+        error,
     }
 }
 

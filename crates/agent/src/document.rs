@@ -1,7 +1,7 @@
 //! What a script or a plugin says: rows for the apps to show and, from a
 //! plugin, the commit the machine runs. `docs/extending.md` describes it.
 
-use menagerie_protocol::{Generation, ReadingRow, Revision, RevisionSource};
+use menagerie_protocol::{Generation, ReadingRow, ReadingState, Revision, RevisionSource};
 use serde::{Deserialize, Serialize};
 
 /// The version of the format.
@@ -14,7 +14,6 @@ const MAX_GENERATIONS: usize = 100;
 const MAX_AGE_S: u64 = 366 * 24 * 60 * 60;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Document {
     pub version: u32,
     pub max_age_s: u64,
@@ -26,7 +25,6 @@ pub struct Document {
 
 /// The commit a machine's configuration was built from. Only `rev` is needed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Stamp {
     pub rev: String,
     #[serde(default)]
@@ -98,6 +96,44 @@ pub fn versioned<T: serde::de::DeserializeOwned>(text: &[u8]) -> Result<T, Strin
     serde_json::from_slice(text).map_err(invalid)
 }
 
+/// `parse` for whoever writes the plugin: a field or a state it does not know is
+/// a mistake here, where the running agent leaves it out, so that a plugin made
+/// for a later one still says what this one understands.
+pub fn parse_strictly(text: &[u8]) -> Result<Document, String> {
+    let value: serde_json::Value = versioned(text)?;
+    let known = |value: &serde_json::Value, place: &str, fields: &[&str]| {
+        let unknown = value
+            .as_object()
+            .and_then(|object| object.keys().find(|key| !fields.contains(&key.as_str())));
+        match unknown {
+            Some(field) => Err(format!(
+                "{place}: unknown field {field}; there are {}",
+                fields.join(", ")
+            )),
+            None => Ok(()),
+        }
+    };
+    known(
+        &value,
+        "document",
+        &["version", "max_age_s", "rows", "revision"],
+    )?;
+    known(&value["revision"], "revision", &["rev", "dirty"])?;
+    for (index, row) in value["rows"].as_array().into_iter().flatten().enumerate() {
+        let place = format!("row {}", index + 1);
+        known(row, &place, &["label", "value", "state"])?;
+    }
+    let document = parse(text)?;
+    if document
+        .rows
+        .iter()
+        .any(|row| row.state == ReadingState::Other)
+    {
+        return Err("a row's state must be ok or attention".into());
+    }
+    Ok(document)
+}
+
 pub fn parse(text: &[u8]) -> Result<Document, String> {
     let document: Document = versioned(text)?;
     if !(1..=MAX_AGE_S).contains(&document.max_age_s) {
@@ -165,9 +201,18 @@ mod tests {
                 "commit hash",
             ),
         ] {
-            let problem = parse(text.as_bytes()).err().unwrap();
+            let problem = parse_strictly(text.as_bytes()).err().unwrap();
             assert!(problem.contains(says), "{text}: {problem}");
         }
+    }
+
+    #[test]
+    fn what_a_later_agent_knows_is_left_out() {
+        let text = r#"{"version":1,"max_age_s":1,"trend":[1],
+            "rows":[{"label":"a","value":"b","state":"celebrate","unit":"GB"}]}"#;
+        let document = parse(text.as_bytes()).unwrap();
+        assert_eq!(document.rows[0].state, ReadingState::Other);
+        assert!(parse_strictly(text.as_bytes()).is_err());
     }
 
     #[test]
