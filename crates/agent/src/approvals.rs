@@ -1,0 +1,153 @@
+//! Which plugins may run on this machine. One of the owner's stays off until
+//! it is turned on here, for exactly the files it had then: a change to any of
+//! them turns it off until it is looked at again.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use anyhow::Context;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+const MAX_FILES: usize = 1000;
+const MAX_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_DEPTH: usize = 8;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Approvals {
+    /// The owner's plugins turned on, with the fingerprint of their files.
+    pub approved: BTreeMap<String, String>,
+    /// The agent's own plugins turned off.
+    pub off: BTreeSet<String>,
+}
+
+pub fn file() -> PathBuf {
+    crate::state::folder().join("plugins.json")
+}
+
+impl Approvals {
+    /// A file that cannot be read approves nothing.
+    pub fn read(file: &Path) -> Self {
+        std::fs::read(file)
+            .ok()
+            .and_then(|text| serde_json::from_slice(&text).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn write(&self, file: &Path) -> anyhow::Result<()> {
+        let folder = file.parent().context("no folder for the approvals")?;
+        std::fs::create_dir_all(folder)?;
+        let draft = folder.join(format!(".plugins-{}", std::process::id()));
+        std::fs::write(&draft, serde_json::to_vec_pretty(self)?)?;
+        std::fs::set_permissions(&draft, PermissionsExt::from_mode(0o600))?;
+        std::fs::rename(&draft, file).with_context(|| format!("could not write {}", file.display()))
+    }
+}
+
+/// A fingerprint of every file in a plugin's folder: names, contents and
+/// whether each can run.
+pub fn fingerprint(folder: &Path) -> Result<String, String> {
+    let mut files = Vec::new();
+    list(folder, folder, 0, &mut files)?;
+    files.sort();
+    let mut all = Sha256::new();
+    let mut left = MAX_BYTES;
+    for name in files {
+        let path = folder.join(&name);
+        let failed = |e: std::io::Error| format!("{}: {e}", path.display());
+        let mut file = std::fs::File::open(&path).map_err(failed)?;
+        let runs = file.metadata().map_err(failed)?.permissions().mode() & 0o111 != 0;
+        let mut content = Sha256::new();
+        let mut buffer = vec![0; 64 * 1024];
+        loop {
+            let read = file.read(&mut buffer).map_err(failed)?;
+            if read == 0 {
+                break;
+            }
+            left = left
+                .checked_sub(read as u64)
+                .ok_or("its files are larger than 64 MB")?;
+            content.update(&buffer[..read]);
+        }
+        // Each part has a known length or an end of its own, so that no two
+        // folders come out the same.
+        let name = name.as_os_str().as_encoded_bytes();
+        all.update((name.len() as u64).to_le_bytes());
+        all.update(name);
+        all.update([u8::from(runs)]);
+        all.update(content.finalize());
+    }
+    Ok(all.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn list(root: &Path, folder: &Path, depth: usize, files: &mut Vec<PathBuf>) -> Result<(), String> {
+    let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
+    if depth > MAX_DEPTH {
+        return Err(format!("its folders are more than {MAX_DEPTH} deep"));
+    }
+    for entry in std::fs::read_dir(folder).map_err(failed)? {
+        let path = entry.map_err(failed)?.path();
+        // Finder leaves these when someone looks at the folder.
+        if path.file_name().is_some_and(|name| name == ".DS_Store") {
+            continue;
+        }
+        // Through links, which is how Home Manager puts files there.
+        let found = std::fs::metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if found.is_dir() {
+            list(root, &path, depth + 1, files)?;
+        } else if found.is_file() {
+            files.push(path.strip_prefix(root).unwrap_or(&path).to_owned());
+        } else {
+            return Err(format!("{} is not a file or a folder", path.display()));
+        }
+        if files.len() > MAX_FILES {
+            return Err(format!("it has more than {MAX_FILES} files"));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn any_change_to_the_files_shows() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        std::fs::create_dir(path("lib")).unwrap();
+        std::fs::write(path("run"), "one").unwrap();
+        std::fs::write(path("lib/more"), "two").unwrap();
+        let print = || fingerprint(dir.path()).unwrap();
+        let first = print();
+        std::fs::write(path(".DS_Store"), "looked").unwrap();
+        assert_eq!(print(), first);
+
+        std::fs::write(path("lib/more"), "three").unwrap();
+        let edited = print();
+        assert_ne!(edited, first);
+        std::fs::write(path("lib/more"), "two").unwrap();
+        assert_eq!(print(), first);
+
+        std::fs::rename(path("lib/more"), path("lib/other")).unwrap();
+        assert_ne!(print(), first);
+        std::fs::rename(path("lib/other"), path("lib/more")).unwrap();
+        std::fs::set_permissions(path("run"), PermissionsExt::from_mode(0o755)).unwrap();
+        assert_ne!(print(), first);
+    }
+
+    #[test]
+    fn a_broken_file_approves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("state/plugins.json");
+        let mut some = Approvals::default();
+        some.approved.insert("a".into(), "b".into());
+        some.write(&file).unwrap();
+        assert_eq!(Approvals::read(&file), some);
+        std::fs::write(&file, "{").unwrap();
+        assert_eq!(Approvals::read(&file), Approvals::default());
+    }
+}

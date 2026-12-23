@@ -10,11 +10,16 @@
 //!                                       check a readings file or folder and exit
 //!     menagerie-agent --check-plugin FOLDER
 //!                                       run a plugin once, check what it says and exit
+//!     menagerie-agent --plugins         list this machine's plugins as JSON and exit
+//!     menagerie-agent --turn-on-plugin NAME [FINGERPRINT]
+//!     menagerie-agent --turn-off-plugin NAME
+//!                                       let a plugin run with the files it has, or stop it
 //!
 //! ADDR defaults to 127.0.0.1:9184 (or $MENAGERIE_AGENT_LISTEN). Publish it
 //! with `tailscale serve`, which says who is asking; see `access`.
 
 mod access;
+mod approvals;
 mod disk;
 mod document;
 mod fleet_copy;
@@ -26,6 +31,7 @@ mod readings;
 mod revision;
 mod snapshot;
 mod state;
+mod sync_part;
 mod tailnet;
 
 use std::net::SocketAddr;
@@ -65,16 +71,26 @@ fn main() -> anyhow::Result<()> {
             }
             // The agent's own plugin, run by the agent itself.
             "--plugin" => match args.next().as_deref() {
-                Some("nix") => return revision::run_as_plugin(),
+                Some("commit") => return revision::run_as_plugin(),
                 other => anyhow::bail!("no such plugin: {other:?}"),
             },
+            "--plugins" => return plugins::print_list(&plugins::folder(), &approvals::file()),
+            "--turn-on-plugin" => {
+                let id = args.next().context("--turn-on-plugin needs a name")?;
+                let (seen, folder) = (args.next(), plugins::folder());
+                return plugins::turn_on(&id, seen.as_deref(), &folder, &approvals::file());
+            }
+            "--turn-off-plugin" => {
+                let id = args.next().context("--turn-off-plugin needs a name")?;
+                return plugins::turn_off(&id, &approvals::file());
+            }
             "--version" => {
                 println!("menagerie-agent {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             "-h" | "--help" => {
                 println!(
-                    "usage: menagerie-agent [--listen ADDR] [--once] [--check-readings [PATH]] [--check-plugin FOLDER]"
+                    "usage: menagerie-agent [--listen ADDR] [--once] [--check-readings [PATH]] [--check-plugin FOLDER] [--plugins] [--turn-on-plugin NAME] [--turn-off-plugin NAME]"
                 );
                 return Ok(());
             }
@@ -83,7 +99,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     let shared = Shared::new();
-    let plugins = Plugins::start(plugins::folder(), plugins::off_file(), shared.clone())?;
+    let plugins = Plugins::start(plugins::folder(), approvals::file(), shared.clone())?;
     let mut prober = Prober::new(shared.clone());
     // Fill the cache before the first request, so nothing reads empty.
     prober.run_all();

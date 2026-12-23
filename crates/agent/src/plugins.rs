@@ -1,14 +1,14 @@
 //! Plugins: programs the agent runs, each in a process of its own, for rows to
-//! show and for the commit the machine runs. What the agent knows of Nix is
-//! itself one (`--plugin nix`), under the same rules as the owner's.
+//! show and for the commit the machine runs. How the agent itself finds that
+//! commit is one too (`--plugin commit`), under the same rules as the owner's.
 //!
 //! The owner's are folders in `~/.config/menagerie/plugins`, each with a
-//! `plugin.json`. One with `every_s` runs on that schedule, prints a document
-//! and exits. One without stays running and prints a document a line whenever
-//! it has news. Nothing a request says starts or changes a plugin: the Mac app
-//! turns one off through a file on the same machine, `off_file`.
+//! `plugin.json`, and off until turned on here (`approvals`). One with
+//! `every_s` runs on that schedule, prints a document and exits. One without
+//! stays running and prints a document a line whenever it has news. Nothing a
+//! request says starts or changes a plugin, or turns one on.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
@@ -19,14 +19,19 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use anyhow::Context;
 use menagerie_protocol::{CustomReading, PluginInfo, Probe, Revision};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
+use crate::approvals::{Approvals, fingerprint};
 use crate::document::{self, Document};
 use crate::snapshot::{Shared, now_ms};
+use crate::sync_part::Sync;
 
-/// The agent's own plugin for nix-darwin, NixOS and Home Manager.
-const NIX: &str = "nix";
+/// The agent's own plugin, for the commit the machine runs.
+const COMMIT: &str = "commit";
+/// Names the owner's plugins cannot take: the agent's own, and the apps'.
+const TAKEN: [&str; 5] = [COMMIT, "custom", "home-manager", "nix-darwin", "nixos"];
 const MAX_PLUGINS: usize = 32;
 const MAX_BYTES: usize = 64 * 1024;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -42,9 +47,30 @@ struct Manifest {
     #[serde(rename = "version")]
     _version: u32,
     /// The program and its arguments. `./x` is in the plugin's folder.
-    run: Vec<String>,
+    run: Option<Vec<String>>,
     every_s: Option<u64>,
     timeout_s: Option<u64>,
+    sync: Option<Sync>,
+}
+
+/// A plugin there is on this machine.
+#[derive(Debug, Clone, PartialEq)]
+struct Found {
+    built_in: bool,
+    on: bool,
+    /// It was turned on, and its files have changed since.
+    changed: bool,
+    digest: Option<String>,
+    parts: Result<Parts, String>,
+}
+
+/// What a plugin can do: say something, sync, or both.
+#[derive(Debug, Clone, PartialEq)]
+struct Parts {
+    says: Option<Plugin>,
+    sync: Option<Sync>,
+    /// The scripts `sync` names, by those names.
+    scripts: BTreeMap<String, String>,
 }
 
 /// A plugin ready to run, and what tells an edited one from the one running.
@@ -56,7 +82,8 @@ struct Plugin {
     folder: Option<PathBuf>,
     every: Option<Duration>,
     timeout: Duration,
-    changed: Option<SystemTime>,
+    /// The fingerprint its files had when it was turned on.
+    digest: Option<String>,
 }
 
 /// The last a plugin said. A failure keeps the document before it.
@@ -73,19 +100,7 @@ pub struct Plugins(Arc<Mutex<State>>);
 #[derive(Default)]
 struct State {
     outputs: BTreeMap<String, Output>,
-    /// Every plugin there is, with those turned off.
-    found: BTreeMap<String, Result<Plugin, String>>,
-    off: BTreeSet<String>,
-}
-
-/// The names of the plugins turned off, as a JSON list, written by the Mac app.
-pub fn off_file() -> PathBuf {
-    crate::state::folder().join("plugins-off.json")
-}
-
-fn turned_off(file: &Path) -> BTreeSet<String> {
-    let text = std::fs::read(file).unwrap_or_default();
-    serde_json::from_slice(&text).unwrap_or_default()
+    found: BTreeMap<String, Found>,
 }
 
 pub fn folder() -> PathBuf {
@@ -98,12 +113,12 @@ pub fn folder() -> PathBuf {
 
 impl Plugins {
     /// Starts the plugins and keeps up with their folder.
-    pub fn start(folder: PathBuf, off: PathBuf, shared: Shared) -> std::io::Result<Self> {
+    pub fn start(folder: PathBuf, approvals: PathBuf, shared: Shared) -> std::io::Result<Self> {
         let plugins = Self::default();
         let kept = plugins.clone();
         std::thread::Builder::new()
             .name("plugins".into())
-            .spawn(move || kept.supervise(&folder, &off, &shared))?;
+            .spawn(move || kept.supervise(&folder, &approvals, &shared))?;
         Ok(plugins)
     }
 
@@ -113,7 +128,9 @@ impl Plugins {
         while Instant::now() < deadline {
             {
                 let state = self.0.lock().unwrap();
-                if state.outputs.contains_key(NIX) || state.off.contains(NIX) {
+                if state.outputs.contains_key(COMMIT)
+                    || state.found.get(COMMIT).is_some_and(|commit| !commit.on)
+                {
                     return;
                 }
             }
@@ -121,18 +138,20 @@ impl Plugins {
         }
     }
 
-    fn supervise(&self, folder: &Path, off: &Path, shared: &Shared) {
+    fn supervise(&self, folder: &Path, approvals: &Path, shared: &Shared) {
         let mut running: BTreeMap<String, (Result<Plugin, String>, Arc<AtomicBool>)> =
             BTreeMap::new();
         loop {
-            let mut found = find(folder);
-            let off = turned_off(off);
-            {
-                let mut state = self.0.lock().unwrap();
-                state.found = found.clone();
-                state.off = off.clone();
-            }
-            found.retain(|id, _| !off.contains(id));
+            let all = find(folder, &Approvals::read(approvals));
+            self.0.lock().unwrap().found = all.clone();
+            let found: BTreeMap<_, _> = all
+                .into_iter()
+                .filter(|(_, plugin)| plugin.on)
+                .filter_map(|(id, plugin)| {
+                    let says = plugin.parts.map(|parts| parts.says).transpose()?;
+                    Some((id, says))
+                })
+                .collect();
             running.retain(|id, (plugin, stop)| {
                 let same = found.get(id) == Some(plugin);
                 if !same {
@@ -194,7 +213,7 @@ impl Plugins {
             let document = output.document.as_ref();
             document.is_some_and(|d| d.revision.is_some())
         };
-        let nix = outputs.get(NIX);
+        let nix = outputs.get(COMMIT);
         let Some(output) = nix
             .filter(says)
             .or_else(|| outputs.values().find(says))
@@ -244,28 +263,62 @@ impl Plugins {
     /// Every plugin and how it is doing.
     pub fn list(&self) -> Vec<PluginInfo> {
         let state = self.0.lock().unwrap();
-        let info = |(id, plugin): (&String, &Result<Plugin, String>)| {
+        let info = |(id, found): (&String, &Found)| {
             let output = state.outputs.get(id);
-            let plugin = plugin.as_ref();
             let age = output.and_then(|o| o.at?.0.elapsed().ok());
             PluginInfo {
-                id: id.clone(),
-                built_in: plugin.is_ok_and(|p| p.folder.is_none()),
-                on: !state.off.contains(id),
-                every_s: plugin.ok().and_then(|p| p.every).map(|e| e.as_secs()),
                 age_ms: age.map(|age| age.as_millis() as u64),
                 problem: output
                     .and_then(|o| o.error.clone())
-                    .or_else(|| plugin.err().cloned()),
+                    .or_else(|| found.parts.as_ref().err().cloned()),
+                ..found.info(id)
             }
         };
         state.found.iter().map(info).collect()
     }
 }
 
-/// The plugins there are: the agent's own, and the folder's, one of which can
-/// take the place of the agent's by its name.
-fn find(folder: &Path) -> BTreeMap<String, Result<Plugin, String>> {
+impl Found {
+    fn info(&self, id: &str) -> PluginInfo {
+        let parts = self.parts.as_ref();
+        let says = parts.ok().and_then(|parts| parts.says.as_ref());
+        PluginInfo {
+            id: id.to_owned(),
+            built_in: self.built_in,
+            on: self.on,
+            changed: self.changed,
+            syncs: parts.is_ok_and(|parts| parts.sync.is_some()),
+            stays: says.is_some_and(|says| says.every.is_none()),
+            every_s: says.and_then(|says| says.every).map(|e| e.as_secs()),
+            age_ms: None,
+            problem: parts.err().cloned(),
+        }
+    }
+
+    fn of_the_owner(folder: &Path, approved: Option<&String>) -> Self {
+        // Read between two looks at the files, so that what was read is what
+        // has the fingerprint.
+        let digest = fingerprint(folder);
+        let parts = digest.clone().and_then(|digest| {
+            let parts = Plugin::load(folder, &digest)?;
+            if fingerprint(folder)? != digest {
+                return Err("its files are changing".into());
+            }
+            Ok(parts)
+        });
+        let digest = digest.ok();
+        Self {
+            built_in: false,
+            on: digest.is_some() && digest.as_ref() == approved,
+            changed: approved.is_some() && digest.as_ref() != approved,
+            digest,
+            parts,
+        }
+    }
+}
+
+/// The plugins there are: the agent's own, and the folder's.
+fn find(folder: &Path, approvals: &Approvals) -> BTreeMap<String, Found> {
     let mut found = BTreeMap::new();
     let mut ids: Vec<String> = std::fs::read_dir(folder)
         .into_iter()
@@ -273,24 +326,117 @@ fn find(folder: &Path) -> BTreeMap<String, Result<Plugin, String>> {
         .flatten()
         .filter(|entry| entry.path().is_dir())
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|id| !id.starts_with('.'))
+        .filter(|id| !id.starts_with('.') && id != COMMIT)
         .collect();
     ids.sort();
     ids.truncate(MAX_PLUGINS);
     for id in ids {
-        let plugin = document::check_id(&id).and_then(|()| Plugin::load(&folder.join(&id)));
+        let plugin = match check_name(&id) {
+            Ok(()) => Found::of_the_owner(&folder.join(&id), approvals.approved.get(&id)),
+            Err(problem) => Found {
+                built_in: false,
+                on: false,
+                changed: false,
+                digest: None,
+                parts: Err(problem),
+            },
+        };
         found.insert(id.chars().take(document::MAX_LABEL).collect(), plugin);
     }
+    let commit = Found {
+        built_in: true,
+        on: !approvals.off.contains(COMMIT),
+        changed: false,
+        digest: None,
+        parts: Plugin::own(COMMIT).map(|says| Parts {
+            says: Some(says),
+            sync: None,
+            scripts: BTreeMap::new(),
+        }),
+    };
+    found.insert(COMMIT.to_owned(), commit);
     found
-        .entry(NIX.to_owned())
-        .or_insert_with(|| Plugin::own(NIX));
-    found
+}
+
+fn check_name(id: &str) -> Result<(), String> {
+    document::check_id(id)?;
+    if TAKEN.contains(&id) {
+        return Err(format!("{id} is the name of a plugin of Menagerie's own"));
+    }
+    Ok(())
+}
+
+/// A plugin as `--plugins` prints it for the Mac app: more than other devices
+/// may know, and enough to sync with one that is on.
+#[derive(Serialize)]
+struct Listed {
+    #[serde(flatten)]
+    info: PluginInfo,
+    digest: Option<String>,
+    sync: Option<Sync>,
+    scripts: BTreeMap<String, String>,
+}
+
+/// `--plugins`: the plugins on this machine, as JSON.
+pub fn print_list(folder: &Path, approvals: &Path) -> anyhow::Result<()> {
+    let listed: Vec<_> = find(folder, &Approvals::read(approvals))
+        .into_iter()
+        .map(|(id, found)| {
+            let info = found.info(&id);
+            let parts = found.parts.ok();
+            Listed {
+                info,
+                digest: found.digest,
+                sync: parts.as_ref().and_then(|parts| parts.sync.clone()),
+                scripts: parts.map(|parts| parts.scripts).unwrap_or_default(),
+            }
+        })
+        .collect();
+    println!("{}", serde_json::to_string_pretty(&listed)?);
+    Ok(())
+}
+
+/// `--turn-on-plugin`: lets the plugin run with the files it has now, or only
+/// if they still have the fingerprint `seen`.
+pub fn turn_on(id: &str, seen: Option<&str>, folder: &Path, file: &Path) -> anyhow::Result<()> {
+    let mut approvals = Approvals::read(file);
+    let mut found = find(folder, &approvals);
+    let plugin = found
+        .remove(id)
+        .with_context(|| format!("no plugin {id} in {}", folder.display()))?;
+    plugin.parts.map_err(anyhow::Error::msg)?;
+    match plugin.digest {
+        Some(digest) => {
+            anyhow::ensure!(
+                seen.is_none_or(|seen| seen == digest),
+                "{id} has changed since you looked at it"
+            );
+            approvals.approved.insert(id.to_owned(), digest);
+        }
+        None => _ = approvals.off.remove(id),
+    }
+    approvals.write(file)?;
+    println!("{id} is on, until its files change");
+    Ok(())
+}
+
+/// `--turn-off-plugin`.
+pub fn turn_off(id: &str, file: &Path) -> anyhow::Result<()> {
+    let mut approvals = Approvals::read(file);
+    if id == COMMIT {
+        approvals.off.insert(id.to_owned());
+    } else {
+        approvals.approved.remove(id);
+    }
+    approvals.write(file)?;
+    println!("{id} is off");
+    Ok(())
 }
 
 /// Refuses a file that someone else on the machine could have written or put
 /// in its place: it would run as the agent's user. Gives the file itself, past
 /// any links, so that what runs is what was checked.
-fn trusted(path: &Path) -> Result<(PathBuf, std::fs::Metadata), String> {
+pub fn trusted(path: &Path) -> Result<(PathBuf, std::fs::Metadata), String> {
     let failed = |e: std::io::Error| format!("{}: {e}", path.display());
     let path = std::fs::canonicalize(path).map_err(failed)?;
     let mine = rustix::process::geteuid().as_raw();
@@ -330,18 +476,34 @@ impl Plugin {
             folder: None,
             every: None,
             timeout: DEFAULT_TIMEOUT,
-            changed: None,
+            digest: None,
         })
     }
 
-    fn load(folder: &Path) -> Result<Self, String> {
+    fn load(folder: &Path, digest: &str) -> Result<Parts, String> {
         let (folder, _) = trusted(folder)?;
-        let (path, found) = trusted(&folder.join("plugin.json"))?;
-        let mut changed = found.modified().ok();
+        let (path, _) = trusted(&folder.join("plugin.json"))?;
         let text = std::fs::read(&path).map_err(|e| format!("plugin.json: {e}"))?;
         let manifest: Manifest =
             document::versioned(&text).map_err(|e| format!("plugin.json: {e}"))?;
-        let mut run: Vec<PathBuf> = manifest.run.iter().map(PathBuf::from).collect();
+        let scripts = match &manifest.sync {
+            Some(sync) => sync.scripts(&folder)?,
+            None => BTreeMap::new(),
+        };
+        let Some(run) = manifest.run else {
+            if manifest.sync.is_none() {
+                return Err("plugin.json: needs run, sync or both".into());
+            }
+            if manifest.every_s.or(manifest.timeout_s).is_some() {
+                return Err("plugin.json: every_s and timeout_s are for run".into());
+            }
+            return Ok(Parts {
+                says: None,
+                sync: manifest.sync,
+                scripts,
+            });
+        };
+        let mut run: Vec<PathBuf> = run.iter().map(PathBuf::from).collect();
         let mut name = None;
         let Some(program) = run.first_mut() else {
             return Err("plugin.json: run names no program".into());
@@ -352,16 +514,13 @@ impl Plugin {
             if found.mode() & 0o111 == 0 {
                 return Err(format!("{} is not executable", program.display()));
             }
-            changed = changed.max(found.modified().ok());
             // Some programs, such as BusyBox, go by the name of the link.
             name = Some(std::mem::replace(program, file));
         }
         // A script given to an interpreter runs just the same.
         for argument in &mut run[1..] {
             if folder.join(&*argument).is_file() {
-                let (file, found) = trusted(&folder.join(&*argument))?;
-                changed = changed.max(found.modified().ok());
-                *argument = file;
+                *argument = trusted(&folder.join(&*argument))?.0;
             }
         }
         if manifest
@@ -373,15 +532,19 @@ impl Plugin {
         if manifest.timeout_s.is_some_and(|s| !(1..=600).contains(&s)) {
             return Err("plugin.json: timeout_s must be from 1 to 600".into());
         }
-        Ok(Self {
+        let timeout = manifest.timeout_s.map(Duration::from_secs);
+        let says = Self {
             run,
             name,
             folder: Some(folder),
             every: manifest.every_s.map(Duration::from_secs),
-            timeout: manifest
-                .timeout_s
-                .map_or(DEFAULT_TIMEOUT, Duration::from_secs),
-            changed,
+            timeout: timeout.unwrap_or(DEFAULT_TIMEOUT),
+            digest: Some(digest.to_owned()),
+        };
+        Ok(Parts {
+            says: Some(says),
+            sync: manifest.sync,
+            scripts,
         })
     }
 
@@ -426,6 +589,13 @@ struct Process {
 
 impl Process {
     fn start(plugin: &Plugin) -> Result<Self, String> {
+        // Looked at again each time: the folder is only followed every few
+        // seconds, and a plugin can wait a day between runs.
+        if let (Some(folder), Some(digest)) = (&plugin.folder, &plugin.digest)
+            && fingerprint(folder)? != *digest
+        {
+            return Err("its files have changed".into());
+        }
         let mut command = Command::new(&plugin.run[0]);
         command
             .args(&plugin.run[1..])
@@ -559,30 +729,41 @@ impl Process {
     }
 }
 
+fn first_said(plugin: &Plugin) -> Result<Document, String> {
+    let stop = AtomicBool::new(false);
+    if plugin.every.is_some() {
+        let text = Process::start(plugin)?.finish(plugin.timeout, &stop)?;
+        return document::parse(&text);
+    }
+    let (send, first) = mpsc::channel();
+    std::thread::scope(|scope| {
+        let (stop, timeout) = (&stop, plugin.timeout);
+        let process = Process::start(plugin)?;
+        let following = scope.spawn(move || process.follow(stop, |s| drop(send.send(s))));
+        let said = first.recv_timeout(timeout);
+        stop.store(true, Ordering::Relaxed);
+        let ended = following.join().unwrap_or(Ok(()));
+        said.unwrap_or_else(|_| Err(ended.err().unwrap_or_default()))
+    })
+}
+
 /// `--check-plugin`: runs the plugin in `folder` as the agent would, and
 /// prints the first it says.
 pub fn check(folder: &Path) -> anyhow::Result<()> {
     let folder = std::fs::canonicalize(folder)?;
     let id = folder.file_name().unwrap_or_default().to_string_lossy();
-    let said = document::check_id(&id)
-        .and_then(|()| Plugin::load(&folder))
-        .and_then(|plugin| {
-            let stop = AtomicBool::new(false);
-            if plugin.every.is_some() {
-                let text = Process::start(&plugin)?.finish(plugin.timeout, &stop)?;
-                return document::parse(&text);
-            }
-            let (send, first) = mpsc::channel();
-            std::thread::scope(|scope| {
-                let (stop, timeout) = (&stop, plugin.timeout);
-                let process = Process::start(&plugin)?;
-                let following = scope.spawn(move || process.follow(stop, |s| drop(send.send(s))));
-                let said = first.recv_timeout(timeout);
-                stop.store(true, Ordering::Relaxed);
-                let ended = following.join().unwrap_or(Ok(()));
-                said.unwrap_or_else(|_| Err(ended.err().unwrap_or_default()))
-            })
-        });
+    let parts = check_name(&id)
+        .and_then(|()| fingerprint(&folder))
+        .and_then(|digest| Plugin::load(&folder, &digest))
+        .map_err(|problem| anyhow::anyhow!("{id}: {problem}"))?;
+    if let Some(sync) = &parts.sync {
+        println!("ok: {id}: sync is well formed; it was not run");
+        println!("{}", serde_json::to_string_pretty(sync)?);
+    }
+    let Some(plugin) = parts.says else {
+        return Ok(());
+    };
+    let said = first_said(&plugin);
     match said {
         Ok(document) => {
             println!("ok: {id}");
@@ -613,8 +794,12 @@ mod tests {
     const ONCE: &str = r#"{"version":1,"run":["./run"],"every_s":60,"timeout_s":1}"#;
     const STAYS: &str = r#"{"version":1,"run":["./run"]}"#;
 
+    fn load(folder: &Path) -> Result<Plugin, String> {
+        Ok(Plugin::load(folder, &fingerprint(folder)?)?.says.unwrap())
+    }
+
     fn finish(folder: &Path) -> Result<Vec<u8>, String> {
-        let plugin = Plugin::load(folder)?;
+        let plugin = load(folder)?;
         Process::start(&plugin)?.finish(plugin.timeout, &AtomicBool::new(false))
     }
 
@@ -659,7 +844,7 @@ mod tests {
         let script = format!("#!/bin/sh\necho '{line}'\necho nonsense\necho bye >&2\n");
         let folder = plugin(dir.path(), "stays", STAYS, &script);
         let mut said = Vec::new();
-        let process = Process::start(&Plugin::load(&folder).unwrap()).unwrap();
+        let process = Process::start(&load(&folder).unwrap()).unwrap();
         let ended = process.follow(&AtomicBool::new(false), |s| said.push(s.is_ok()));
         assert_eq!(said, [true, false]);
         assert!(ended.unwrap_err().ends_with("bye"));
@@ -683,7 +868,7 @@ mod tests {
         let link = dir.path().join("link");
         std::os::unix::fs::symlink(&inside, &link).unwrap();
         assert_eq!(
-            Plugin::load(&link).unwrap().run[0],
+            load(&link).unwrap().run[0],
             std::fs::canonicalize(inside.join("run")).unwrap()
         );
         std::fs::set_permissions(&parent, PermissionsExt::from_mode(0o777)).unwrap();
@@ -702,8 +887,8 @@ mod tests {
         let runs = || shared.status().probes.revision;
         plugins.record("ansible", commit("aaaaaaa"), &going, &shared);
         assert_eq!(runs().value.unwrap().rev, "aaaaaaa");
-        plugins.record(NIX, commit("bbbbbbb"), &going, &shared);
-        plugins.record(NIX, Err("boom".into()), &going, &shared);
+        plugins.record(COMMIT, commit("bbbbbbb"), &going, &shared);
+        plugins.record(COMMIT, Err("boom".into()), &going, &shared);
         assert_eq!(runs().value.unwrap().rev, "bbbbbbb");
         assert_eq!(
             (runs().every_s, runs().error),
@@ -715,41 +900,62 @@ mod tests {
     }
 
     #[test]
-    fn the_folder_is_followed_while_the_agent_runs() {
+    fn a_plugin_waits_to_be_turned_on_and_again_when_it_changes() {
         let dir = tempfile::tempdir().unwrap();
-        let (folder, off) = (dir.path().join("plugins"), dir.path().join("off.json"));
+        let (folder, file) = (dir.path().join("plugins"), dir.path().join("state.json"));
         std::fs::create_dir(&folder).unwrap();
-        // In place of the agent's own, which in a test would be the tests.
         let row = r#"{"version":1,"max_age_s":60,"rows":[{"label":"a","value":"b"}]}"#;
-        plugin(&folder, NIX, ONCE, &format!("#!/bin/sh\necho '{row}'\n"));
-        plugin(&folder, "broken", "{}", "");
-        let plugins = Plugins::start(folder, off.clone(), Shared::new()).unwrap();
+        let script = format!("#!/bin/sh\ntouch ../../ran\necho '{row}'\n");
+        let mine = plugin(&folder, "mine", ONCE, &script);
+        // The agent's own would be this test's program.
+        turn_off(COMMIT, &file).unwrap();
+        let plugins = Plugins::start(folder.clone(), file.clone(), Shared::new()).unwrap();
         let until = |done: &dyn Fn() -> bool| {
             (0..300).any(|_| {
                 std::thread::sleep(POLL);
                 done()
             })
         };
-        assert!(until(&|| plugins.readings().len() == 2));
-        let list = plugins.list();
-        assert_eq!(
-            (list[0].id.as_str(), list[0].problem.is_some()),
-            ("broken", true)
-        );
-        assert!(list[1].on && !list[1].built_in && list[1].every_s == Some(60));
-        std::fs::write(&off, r#"["nix"]"#).unwrap();
-        assert!(until(&|| plugins.readings().len() == 1));
-        assert!(!plugins.list()[1].on);
+        let ran = dir.path().join("ran");
+        assert!(until(&|| plugins.list().len() == 2));
+        std::thread::sleep(POLL * 10);
+        assert!(!plugins.list()[1].on && !ran.exists());
+
+        assert!(turn_on("mine", Some("other files"), &folder, &file).is_err());
+        turn_on("mine", None, &folder, &file).unwrap();
+        assert!(until(&|| plugins.readings().len() == 1) && ran.exists());
+
+        std::fs::write(mine.join("run"), script.replace("\"b\"", "\"c\"")).unwrap();
+        assert!(until(&|| plugins.list()[1].changed));
+        assert!(!plugins.list()[1].on && until(&|| plugins.readings().is_empty()));
     }
 
     #[test]
-    fn a_plugin_can_stand_in_for_the_agents_own() {
+    fn a_plugin_changed_between_runs_does_not_run() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(find(dir.path())[NIX], Plugin::own(NIX));
-        let mine = plugin(dir.path(), NIX, ONCE, "#!/bin/sh\n");
-        assert_eq!(
-            find(dir.path())[NIX].as_ref().unwrap().folder,
-            Some(std::fs::canonicalize(mine).unwrap())
-        );
+        let folder = plugin(dir.path(), "mine", ONCE, "#!/bin/sh\n");
+        let loaded = load(&folder).unwrap();
+        std::fs::write(folder.join("helper"), "new").unwrap();
+        assert!(Process::start(&loaded).err().unwrap().contains("changed"));
+    }
+
+    #[test]
+    fn a_plugin_that_only_syncs_runs_nothing_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = r#"{"version":1,"sync":{"apply":[["./run","{repo}"]]}}"#;
+        let folder = plugin(dir.path(), "dots", manifest, "echo hi\n");
+        let parts = Plugin::load(&folder, "").unwrap();
+        assert!(parts.says.is_none());
+        assert_eq!(parts.scripts["./run"], "echo hi\n");
+    }
+
+    #[test]
+    fn menageries_own_names_are_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        plugin(dir.path(), "nixos", ONCE, "#!/bin/sh\n");
+        plugin(dir.path(), COMMIT, ONCE, "#!/bin/sh\n");
+        let found = find(dir.path(), &Approvals::default());
+        assert!(found["nixos"].parts.is_err());
+        assert!(found[COMMIT].built_in && found[COMMIT].on);
     }
 }

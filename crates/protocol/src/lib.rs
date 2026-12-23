@@ -181,7 +181,9 @@ pub enum RevisionSource {
     NixDarwin,
     Nixos,
     HomeManager,
-    /// A plugin of the owner's, for a machine Nix does not configure.
+    /// A sync of Menagerie's own, for a machine Nix does not configure.
+    Deployed,
+    /// A plugin of the owner's.
     Plugin,
 }
 
@@ -250,8 +252,14 @@ pub struct PluginInfo {
     pub id: String,
     /// Comes with the agent, rather than from the owner's folder.
     pub built_in: bool,
+    /// The owner's are off until turned on, on the machine itself.
     pub on: bool,
-    /// How often it runs. Absent for one that stays running.
+    /// It was turned on, and its files have changed since.
+    pub changed: bool,
+    /// The Mac app can sync machines with it.
+    pub syncs: bool,
+    /// It stays running instead of running every so often.
+    pub stays: bool,
     pub every_s: Option<u64>,
     /// How long ago it last said something the agent could use.
     pub age_ms: Option<u64>,

@@ -108,23 +108,27 @@ pub struct Sync {
     pub flake: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SyncPreset {
     NixDarwin,
     Nixos,
     HomeManager,
     Custom,
+    /// A plugin of the owner's, by its name.
+    #[serde(untagged)]
+    Plugin(String),
 }
 
 impl SyncPreset {
     /// How the preset is named in prose.
-    pub fn label(self) -> &'static str {
+    pub fn label(&self) -> &str {
         match self {
             SyncPreset::NixDarwin => "nix-darwin",
             SyncPreset::Nixos => "NixOS",
             SyncPreset::HomeManager => "Home Manager",
             SyncPreset::Custom => "Custom command",
+            SyncPreset::Plugin(name) => name,
         }
     }
 }

@@ -5,6 +5,10 @@
 //! the revision to `configuration-revision` inside its generation itself
 //! (for example with `home.extraBuilderCommands`). The system's answer wins
 //! when both exist, since it is what a sync rebuilds.
+//!
+//! On a machine Nix does not configure, a sync writes the commit it deployed to
+//! a file of Menagerie's (`RebuildScript`). That is what was last deployed from
+//! here, not proof of what runs.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -23,6 +27,8 @@ pub struct Roots {
     pub current_system: PathBuf,
     pub system_profile: PathBuf,
     pub home: Option<PathBuf>,
+    /// What the last sync without Nix deployed.
+    pub deployed: PathBuf,
     /// The Nix store. What is inside never changes, so it is read once.
     pub store: PathBuf,
 }
@@ -33,6 +39,7 @@ impl Roots {
             current_system: PathBuf::from("/run/current-system"),
             system_profile: PathBuf::from("/nix/var/nix/profiles/system"),
             home: std::env::var_os("HOME").map(PathBuf::from),
+            deployed: crate::state::folder().join("deployed"),
             store: PathBuf::from("/nix/store"),
         }
     }
@@ -42,7 +49,7 @@ impl Roots {
 /// within seconds.
 const EVERY: Duration = Duration::from_secs(10);
 
-/// `--plugin nix`: says what the machine runs until nobody listens. It stays
+/// `--plugin commit`: says what the machine runs until nobody listens. It stays
 /// running to remember the generations it has read.
 pub fn run_as_plugin() -> anyhow::Result<()> {
     let roots = Roots::system();
@@ -85,9 +92,16 @@ pub fn read(roots: &Roots) -> Result<Option<Revision>, String> {
     if let Some(rev) = system(RevisionSource::Nixos, nixos)? {
         return Ok(Some(rev));
     }
-    let Some(home) = &roots.home else {
-        return Ok(None);
-    };
+    if let Some(home) = &roots.home
+        && let Some(rev) = home_revision(roots, home)?
+    {
+        return Ok(Some(rev));
+    }
+    let deployed = std::fs::read_to_string(&roots.deployed).unwrap_or_default();
+    Ok(Revision::parse(&deployed, None, RevisionSource::Deployed))
+}
+
+fn home_revision(roots: &Roots, home: &Path) -> Result<Option<Revision>, String> {
     stamped(
         &home.join(".local/state/nix/profiles/home-manager"),
         &home.join(".local/state/home-manager/gcroots/current-home"),
@@ -263,6 +277,7 @@ mod tests {
             current_system: dir.join("current-system"),
             system_profile: dir.join("profiles/system"),
             home: Some(dir.join("home")),
+            deployed: dir.join("deployed"),
             // Outside the temporary tree, so tests read every stamp afresh.
             store: PathBuf::from("/nix/store"),
         }
@@ -423,5 +438,14 @@ mod tests {
     fn nothing_stamped_is_not_an_error() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(read(&roots(dir.path())).unwrap(), None);
+    }
+
+    #[test]
+    fn a_sync_without_nix_leaves_its_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("deployed"), "f460dc1f0aaf\n").unwrap();
+        let rev = read(&roots(dir.path())).unwrap().unwrap();
+        assert_eq!(rev.rev, "f460dc1f0aaf");
+        assert_eq!(rev.source, RevisionSource::Deployed);
     }
 }
