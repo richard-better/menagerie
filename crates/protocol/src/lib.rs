@@ -253,6 +253,9 @@ pub struct CustomReadings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PluginInfo {
     pub id: String,
+    /// What it calls itself.
+    #[serde(default)]
+    pub title: Option<String>,
     /// Comes with the agent, rather than from the owner's folder.
     pub built_in: bool,
     /// The owner's are off until turned on, on the machine itself.

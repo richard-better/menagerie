@@ -35,12 +35,16 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
   /// A plugin of the machine's agent, and how it is doing.
   public struct Plugin: Decodable, Sendable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey {
-      case id, on, problem, changed, syncs, chooses, stays
+      case id, title, on, problem, changed, syncs, chooses, stays
       case builtIn = "built_in"
       case everyS = "every_s"
       case ageMS = "age_ms"
     }
     public var id: String
+    /// What it calls itself, if anything.
+    public var title: String?
+    /// What to call it: another machine chose this.
+    public var name: String { CustomReadings.clean(title ?? id) }
     public var builtIn: Bool
     public var on: Bool
     /// It was turned on, and its files have changed since.
@@ -64,6 +68,7 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
         try c.decodeIfPresent(Bool.self, forKey: key) ?? false
       }
       id = try c.decode(String.self, forKey: .id)
+      title = try c.decodeIfPresent(String.self, forKey: .title)
       builtIn = try flag(.builtIn)
       on = try flag(.on)
       changed = try flag(.changed)
@@ -101,10 +106,11 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
   public func lines(of id: String?) -> [Line] {
     readings.prefix(Self.maximumReadings).enumerated().flatMap { place, reading -> [Line] in
       if let id, reading.id != id { return [] }
+      let plugin = plugins?.first { $0.id == reading.id }
       if let problem = reading.problem {
         return [
           Line(
-            id: "\(place)", label: Self.clean(reading.id), value: "Failed",
+            id: "\(place)", label: plugin?.name ?? Self.clean(reading.id), value: "Failed",
             needsAttention: true, detail: String(problem.prefix(300)))
         ]
       }
@@ -112,7 +118,7 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
       let age = Duration.seconds(Int64(min(reading.ageMS / 1000, 315_360_000))).formatted(
         .units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1))
       // Rows that are kept while the plugin fails say why they are old, once.
-      let why = old ? plugins?.first { $0.id == reading.id }?.problem : nil
+      let why = old ? plugin?.problem : nil
       return reading.rows.prefix(Self.maximumRows).enumerated().map { index, row in
         Line(
           id: "\(place)/\(index)", label: Self.clean(row.label),

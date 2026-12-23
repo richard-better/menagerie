@@ -73,6 +73,8 @@ struct Manifest {
 /// goes by everywhere else.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 struct About {
+    /// `PluginInfo` says it.
+    #[serde(skip)]
     title: Option<String>,
     description: Option<String>,
     /// The name of an SF Symbol.
@@ -413,6 +415,7 @@ impl Found {
         let says = parts.ok().and_then(|parts| parts.says.as_ref());
         PluginInfo {
             id: id.to_owned(),
+            title: parts.ok().and_then(|parts| parts.about.title.clone()),
             built_in: self.built_in,
             on: self.on,
             changed: self.changed,
