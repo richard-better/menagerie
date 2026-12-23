@@ -48,7 +48,14 @@ public struct LocalPlugins: Sendable {
   }
   /// Turns `plugin` on with the files it was shown with, and no others.
   @concurrent public func turnOn(_ plugin: LocalPlugin) async throws {
-    _ = try run(["--turn-on-plugin", plugin.id] + [plugin.digest].compactMap(\.self))
+    if plugin.info.builtIn {
+      _ = try run(["--turn-on-plugin", plugin.id])
+      return
+    }
+    guard let digest = plugin.digest else {
+      throw FleetError("Could not read \(plugin.id)’s files")
+    }
+    _ = try run(["--turn-on-plugin", plugin.id, digest])
   }
   @concurrent public func turnOff(_ id: String) async throws {
     _ = try run(["--turn-off-plugin", id])

@@ -68,21 +68,20 @@ private func plugin(_ sync: String, scripts: [String: String] = [:]) throws -> S
   #expect(throws: (any Error).self) { try plugin(#"{"apply": [[]]}"#) }
 }
 
-@Test func asRootOnThisMacCommandsRunAsTheyAre() throws {
-  let system = try plugin(
-    #"{"apply": [["./go.sh", "{repo}"], ["tool", "{branch}"]], "root": true, "path": "/opt/tools"}"#,
-    scripts: ["./go.sh": "true"])
+@Test func theOwnersPluginsAreRootOnlyElsewhere() throws {
+  let system = try plugin(#"{"apply": [["tool", "{branch}"]], "root": true}"#)
   let fleet = try Fleet.parse(
-    "version: 1\nmachines: {box: {agent: 'http://localhost:9184', sync: {preset: dots, repo: /config}}}"
-  )
-  let steps = try Deployment.plan(.sync, fleet: fleet, name: "box", plugins: ["dots": system])
-  #expect(steps.map(\.administrator) == [false, true, true, false])
-  #expect(steps[1].command.arguments == ["-c", "true", "./go.sh", "/config"])
-  #expect(steps[2].command.program == "/opt/tools/tool" && steps[2].command.arguments == ["main"])
-  let blind = try plugin(#"{"apply": [["/bin/echo", "{rev}"]], "root": true}"#)
+    """
+    version: 1
+    machines:
+      here: {agent: 'http://localhost:9184', sync: {preset: dots, repo: /config}}
+      there: {ssh: me@there, sync: {preset: dots, repo: /config}}
+    """)
   #expect(throws: FleetError.self) {
-    try Deployment.plan(.sync, fleet: fleet, name: "box", plugins: ["dots": blind])
+    try Deployment.plan(.sync, fleet: fleet, name: "here", plugins: ["dots": system])
   }
+  let steps = try Deployment.plan(.sync, fleet: fleet, name: "there", plugins: ["dots": system])
+  #expect(steps.last?.remote?.script.contains("sudo -n tool 'main'") == true)
 }
 
 @Test func aSyncsNameMustBeAPlugins() {

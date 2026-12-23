@@ -110,15 +110,14 @@ On a sync, Menagerie goes to the checkout on the machine, over SSH if it is not 
 | `apply` | Commands, one after another, each a list of a program and its arguments. The first to fail ends the sync. No shell is involved. |
 | `rollback` | Commands that go back to `{generation}`. Leave it out unless the machine reports numbered generations. |
 | `any_commit` | `true` if `apply` deploys the commit in `{rev}`, whichever it is, and not just what the checkout has. The history then offers to build older commits. |
-| `root` | `true` to run them all as root: with `sudo -n` on another machine, and after asking the owner on this Mac. Avoid it: let the tool ask for root where it needs to. |
-| `path` | With `root`, the folder on this Mac to find programs named without one. |
+| `root` | `true` to run them all with `sudo -n`. Only for other machines: on the Mac itself Menagerie refuses. Avoid it, and use root only for the command that needs it. |
 
 These are filled in wherever they appear in an argument:
 
 | | |
 | --- | --- |
 | `{repo}` | The checkout's folder on the machine, which is also the working directory |
-| `{branch}`, `{rev}` | The fleet's branch, and the commit being deployed. As root on this Mac there is no `{rev}` unless an older commit is built. |
+| `{branch}`, `{rev}` | The fleet's branch, and the commit being deployed |
 | `{machine}` | Its name in the fleet file |
 | `{home}` | The home folder of the account that syncs |
 | `{flake}` | The checkout at that commit as a Nix flake, with the machine's output |

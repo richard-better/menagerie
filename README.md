@@ -59,7 +59,7 @@ The file is reloaded every 10 seconds. If an edit fails to parse, Menagerie keep
 | `machines.<name>.agent` | Machine's agent URL, such as `http://server:9184`. Without it, health and revision are omitted. |
 | `machines.<name>.ssh` | SSH destination for syncing and the terminal, such as `me@server`. |
 | `machines.<name>.ssh_users` | Optional extra Mac terminal logins, e.g. `[deploy, media]`. Sync and history keep using `ssh`. |
-| `machines.<name>.sync` | Rebuild config: `preset` (`nix-darwin`, `nixos`, `home-manager`, or `custom` with `command`), `repo` (checkout path on that machine), and optional `flake` output override (defaults to the machine's name). |
+| `machines.<name>.sync` | Rebuild config: `preset` (`nix-darwin`, `nixos`, `home-manager`, `custom` with `command`, or the name of a [plugin](docs/extending.md) turned on in Settings), `repo` (checkout path on that machine), and optional `flake` output override (defaults to the machine's name). |
 | `machines.<name>.screen` | Where the machine shares its screen, if not on port 5900 of its own address: `host`, `port`, and the `user` to offer when signing in. |
 | `machines.<name>.services` | Service links for the machine: `name`, `url`, and optional `icon` and `health` URL (expects 2xx). |
 | `role`, `device` | Tooltip text and device icon: `laptop`, `linux-laptop`, `desktop`, `server`, `box`, `raspberry-pi`, `phone`, or `other`. |

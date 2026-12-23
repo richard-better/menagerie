@@ -108,11 +108,6 @@ public enum RebuildScript {
     state=${XDG_STATE_HOME:-$HOME/.local/state}/menagerie
     mkdir -p "$state" && echo "$rev" >"$state/deployed" || echo 'Could not record the commit for the agent'
     """#
-  /// Records the checkout's commit, after commands that ran as root.
-  public static func recordCheckout(_ repo: String, rev: String?) -> String {
-    "cd \(shellQuote(repo)) || exit 1\nrev=\(rev ?? "$(git rev-parse HEAD)") || exit 1\n"
-      + recordDeployed
-  }
   /// Sets `$flake` to the checkout in the current directory at `rev`, a
   /// commit hash or a shell expression that prints one.
   public static func flakeAssignment(rev: String) -> String {

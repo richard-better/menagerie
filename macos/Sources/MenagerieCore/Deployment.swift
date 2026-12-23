@@ -125,6 +125,13 @@ public enum Deployment {
     var builds = true
     if case .rollback = action { builds = false }
     if local, let plugin, let commands, plugin.definition.root {
+      // What an account can edit should not run as root for it. Nix's own
+      // programs are root's.
+      guard sync.preset.isNix else {
+        throw FleetError(
+          "\(plugin.id) runs as root, which Menagerie does on this Mac only for Nix. Its commands can ask for root themselves."
+        )
+      }
       let dir = expandHome(repo)
       var values = [
         "branch": fleet.branch, "machine": name, "home": NSHomeDirectory(), "repo": dir,
@@ -150,13 +157,6 @@ public enum Deployment {
             label: "Switch this Mac",
             command: Command(words[0], Array(words.dropFirst()), timeout: rebuildTimeout),
             administrator: true, checkouts: builds ? [dir] : []))
-      }
-      if builds, !sync.preset.isNix {
-        steps.append(
-          DeploymentStep(
-            label: "Record the commit",
-            command: Command("/bin/sh", ["-c", RebuildScript.recordCheckout(dir, rev: commit)]),
-            checkouts: [dir]))
       }
       return steps
     }

@@ -116,20 +116,12 @@ public struct SyncPlugin: Sendable, Equatable {
   /// The commands to run as root on this Mac, `values` being plain text.
   public func programs(_ steps: [[String]], values: [String: String]) throws -> [[String]] {
     try steps.map { step in
-      if let needed = step.lazy.flatMap({ word in
-        ["rev"].filter { word.contains("{\($0)}") && values[$0] == nil }
-      }).first {
-        throw FleetError("\(id) uses {\(needed)}, which root on this Mac is not told")
-      }
       var words = step.map { Self.fill($0, values) }
-      if step[0].hasPrefix("./") {
-        words.replaceSubrange(0...0, with: ["/bin/sh", "-c", try script(step[0]), words[0]])
-      } else if !words[0].hasPrefix("/") {
-        guard let path = definition.path else {
-          throw FleetError("\(id) needs a path to find \(words[0]) in as root")
-        }
-        words[0] = path + "/" + words[0]
+      guard !words[0].hasPrefix("/") else { return words }
+      guard let path = definition.path else {
+        throw FleetError("\(id) needs a path to find \(words[0]) in as root")
       }
+      words[0] = path + "/" + words[0]
       return words
     }
   }
