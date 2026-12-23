@@ -60,6 +60,8 @@ private func devices() throws -> [Tailnet.Peer] {
     "version: 1\nmachines: {old: {device: laptop}}\n",
     "version: 1\nmachines:\n    old: {} # keep\nbranch: custom\n",
     "version: 1\r\nmachines:\r\n  old: {}\r\n",
+    "version: 1\r\nmachines:\n  a: {}\n  b: {}\nbranch: main\n",
+    "version: 1\r\nmachines:\r\n  old: {}\r\nbranch: main",
   ] {
     let update = try peer.adding(to: source, hostname: "atlas")
     let fleet = try Fleet.parse(update)

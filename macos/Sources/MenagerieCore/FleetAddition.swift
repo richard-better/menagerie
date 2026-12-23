@@ -23,8 +23,10 @@ extension Tailnet.Peer {
     let unsupported = FleetError(
       "Couldn’t safely update this YAML layout. Edit the fleet file to add this device.")
     guard let root = try compose(yaml: text)?.mapping else { throw unsupported }
-    let newline = text.contains("\r\n") ? "\r\n" : "\n"
-    var lines = text.components(separatedBy: newline)
+    // Lines keep their own carriage returns, as a file may have some of each.
+    let ending = text.contains("\r\n") ? "\r" : ""
+    var lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
+      .map { String($0) }
     if let machines = root["machines"]?.mapping, let mark = machines.mark,
       lines.indices.contains(mark.line - 1),
       lines[mark.line - 1].unicodeScalars.dropFirst(mark.column - 1).first == "{"
@@ -43,15 +45,16 @@ extension Tailnet.Peer {
       let next = index.flatMap { fields.dropFirst($0 + 1).first?.key.mark?.line }
       let end = next.map { $0 - 1 } ?? lines.firstIndex { $0.hasPrefix("...") } ?? lines.count
       let indent = root["machines"]?.mapping?.first?.key.mark?.column ?? 3
-      let prefix = index == nil ? "machines:" + newline : ""
+      let prefix = index == nil ? "machines:" + ending + "\n" : ""
       let addition = prefix + String(repeating: " ", count: indent - 1) + entry
+      guard end <= lines.count else { throw unsupported }
       if end == lines.count && lines.last == "" {
-        lines.insert(addition, at: end - 1)
+        lines.insert(addition + ending, at: end - 1)
       } else {
-        lines.insert(addition, at: end)
+        lines.insert(end == lines.count ? addition : addition + ending, at: end)
       }
     }
-    let updated = lines.joined(separator: newline)
+    let updated = lines.joined(separator: "\n")
     var parsed = try Fleet.parse(updated)
     guard parsed.machines.removeValue(forKey: key)?.tailscale == id else { throw unsupported }
     parsed.order.removeAll { $0 == key }
