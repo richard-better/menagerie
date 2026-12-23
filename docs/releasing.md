@@ -22,6 +22,18 @@ Standard builds omit the simulated Mesh graph, exit controls and country flags. 
 
 `scripts/bundle --release` does the same on this Mac with the signing identity from the login keychain and the `menagerie` notarytool keychain profile (set `MENAGERIE_NOTARY_PROFILE` to use another). It writes to `target/release/`. Publish only from the workflow, so every release is built from a commit on `main`.
 
+## The iPhone app
+
+`scripts/ios --archive` makes a signed release archive in `target/ios/Menagerie.xcarchive`, and `scripts/ios --upload` makes one and sends it to App Store Connect, where it appears in TestFlight. It never submits anything for review. Both sign with the Apple account in Xcode's settings.
+
+The version is `MARKETING_VERSION` in `ios/project.yml`, apart from the Mac app's. The build number is the UTC minute of the archive. The packages are pinned in `ios/Package.resolved`: to raise them, update them in Xcode, copy the project's file back there, and read what changed.
+
+Before an upload:
+
+- Check `ios/Menagerie/PrivacyInfo.xcprivacy` against any new use of an API Apple wants a reason for, in the app or a package.
+- Check that `site/src/pages/privacy.astro` still says what the apps keep and connect to. The app links to it, and to the support page, at `menagerie.richardb.me`.
+- Go through the demo, which is what App Review sees: every feature has to work there.
+
 ## One-time setup
 
 The workflow reads these secrets from the repository's `release` environment, which only `main` can deploy to. `HOMEBREW_TAP_TOKEN` is optional; the others are required.

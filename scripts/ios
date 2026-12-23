@@ -4,10 +4,16 @@
 #   scripts/ios            # target/ios/Assets.xcassets and ios/Menagerie.xcodeproj
 #   scripts/ios --build    # ...then build for the iOS Simulator into target/ios/build
 #   scripts/ios --device   # ...then build, sign and install on the paired iPhone
+#   scripts/ios --archive  # ...then archive a release build, signed, for the App Store
+#   scripts/ios --upload   # ...then archive it and upload it to App Store Connect
 #
 # --device needs an Apple account for the team in Xcode's settings, and registers the
 # iPhone with the team the first time. With more than one iPhone paired, name one in
 # MENAGERIE_IPHONE by its identifier.
+#
+# --archive and --upload need the account to be allowed to distribute. Each archive's build
+# number is the UTC minute it was made, so every upload's is higher than the last. An uploaded
+# build goes to TestFlight; nothing is submitted for review.
 #
 # The asset catalog is made from assets/: the accent colour, the iOS app icon,
 # and the service glyphs as template images, so both apps share one copy.
@@ -16,12 +22,19 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 build=false
 device=false
+archive=false
+upload=false
 case "${1:-}" in
   "") ;;
   --build) build=true ;;
   --device) device=true ;;
+  --archive) archive=true ;;
+  --upload)
+    archive=true
+    upload=true
+    ;;
   *)
-    echo "usage: scripts/ios [--build | --device]" >&2
+    echo "usage: scripts/ios [--build | --device | --archive | --upload]" >&2
     exit 2
     ;;
 esac
@@ -122,4 +135,20 @@ if $device; then
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration -quiet build
   xcrun devicectl device install app --device "$phone" \
     target/ios/device/Build/Products/Debug-iphoneos/Menagerie.app
+fi
+
+if $archive; then
+  rm -rf target/ios/Menagerie.xcarchive target/ios/export
+  xcodebuild -project ios/Menagerie.xcodeproj -scheme Menagerie -configuration Release \
+    -destination 'generic/platform=iOS' -derivedDataPath target/ios/release \
+    -clonedSourcePackagesDirPath "$packages" -archivePath target/ios/Menagerie.xcarchive \
+    -allowProvisioningUpdates -quiet \
+    CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)" archive
+  echo "Archived target/ios/Menagerie.xcarchive"
+fi
+
+if $upload; then
+  xcodebuild -exportArchive -archivePath target/ios/Menagerie.xcarchive \
+    -exportOptionsPlist ios/ExportOptions.plist -exportPath target/ios/export \
+    -allowProvisioningUpdates
 fi
