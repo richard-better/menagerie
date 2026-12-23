@@ -7,6 +7,6 @@
   "every_s": 60,
   "timeout_s": 20,
   "settings": [
-    {"name": "checkout", "label": "nord-exit folder", "help": "Where nord-exit is on this machine"}
+    {"name": "checkout", "label": "nord-exit folder", "kind": "folder", "help": "Where nord-exit is on this machine"}
   ]
 }

@@ -820,6 +820,9 @@ impl Plugin {
         about.check()?;
         let settings = manifest.settings;
         settings::check(&settings)?;
+        if manifest.run.is_none() && settings.iter().any(|s| s.kind == settings::Kind::Folder) {
+            return Err("plugin.json: settings: a folder is one on the machine that has the plugin, so only run can use it".into());
+        }
         let values = settings::values(&settings, set);
         let command = manifest.run.clone();
         if manifest.choice.is_some() && settings.iter().any(|s| s.name == MACHINE) {
@@ -1043,11 +1046,11 @@ impl Process {
         } else {
             String::new()
         };
-        // What it said is for its owner; how it ended helps whoever wrote it.
+        // What it said tells its owner more than the number it ended with.
         if last.is_empty() {
             status.to_string()
         } else {
-            format!("{last} ({status})")
+            last
         }
     }
 
@@ -1256,10 +1259,7 @@ mod tests {
             "#!/bin/sh\necho no disk >&2\nexit 3\n",
         );
         let problem = finish(&fails).unwrap_err();
-        assert!(
-            problem.contains('3') && problem.starts_with("no disk"),
-            "{problem}"
-        );
+        assert_eq!(problem, "no disk");
     }
 
     #[test]
@@ -1577,6 +1577,16 @@ mod tests {
         set("mine", "host", None, &folder, &file).unwrap();
         assert!(look().waits().is_some());
         assert!(check(&mine, &["host=x".into(), "other=y".into()]).is_err());
+    }
+
+    #[test]
+    fn only_a_plugin_that_runs_here_can_ask_for_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = r#"{"version":1,"sync":{"apply":[["a","{settings.at}"]]},
+            "settings":[{"name":"at","label":"At","kind":"folder"}]}"#;
+        let folder = plugin(dir.path(), "mine", manifest, "");
+        let problem = Plugin::load(&folder, "", &Values::new()).unwrap_err();
+        assert!(problem.contains("only run"), "{problem}");
     }
 
     #[test]

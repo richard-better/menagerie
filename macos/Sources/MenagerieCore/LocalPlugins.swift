@@ -20,7 +20,7 @@ public struct LocalPlugin: Decodable, Sendable, Equatable, Identifiable {
     /// What a `list` offers.
     public var options: [Option]
     public var id: String { name }
-    public enum Kind: String, Decodable, Sendable { case text, `switch`, list }
+    public enum Kind: String, Decodable, Sendable { case text, `switch`, list, folder }
     public struct Option: Decodable, Sendable, Equatable {
       public var value: String
       public var label: String

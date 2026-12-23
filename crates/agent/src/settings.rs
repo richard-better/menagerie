@@ -46,6 +46,8 @@ pub enum Kind {
     Switch,
     /// One of `options`.
     List,
+    /// The full path of a folder on the machine that has the plugin.
+    Folder,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -67,6 +69,8 @@ impl Setting {
         };
         match self.kind {
             Kind::Text => Ok(()),
+            Kind::Folder if value.starts_with('/') => Ok(()),
+            Kind::Folder => Err(format!("{} is a folder's full path, from /", self.name)),
             Kind::Switch => there_is(vec!["on", "off"]),
             Kind::List => there_is(self.options.iter().map(|o| o.value.as_str()).collect()),
         }
@@ -248,6 +252,9 @@ mod tests {
         assert_eq!(missing(&set, &values(&set, &Values::new())), ["Size"]);
         assert!(set[0].allows("yes").is_err() && set[0].allows("on").is_ok());
         assert!(set[1].allows("m").unwrap_err().contains("s, l"));
+        let folder = settings(r#"[{"name":"a","label":"a","kind":"folder"}]"#);
+        check(&folder).unwrap();
+        assert!(folder[0].allows("/srv/a b").is_ok() && folder[0].allows("~/a").is_err());
         let bare = settings(r#"[{"name":"a","label":"a","kind":"list"}]"#);
         assert!(check(&bare).is_err());
     }

@@ -69,7 +69,7 @@ Anything the owner may want to change belongs in a setting, not in `run` itself:
 | `label` | What Menagerie's Settings calls it, up to 40 characters |
 | `help` | Optional: a line under it, up to 120 characters |
 | `default` | Without one, the plugin waits until the owner gives a value |
-| `kind` | `text` when left out. `switch` is `on` or `off`, and off by default. `list` is one of `options`. |
+| `kind` | `text` when left out. `switch` is `on` or `off`, and off by default. `list` is one of `options`. `folder` is the full path of a folder, which the owner picks; only with `run`, since it is on the machine that has the plugin. |
 | `options` | For a `list`, up to 32: `[{ "value": "daily", "label": "Every day" }]` |
 
 Up to 8. They work in the arguments of `run` and of the commands in `sync`, not as the program to run. A value is text of up to 200 characters on one line that does not start with `-`. It arrives as a part of one argument, whatever is in it. In a script, quote it (`"$1"`), and never pass it to `eval` or `sh -c`.
@@ -192,7 +192,7 @@ Nobody can answer a prompt during a sync: use the tool's flags for that, and kno
   "version": 1,
   "title": "NordVPN Country",
   "choice": {
-    "title": "Country",
+    "title": "Exit Country",
     "list": ["./list.sh", "{settings.checkout}"],
     "set": ["./set.sh", "{settings.checkout}", "{subject}", "{option}"]
   },
