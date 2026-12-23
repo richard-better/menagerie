@@ -33,7 +33,7 @@ public struct NixEvaluation: Sendable {
     case .homeManager:
       group = "homeConfigurations"
       build = "activationPackage"
-    case .custom: throw FleetError("Custom commands cannot be previewed.")
+    default: throw FleetError("Only Nix syncs can be previewed.")
     }
     output = group + ".\"" + attr + "\""
   }

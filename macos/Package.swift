@@ -35,7 +35,10 @@ let package = Package(
       cSettings: [.unsafeFlags(["-I" + root + "/target/ghostty/include"])],
       linkerSettings: [.unsafeFlags(["-L" + root + "/target/ghostty/lib"])]),
     .target(name: "AdminBridge", linkerSettings: [.linkedFramework("Security")]),
-    .target(name: "FleetKit", dependencies: ["Yams"]),
+    .target(
+      name: "FleetKit", dependencies: ["Yams"],
+      // Menagerie's own sync plugins, as plugin.json files.
+      resources: [.copy("Plugins")]),
     .target(
       name: "ScreenKit",
       dependencies: ["FleetKit", .product(name: "rootshellVNC", package: "rootshell-vnc")]),

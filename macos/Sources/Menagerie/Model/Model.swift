@@ -36,6 +36,10 @@ import ScreenKit
     }
   }
   var observations: [String: LiveReport] = [:]
+  /// This Mac's plugins, as the agent in the app reads them.
+  var plugins: [LocalPlugin] = []
+  var pluginProblem: String?
+  let pluginStore = LocalPlugins()
   var health: [String: String] = [:]
   var drift: [String: Counts] = [:]
   var driftErrors: [String: String] = [:]
@@ -383,6 +387,7 @@ import ScreenKit
     Task { await watchTailnet() }
     Task {
       await reload()
+      await readPlugins()
       resumeJobs()
       Task {
         while !Task.isCancelled {
@@ -397,6 +402,7 @@ import ScreenKit
         await poll()
         try? await Task.sleep(for: .seconds(10))
         await reload()
+        await readPlugins()
       }
     }
   }
@@ -595,7 +601,8 @@ import ScreenKit
       return follow(record)
     }
     let steps: [DeploymentStep]
-    do { steps = try Deployment.plan(action, fleet: fleet, name: name) } catch {
+    do { steps = try Deployment.plan(action, fleet: fleet, name: name, plugins: syncPlugins) } catch
+    {
       self.error = String(describing: error)
       return nil
     }

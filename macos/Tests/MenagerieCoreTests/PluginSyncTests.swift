@@ -1,0 +1,64 @@
+import Foundation
+import Testing
+
+@testable import MenagerieCore
+
+private let agent = ProcessInfo.processInfo.environment["MENAGERIE_TEST_AGENT"]
+
+/// The chezmoi example with the real agent and chezmoi, on a repository and a
+/// home folder of its own; see `macos/TESTING.md`.
+@Test(.enabled(if: agent != nil)) func chezmoiSyncsOnceItIsTurnedOn() async throws {
+  let repo = try Repository()
+  defer { repo.remove() }
+  let base = repo.path + "-chezmoi"
+  defer { try? FileManager.default.removeItem(atPath: base) }
+  let (home, state, plugins) = (base + "/home", base + "/state", base + "/config/menagerie/plugins")
+  for folder in [home, plugins] {
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+  }
+  let example = URL(filePath: #filePath).appending(path: "../../../../examples/plugins/chezmoi")
+  let plugin = plugins + "/chezmoi"
+  try FileManager.default.copyItem(atPath: example.standardized.path, toPath: plugin)
+  _ = try Runner.run(Command("/bin/chmod", ["-R", "go-w", base])).checked()
+  try repo.write("dot_greeting", "hello")
+  _ = try Runner.git(repo.path, ["add", "."])
+  _ = try Runner.git(repo.path, ["commit", "-q", "-m", "dotfiles"])
+  _ = try Runner.run(
+    Command("/usr/bin/git", ["clone", "--bare", "-q", repo.path, base + "/origin.git"])
+  ).checked()
+  _ = try Runner.git(repo.path, ["remote", "add", "origin", base + "/origin.git"])
+
+  let environment = ProcessInfo.processInfo.environment.merging([
+    "HOME": home, "XDG_CONFIG_HOME": base + "/config", "XDG_STATE_HOME": state,
+  ]) { $1 }
+  var store = LocalPlugins(agent: try #require(agent))
+  store.environment = environment
+  let fleet = try Fleet.parse(
+    "version: 1\nmachines: {box: {agent: 'http://localhost:9184', sync: {preset: chezmoi, repo: '\(repo.path)'}}}"
+  )
+  func plan() async throws -> [DeploymentStep] {
+    let on = try await store.list().compactMap(\.syncPlugin)
+    return try Deployment.plan(
+      .sync, fleet: fleet, name: "box",
+      plugins: Dictionary(uniqueKeysWithValues: on.map { ($0.id, $0) }))
+  }
+  await #expect(throws: FleetError.self) { try await plan() }
+  let shown = try #require(try await store.list().first { $0.id == "chezmoi" })
+  #expect(!shown.info.on && shown.syncPlugin == nil && shown.info.syncs && !shown.info.runs)
+  try await store.turnOn(shown)
+
+  var steps = try await plan()
+  for index in steps.indices { steps[index].command.environment = environment }
+  let output = OutputBuffer()
+  try Deployment.run(steps, cancel: Cancellation(), output: { output.append($0) })
+  #expect(try String(contentsOfFile: home + "/.greeting", encoding: .utf8) == "hello")
+  #expect(
+    try String(contentsOfFile: state + "/menagerie/deployed", encoding: .utf8)
+      == Runner.git(repo.path, ["rev-parse", "HEAD"]))
+
+  // Edited since: off again, and what was shown before cannot be turned on.
+  try Data("#!/bin/sh\n".utf8).write(to: URL(filePath: plugin + "/new.sh"))
+  await #expect(throws: FleetError.self) { try await plan() }
+  await #expect(throws: (any Error).self) { try await store.turnOn(shown) }
+  #expect(try await store.list().first { $0.id == "chezmoi" }?.info.changed == true)
+}

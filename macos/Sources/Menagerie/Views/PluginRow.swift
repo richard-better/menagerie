@@ -11,7 +11,7 @@ struct PluginRow: View {
       Toggle(isOn: isOn) { label }
     } else {
       LabeledContent {
-        if !plugin.on { Text("Off") }
+        if !plugin.on { Text(plugin.changed ? "Off since it changed" : "Off") }
       } label: {
         label
       }
@@ -19,18 +19,22 @@ struct PluginRow: View {
   }
   @ViewBuilder private var label: some View {
     Text(plugin.id)
-    Text(schedule)
-    if let problem = plugin.problem, plugin.on {
+    Text(does)
+    if let problem = plugin.problem {
       Text(problem).foregroundStyle(Palette.amber).textSelection(.enabled)
+    } else if plugin.changed, isOn != nil {
+      Text("Its files changed after you turned it on.").foregroundStyle(Palette.amber)
     }
   }
-  private var schedule: String {
-    let runs =
-      plugin.everyS.map {
-        "Every "
-          + Duration.seconds(Int64(min($0, 31_536_000))).formatted(
-            .units(allowed: [.days, .hours, .minutes, .seconds], width: .wide))
-      } ?? (plugin.problem == nil ? "Stays running" : nil)
-    return [plugin.builtIn ? "Built in" : nil, runs].compactMap(\.self).joined(separator: " · ")
+  private var does: String {
+    let every = plugin.everyS.map {
+      "Every "
+        + Duration.seconds(Int64(min($0, 31_536_000))).formatted(
+          .units(allowed: [.days, .hours, .minutes, .seconds], width: .wide))
+    }
+    return [
+      plugin.builtIn ? "Built in" : nil, every ?? (plugin.stays ? "Stays running" : nil),
+      plugin.syncs ? "Syncs machines" : nil,
+    ].compactMap(\.self).joined(separator: " · ")
   }
 }

@@ -169,7 +169,10 @@ struct Repository {
         agent: http://localhost:9184
         sync: {preset: custom, repo: '\(repo.path)', command: 'git rev-parse HEAD'}
     """)
-  let steps = try Deployment.plan(.sync, fleet: fleet, name: "local")
+  var steps = try Deployment.plan(.sync, fleet: fleet, name: "local")
+  steps[0].command.environment = ProcessInfo.processInfo.environment.merging(
+    ["XDG_STATE_HOME": remote + "/state"]
+  ) { $1 }
   #expect(try Runner.run(steps[0].command).status == 0)
   #expect(try String(contentsOfFile: repo.path + "/dirty.txt", encoding: .utf8) == "do not deploy")
 }

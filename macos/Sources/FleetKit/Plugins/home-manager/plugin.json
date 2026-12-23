@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "sync": {
+    "apply": [
+      ["echo", "Building the home configuration..."],
+      ["home-manager", "switch", "--log-format", "internal-json", "--flake", "{flake}"]
+    ],
+    "rollback": [["{home}/.local/state/nix/profiles/home-manager-{generation}-link/activate"]],
+    "any_commit": true
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "sync": {
+    "apply": [["nixos-rebuild", "switch", "--log-format", "internal-json", "--flake", "{flake}"]],
+    "rollback": [
+      ["nix-env", "-p", "/nix/var/nix/profiles/system", "--switch-generation", "{generation}"],
+      ["/nix/var/nix/profiles/system/bin/switch-to-configuration", "switch"]
+    ],
+    "root": true,
+    "path": "/run/current-system/sw/bin",
+    "any_commit": true
+  }
+}

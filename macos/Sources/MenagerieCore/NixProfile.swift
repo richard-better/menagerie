@@ -7,7 +7,7 @@ public struct NixProfile: Sendable, Hashable {
   let home: Bool
 
   public init?(_ name: String, machine: Machine) {
-    guard let preset = machine.sync?.preset, preset != .custom else { return nil }
+    guard let preset = machine.sync?.preset, preset.isNix else { return nil }
     home = preset == .homeManager
     if Deployment.isLocal(name, machine) {
       ssh = nil

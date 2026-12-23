@@ -18,11 +18,17 @@ public struct Service: Decodable, Equatable, Sendable {
   public var health: String?
 }
 public struct SyncConfiguration: Decodable, Equatable, Sendable {
-  public enum Preset: String, Decodable, Sendable {
-    case nixDarwin = "nix-darwin"
-    case nixos
-    case homeManager = "home-manager"
-    case custom
+  /// The name of the plugin that syncs the machine, or `custom` for a command.
+  public struct Preset: RawRepresentable, Hashable, Decodable, Sendable {
+    public var rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let nixDarwin = Preset(rawValue: "nix-darwin")
+    public static let nixos = Preset(rawValue: "nixos")
+    public static let homeManager = Preset(rawValue: "home-manager")
+    public static let custom = Preset(rawValue: "custom")
+    /// Those whose generations and configuration Nix can read.
+    public static let nix: [Preset] = [.nixDarwin, .nixos, .homeManager]
+    public var isNix: Bool { Self.nix.contains(self) }
   }
   public var preset: Preset
   public var repo: String?
@@ -129,6 +135,9 @@ public struct Fleet: Sendable, Equatable {
     }
     for (name, machine) in doc.machines ?? [:] {
       if let sync = machine.sync {
+        guard sync.preset.rawValue.wholeMatch(of: /[a-z0-9-]{1,40}/) != nil else {
+          throw FleetError("\(name): sync preset must be a plugin's name")
+        }
         guard (sync.preset == .custom) == (sync.command != nil) else {
           throw FleetError("\(name): only custom sync requires a command")
         }

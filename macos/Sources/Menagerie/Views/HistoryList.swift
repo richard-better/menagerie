@@ -74,17 +74,15 @@ struct HistoryList: View {
     -> HistoryRow.Action?
   {
     let name = model.selected
-    guard let sync = model.fleet?.machines[name]?.sync, sync.preset != .custom,
-      hash != model.revision(name)
-    else { return nil }
-    if let number = generations.first {
+    guard hash != model.revision(name) else { return nil }
+    if let number = generations.first, model.canChange(name, to: .rollback(to: number)) {
       let back = model.runningGeneration(name).map { number < $0 } ?? true
       return HistoryRow.Action(
         action: .rollback(to: number), title: back ? "Roll Back" : "Switch",
         menuTitle: "\(back ? "Roll Back" : "Switch") to Generation \(number)",
         help: "Switch \(name) to generation \(number), built from this commit, without building")
     }
-    guard onBranch else { return nil }
+    guard onBranch, model.canChange(name, to: .build(commit: hash)) else { return nil }
     return HistoryRow.Action(
       action: .build(commit: hash), title: "Build", menuTitle: "Build and Switch to This Commit",
       help: "Build this commit and switch \(name) to it")

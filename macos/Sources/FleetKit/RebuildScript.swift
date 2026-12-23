@@ -32,16 +32,30 @@ public enum RebuildScript {
       git merge --ff-only FETCH_HEAD || exit 1
       """
   }
-  /// Throws for an action the preset cannot do, or a commit that is no hash.
-  public static func check(_ action: RebuildAction, preset: SyncConfiguration.Preset) throws {
+  /// The plugin that syncs with `sync`: Menagerie's own, or one of `plugins`,
+  /// the owner's that are turned on here. Nil for a custom command.
+  public static func plugin(_ sync: SyncConfiguration, from plugins: [String: SyncPlugin]) throws
+    -> SyncPlugin?
+  {
+    let id = sync.preset.rawValue
+    if sync.preset == .custom { return nil }
+    guard let plugin = SyncPlugin.builtIn[id] ?? plugins[id] else {
+      throw FleetError(
+        "There is no sync plugin “\(id)” turned on here. The Mac has them in Settings.")
+    }
+    return plugin
+  }
+  /// The commands `sync` has for `action`; nil for a custom command. Throws for
+  /// an action it cannot do, or a commit that is no hash.
+  public static func steps(_ action: RebuildAction, plugin: SyncPlugin?) throws -> [[String]]? {
     if case .build(let commit) = action, !Revision.isValid(commit) {
       throw FleetError("\(commit) is not a commit hash")
     }
-    if case .build = action, preset == .custom {
-      throw FleetError("Custom commands build only the branch")
-    }
-    if case .rollback = action, preset == .custom {
-      throw FleetError("Custom commands have no rollback")
+    if let plugin { return try plugin.steps(action) }
+    switch action {
+    case .sync: return nil
+    case .build: throw FleetError("Custom commands build only the branch")
+    case .rollback: throw FleetError("Custom commands have no rollback")
     }
   }
   /// The step's title in the log.
@@ -53,49 +67,52 @@ public enum RebuildScript {
     }
   }
   /// The script machine `name` runs for `action`, from its checkout's directory.
-  public static func remote(_ action: RebuildAction, fleet: Fleet, name: String) throws -> String {
+  public static func remote(
+    _ action: RebuildAction, fleet: Fleet, name: String, plugins: [String: SyncPlugin] = [:]
+  ) throws -> String {
     guard let machine = fleet.machines[name], let sync = machine.sync else {
       throw FleetError("No sync settings for \(name)")
     }
-    try check(action, preset: sync.preset)
+    let plugin = try plugin(sync, from: plugins)
+    let steps = try steps(action, plugin: plugin)
     var fragment = URLComponents()
     fragment.fragment = attribute(sync: sync, machine: machine, name: name)
-    let target = "\"$flake\"" + shellQuote("#" + (fragment.percentEncodedFragment ?? ""))
-    let rebuild: String
-    switch (action, sync.preset) {
-    case (.sync, .nixDarwin), (.build, .nixDarwin):
-      rebuild = "sudo -n darwin-rebuild switch \(traced) --flake " + target
-    case (.sync, .nixos), (.build, .nixos):
-      rebuild = "sudo -n nixos-rebuild switch \(traced) --flake " + target
-    case (.sync, .homeManager), (.build, .homeManager):
-      // Home Manager does not say it is building, as the others do.
-      rebuild =
-        "echo 'Building the home configuration...'\n"
-        + "home-manager switch \(traced) --flake " + target
-    case (.sync, .custom), (.build, .custom): rebuild = "(\n" + (sync.command ?? "") + "\n)"
-    case (.rollback(let generation), .nixDarwin):
-      rebuild = "sudo -n darwin-rebuild --switch-generation \(generation)"
-    case (.rollback(let generation), .nixos):
-      rebuild = nixosGeneration(generation, sudo: "sudo -n ", nixEnv: "nix-env")
-    case (.rollback(let generation), .homeManager):
-      // A generation's own activation makes it current again.
-      rebuild = "\"$HOME\"/.local/state/nix/profiles/home-manager-\(generation)-link/activate"
-    case (.rollback, .custom): throw FleetError("Custom commands have no rollback")
-    }
+    var values = [
+      "branch": shellQuote(fleet.branch), "machine": shellQuote(name), "home": "\"$HOME\"",
+      "repo": "\"$PWD\"", "rev": "\"$rev\"",
+      "flake": "\"$flake\"" + shellQuote("#" + (fragment.percentEncodedFragment ?? "")),
+    ]
+    if case .rollback(let generation) = action { values["generation"] = String(generation) }
+    let commands =
+      if let plugin, let steps { try plugin.shell(steps, values: values) } else {
+        "(\n" + (sync.command ?? "") + "\n)"
+      }
     // A rollback switches generations and needs no checkout to stand in.
     var rev = "$(git rev-parse HEAD)"
     switch action {
-    case .rollback: return rebuild
+    case .rollback: return commands
     case .build(let commit): rev = commit
     case .sync: break
     }
     // The pull gets a section of its own in the trace.
-    return "cd \(shellPath(sync.repo ?? ".")) || exit 1\necho 'Pulling the checkout...'\n"
-      + pull(branch: fleet.branch) + "\n" + flakeAssignment(rev: rev) + "\n" + rebuild
+    let prepared =
+      "cd \(shellPath(sync.repo ?? ".")) || exit 1\necho 'Pulling the checkout...'\n"
+      + pull(branch: fleet.branch) + "\n" + flakeAssignment(rev: rev) + "\n"
+    if sync.preset.isNix { return prepared + commands }
+    return prepared + "rev=\(rev) || exit 1\n" + commands + " || exit\n" + recordDeployed
   }
-  /// Has a rebuild log Nix's events, which give a trace its evaluation, builds
-  /// and downloads; `JobLog` shows them as Nix would have printed them.
-  public static let traced = "--log-format internal-json"
+  /// Leaves the commit in `$rev` for the machine's agent, which has no other way
+  /// to know it where Nix does not record it. The sync has worked by then, so a
+  /// failure here is only said.
+  static let recordDeployed = #"""
+    state=${XDG_STATE_HOME:-$HOME/.local/state}/menagerie
+    mkdir -p "$state" && echo "$rev" >"$state/deployed" || echo 'Could not record the commit for the agent'
+    """#
+  /// Records the checkout's commit, after commands that ran as root.
+  public static func recordCheckout(_ repo: String, rev: String?) -> String {
+    "cd \(shellQuote(repo)) || exit 1\nrev=\(rev ?? "$(git rev-parse HEAD)") || exit 1\n"
+      + recordDeployed
+  }
   /// Sets `$flake` to the checkout in the current directory at `rev`, a
   /// commit hash or a shell expression that prints one.
   public static func flakeAssignment(rev: String) -> String {
@@ -104,11 +121,5 @@ public enum RebuildScript {
     encoded=$(printf '%s' "$PWD" | od -An -v -tx1 | awk '{for(i=1;i<=NF;i++) if($i=="2f") printf "/"; else printf "%%%s",toupper($i)}') || exit 1
     flake="git+file://$encoded?rev=\#(rev)" || exit 1
     """#
-  }
-  /// Makes generation `number` of the NixOS system profile current again.
-  public static func nixosGeneration(_ number: UInt64, sudo: String, nixEnv: String) -> String {
-    let profile = "/nix/var/nix/profiles/system"
-    return "\(sudo)\(nixEnv) -p \(profile) --switch-generation \(number) || exit 1\n"
-      + "\(sudo)\(profile)/bin/switch-to-configuration switch"
   }
 }

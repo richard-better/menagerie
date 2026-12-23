@@ -2,14 +2,12 @@ import AppKit
 import MenagerieCore
 import SwiftUI
 
-/// Settings: the plugins of every machine that reports them. This Mac's can be
-/// turned off here; another machine's are changed on that machine.
+/// Settings: this Mac's plugins, which are turned on here, and what other
+/// machines report of theirs, which are turned on there.
 struct PluginsSection: View {
   var model: Model
-  @State private var off: Set<String> = []
-  @State private var problem: String?
   @State private var copied = false
-  private let switches = PluginSwitches()
+  @State private var asking: LocalPlugin?
   var body: some View {
     Section {
       LabeledContent {
@@ -20,49 +18,112 @@ struct PluginsSection: View {
       }
       LabeledContent("This Mac’s plugins") { Button("Show in Finder", action: showFolder) }
     } footer: {
-      if let problem { Text(problem).foregroundStyle(Palette.amber) }
+      if let problem = model.pluginProblem {
+        Text(problem).foregroundStyle(Palette.amber).textSelection(.enabled)
+      }
     }
-    .onAppear(perform: look)
-    ForEach(machines, id: \.name) { machine in
-      Section(machine.name) {
-        ForEach(machine.plugins) { plugin in
-          PluginRow(
-            plugin: plugin,
-            isOn: machine.local
-              ? Binding(
-                get: { !off.contains(plugin.id) }, set: { turn(plugin.id, on: $0) }) : nil)
+    .task { await model.readPlugins() }
+    Section("This Mac") {
+      ForEach(model.plugins) { plugin in
+        PluginRow(
+          plugin: live(plugin),
+          isOn: Binding(
+            get: { plugin.info.on },
+            set: { on in
+              if on, !plugin.info.builtIn {
+                asking = plugin
+              } else {
+                Task { await model.turn(plugin, on: on) }
+              }
+            }))
+      }
+      ForEach(syncs, id: \.id) { sync in
+        LabeledContent {
+        } label: {
+          Text(sync.id)
+          Text("Built in · Syncs \(sync.machines.formatted(.list(type: .and)))")
         }
       }
     }
-    if machines.isEmpty {
+    .confirmationDialog(
+      "Turn on “\(asking?.id ?? "")”?",
+      isPresented: Binding {
+        asking != nil
+      } set: { _ in
+        asking = nil
+      },
+      presenting: asking
+    ) { plugin in
+      Button("Turn On") { Task { await model.turn(plugin, on: true) } }
+      Button("Show Files") { show(plugin) }
+    } message: { plugin in
+      Text(warning(plugin))
+    }
+    ForEach(others, id: \.name) { machine in
       Section {
-        Text("No machine reports its plugins. They need a newer agent.")
-          .foregroundStyle(.secondary)
+        ForEach(machine.plugins) { PluginRow(plugin: $0, isOn: nil) }
+      } header: {
+        Text(machine.name)
+      } footer: {
+        if machine.plugins.contains(where: { !$0.on }) {
+          Text("Turn one on there, with menagerie-agent --turn-on-plugin and its name.")
+            .foregroundStyle(.secondary).textSelection(.enabled)
+        }
       }
     }
   }
-  private var machines: [(name: String, local: Bool, plugins: [CustomReadings.Plugin])] {
-    (model.fleet?.order ?? []).compactMap { name in
-      guard let machine = model.fleet?.machines[name], let live = model.observations[name],
-        live.freshReport() != nil, let plugins = live.readings?.plugins, !plugins.isEmpty
-      else { return nil }
-      return (name, Deployment.isLocal(name, machine), plugins)
+  private var local: String? {
+    model.fleet?.order.first { name in
+      model.fleet?.machines[name].map { Deployment.isLocal(name, $0) } ?? false
     }
+  }
+  /// The plugin with how it is doing, which the running agent knows.
+  private func live(_ plugin: LocalPlugin) -> CustomReadings.Plugin {
+    var info = plugin.info
+    let running = local.flatMap { model.observations[$0]?.readings?.plugins }
+    if info.on, let running = running?.first(where: { $0.id == plugin.id }) {
+      info.problem = info.problem ?? running.problem
+    }
+    return info
+  }
+  /// Menagerie's own ways to sync that the fleet uses.
+  private var syncs: [(id: String, machines: [String])] {
+    SyncPlugin.builtIn.keys.sorted().compactMap { id in
+      let machines = (model.fleet?.order ?? []).filter {
+        model.fleet?.machines[$0]?.sync?.preset.rawValue == id
+      }
+      return machines.isEmpty ? nil : (id, machines)
+    }
+  }
+  private var others: [(name: String, plugins: [CustomReadings.Plugin])] {
+    (model.fleet?.order ?? []).compactMap { name in
+      guard name != local, let live = model.observations[name], live.freshReport() != nil,
+        let plugins = live.readings?.plugins, !plugins.isEmpty
+      else { return nil }
+      return (name, plugins)
+    }
+  }
+  private func warning(_ plugin: LocalPlugin) -> String {
+    var does: [String] = []
+    if plugin.info.runs { does.append("It runs on this Mac with everything your account can do.") }
+    if let sync = plugin.sync {
+      does.append(
+        "It changes the machines you sync with it" + (sync.root ? ", as root." : "."))
+    }
+    does.append("Look at its files first. If they change, it turns off until you turn it on again.")
+    return does.joined(separator: " ")
   }
   private var guide: URL? { Bundle.main.url(forResource: "extending", withExtension: "md") }
-
-  private func look() { attempt { off = try switches.off() } }
-  private func turn(_ id: String, on: Bool) {
-    attempt {
-      try switches.turn(id, on: on)
-      off = try switches.off()
-    }
+  private func show(_ plugin: LocalPlugin) {
+    NSWorkspace.shared.open(URL(fileURLWithPath: LocalPlugins.folder + "/" + plugin.id))
   }
   private func showFolder() {
-    attempt {
+    do {
       try FileManager.default.createDirectory(
-        atPath: PluginSwitches.folder, withIntermediateDirectories: true)
-      NSWorkspace.shared.open(URL(fileURLWithPath: PluginSwitches.folder))
+        atPath: LocalPlugins.folder, withIntermediateDirectories: true)
+      NSWorkspace.shared.open(URL(fileURLWithPath: LocalPlugins.folder))
+    } catch {
+      model.pluginProblem = error.localizedDescription
     }
   }
   private func copyPrompt() {
@@ -73,16 +134,9 @@ struct PluginsSection: View {
       """
       Write a Menagerie plugin for this Mac. Read \(guide.path) first and follow it; it is \
       all you need. Check your work with: "\(agent)" --check-plugin <folder>
+      Do not turn the plugin on: I look at it first and do that in Settings.
 
-      What I want to see: 
+      What I want: 
       """, forType: .string)
-  }
-  private func attempt(_ action: () throws -> Void) {
-    do {
-      try action()
-      problem = nil
-    } catch {
-      problem = (error as? FleetError)?.description ?? error.localizedDescription
-    }
   }
 }

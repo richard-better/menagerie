@@ -35,7 +35,7 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
   /// A plugin of the machine's agent, and how it is doing.
   public struct Plugin: Decodable, Sendable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey {
-      case id, on, problem
+      case id, on, problem, changed, syncs, stays
       case builtIn = "built_in"
       case everyS = "every_s"
       case ageMS = "age_ms"
@@ -43,7 +43,14 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
     public var id: String
     public var builtIn: Bool
     public var on: Bool
-    /// How often it runs; nil for one that stays running.
+    /// It was turned on, and its files have changed since.
+    public var changed: Bool
+    /// The Mac app can sync machines with it.
+    public var syncs: Bool
+    /// It stays running instead of running every so often.
+    public var stays: Bool
+    /// Whether the agent runs it, for what it has to say.
+    public var runs: Bool { stays || everyS != nil }
     public var everyS: UInt64?
     public var ageMS: UInt64?
     public var problem: String?

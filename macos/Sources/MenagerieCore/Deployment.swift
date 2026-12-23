@@ -100,7 +100,10 @@ public enum Deployment {
     url.fragment = attribute
     return url.string!
   }
-  public static func plan(_ action: Action, fleet: Fleet, name: String) throws -> [DeploymentStep] {
+  /// The steps of `action`. `plugins` are the owner's sync plugins turned on here.
+  public static func plan(
+    _ action: Action, fleet: Fleet, name: String, plugins: [String: SyncPlugin] = [:]
+  ) throws -> [DeploymentStep] {
     guard let machine = fleet.machines[name], let sync = machine.sync else {
       throw FleetError("No sync settings for \(name)")
     }
@@ -117,48 +120,48 @@ public enum Deployment {
     let repo = sync.repo ?? "."
     let attr = RebuildScript.attribute(sync: sync, machine: machine, name: name)
     let pull = RebuildScript.pull(branch: fleet.branch)
-    try RebuildScript.check(action, preset: sync.preset)
+    let plugin = try RebuildScript.plugin(sync, from: plugins)
+    let commands = try RebuildScript.steps(action, plugin: plugin)
     var builds = true
     if case .rollback = action { builds = false }
-    if local && (sync.preset == .nixDarwin || sync.preset == .nixos) {
+    if local, let plugin, let commands, plugin.definition.root {
       let dir = expandHome(repo)
-      let program =
-        "/run/current-system/sw/bin/"
-        + (sync.preset == .nixDarwin ? "darwin-rebuild" : "nixos-rebuild")
-      var command: Command
-      switch action {
-      case .sync, .build:
+      var values = [
+        "branch": fleet.branch, "machine": name, "home": NSHomeDirectory(), "repo": dir,
+      ]
+      var commit: String?
+      if case .build(let hash) = action { commit = hash }
+      values["rev"] = commit
+      if case .rollback(let generation) = action { values["generation"] = String(generation) }
+      values["flake"] = flakeURL(path: dir, branch: fleet.branch, attribute: attr, rev: commit)
+      if builds {
         steps.append(
           DeploymentStep(
             label: "Pull this Mac's checkout",
             command: Command(
               "/bin/sh", ["-c", "cd \(shellQuote(dir)) || exit 1\n" + pull], timeout: 300),
             checkouts: [dir]))
-        var commit: String?
-        if case .build(let hash) = action { commit = hash }
-        let url = flakeURL(path: dir, branch: fleet.branch, attribute: attr, rev: commit)
-        command = Command(
-          program, ["switch", "--log-format", "internal-json", "--flake", url],
-          timeout: rebuildTimeout)
-      case .rollback(let generation) where sync.preset == .nixDarwin:
-        command = Command(
-          program, ["--switch-generation", String(generation)], timeout: rebuildTimeout)
-      case .rollback(let generation):
-        command = Command(
-          "/bin/sh",
-          [
-            "-c",
-            RebuildScript.nixosGeneration(
-              generation, sudo: "", nixEnv: "/run/current-system/sw/bin/nix-env"),
-          ], timeout: rebuildTimeout)
       }
-      steps.append(
-        DeploymentStep(
-          label: "Switch this Mac", command: command, administrator: true,
-          checkouts: builds ? [dir] : []))
+      // Each command as it is, not wrapped in a script: a sudo rule of the
+      // owner's can name it and save them the password.
+      for words in try plugin.programs(commands, values: values) {
+        steps.append(
+          DeploymentStep(
+            label: "Switch this Mac",
+            command: Command(words[0], Array(words.dropFirst()), timeout: rebuildTimeout),
+            administrator: true, checkouts: builds ? [dir] : []))
+      }
+      if builds, !sync.preset.isNix {
+        steps.append(
+          DeploymentStep(
+            label: "Record the commit",
+            command: Command("/bin/sh", ["-c", RebuildScript.recordCheckout(dir, rev: commit)]),
+            checkouts: [dir]))
+      }
       return steps
     }
-    let script = try RebuildScript.remote(action, fleet: fleet, name: name)
+    let script = try RebuildScript.remote(
+      action, fleet: fleet, name: name, plugins: plugins)
     // On another machine the script runs on its own there, so it outlives
     // the connection and the app; on this Mac it runs under the app.
     let command = Command(
