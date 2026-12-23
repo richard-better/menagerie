@@ -510,6 +510,47 @@ def status(name, revs):
     }
 
 
+def reading(id, label, value, state="ok", age=HOUR):
+    row = {"label": label, "value": value, "state": state}
+    age, most = int(age * 1000), 26 * HOUR
+    return {"id": id, "age_ms": age, "max_age_s": most, "rows": [row], "problem": None}
+
+
+def plugin(id, every=None, built_in=False, problem=None):
+    return {
+        "id": id,
+        "built_in": built_in,
+        "on": True,
+        "every_s": every,
+        "age_ms": 4000,
+        "problem": problem,
+    }
+
+
+# What each machine's `/readings` answers.
+READINGS = {
+    "studio": {
+        "version": 1,
+        "readings": [reading("time-machine", "Time Machine", "2 hours ago")],
+        "plugins": [plugin("nix", built_in=True), plugin("time-machine", HOUR)],
+    },
+    "homeserver": {
+        "version": 1,
+        "readings": [
+            reading("certificate", "Certificate", "4 days left", "attention"),
+            reading("containers", "Containers", "14 running"),
+            reading("photo-backup", "Photo backup", "412 GB", age=2 * DAY),
+        ],
+        "plugins": [
+            plugin("certificate", HOUR),
+            plugin("containers", 60),
+            plugin("nix", built_in=True),
+            plugin("photo-backup", DAY, problem="exit status: 1: could not reach the bucket"),
+        ],
+    },
+}
+
+
 def serve(name, port, revs):
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
@@ -517,6 +558,8 @@ def serve(name, port, revs):
                 body = b"ok"
             elif self.path == "/status" and name in MACHINES:
                 body = json.dumps(status(name, revs)).encode()
+            elif self.path == "/readings" and name in MACHINES:
+                body = json.dumps(READINGS[name]).encode()
             elif self.path == "/disk" and name == "studio":
                 body = json.dumps(disk_report(name)).encode()
             else:
