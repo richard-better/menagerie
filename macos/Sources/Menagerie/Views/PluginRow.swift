@@ -28,7 +28,7 @@ struct PluginRow: View {
     let runs =
       plugin.everyS.map {
         "Every "
-          + Duration.seconds(Double($0)).formatted(
+          + Duration.seconds(Int64(min($0, 31_536_000))).formatted(
             .units(allowed: [.days, .hours, .minutes, .seconds], width: .wide))
       } ?? (plugin.problem == nil ? "Stays running" : nil)
     return [plugin.builtIn ? "Built in" : nil, runs].compactMap(\.self).joined(separator: " · ")

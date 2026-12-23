@@ -206,7 +206,11 @@ impl Plugins {
             at: output.at.map(|(_, ms)| ms),
             // Readers call a value fresh for three of these.
             every_s: document.map_or(0, |d| d.max_age_s.div_ceil(3) as u32),
-            error: output.error.clone(),
+            // More devices read this than `/readings`, which says what is wrong.
+            error: output
+                .error
+                .as_ref()
+                .map(|_| "the plugin that reads the commit failed".into()),
         }
     }
 
@@ -217,8 +221,7 @@ impl Plugins {
         let shown = outputs.iter().filter_map(|(id, output)| {
             let document = output.document.as_ref();
             let rows = document.map(|d| d.rows.clone()).unwrap_or_default();
-            // Nix's own trouble is told with the commit.
-            let problem = output.error.clone().filter(|_| id != NIX);
+            let problem = output.error.clone();
             if rows.is_empty() && problem.is_none() {
                 return None;
             }
@@ -282,20 +285,33 @@ fn find(folder: &Path) -> BTreeMap<String, Result<Plugin, String>> {
     found
 }
 
-/// Refuses a file that someone else on the machine could have written: it
-/// would run as the agent's user.
+/// Refuses a file that someone else on the machine could have written or put
+/// in its place: it would run as the agent's user.
 fn trusted(path: &Path) -> Result<std::fs::Metadata, String> {
-    let name = path.display();
-    let found = std::fs::metadata(path).map_err(|e| format!("{name}: {e}"))?;
-    if found.uid() != 0 && found.uid() != rustix::process::geteuid().as_raw() {
-        return Err(format!("{name} belongs to another user"));
+    let failed = |e: std::io::Error| format!("{}: {e}", path.display());
+    // Past any links, such as Home Manager's into the store.
+    let path = std::fs::canonicalize(path).map_err(failed)?;
+    let mine = rustix::process::geteuid().as_raw();
+    for (depth, part) in path.ancestors().enumerate() {
+        let found = std::fs::metadata(part).map_err(failed)?;
+        let name = part.display();
+        if found.uid() != 0 && found.uid() != mine {
+            return Err(format!("{name} belongs to another user"));
+        }
+        // In a sticky folder, such as /tmp, others cannot replace what is not
+        // theirs. Homebrew's folders are open to the administrators' group.
+        let (open, sticky) = if depth == 0 {
+            (0o022, false)
+        } else {
+            (0o002, found.mode() & 0o1000 != 0)
+        };
+        if found.mode() & open != 0 && !sticky {
+            return Err(format!(
+                "{name} can be changed by other users; chmod go-w it"
+            ));
+        }
     }
-    if found.mode() & 0o022 != 0 {
-        return Err(format!(
-            "{name} can be changed by other users; chmod go-w it"
-        ));
-    }
-    Ok(found)
+    std::fs::metadata(&path).map_err(failed)
 }
 
 impl Plugin {
@@ -322,13 +338,21 @@ impl Plugin {
         let Some(program) = run.first_mut() else {
             return Err("plugin.json: run names no program".into());
         };
-        if program.starts_with(".") {
+        // A bare name is looked up in the agent's own PATH.
+        if program.components().count() > 1 {
             *program = folder.join(&*program);
             let found = trusted(program)?;
             if found.mode() & 0o111 == 0 {
                 return Err(format!("{} is not executable", program.display()));
             }
             changed = changed.max(found.modified().ok());
+        }
+        // A script given to an interpreter runs just the same.
+        for argument in &run[1..] {
+            let file = folder.join(argument);
+            if file.exists() {
+                changed = changed.max(trusted(&file)?.modified().ok());
+            }
         }
         if manifest
             .every_s
@@ -633,6 +657,17 @@ mod tests {
         let folder = plugin(dir.path(), "open", ONCE, "#!/bin/sh\n");
         std::fs::set_permissions(folder.join("run"), PermissionsExt::from_mode(0o777)).unwrap();
         assert!(finish(&folder).unwrap_err().contains("other users"));
+
+        let script = r#"{"version":1,"run":["/bin/sh","run"],"every_s":60}"#;
+        std::fs::write(folder.join("plugin.json"), script).unwrap();
+        assert!(finish(&folder).unwrap_err().contains("other users"));
+
+        let parent = dir.path().join("shared");
+        std::fs::create_dir(&parent).unwrap();
+        let inside = plugin(&parent, "inside", ONCE, "#!/bin/sh\n");
+        assert!(finish(&inside).is_ok());
+        std::fs::set_permissions(&parent, PermissionsExt::from_mode(0o777)).unwrap();
+        assert!(finish(&inside).unwrap_err().contains("other users"));
     }
 
     #[test]
@@ -649,8 +684,11 @@ mod tests {
         plugins.record(NIX, commit("bbbbbbb"), &going, &shared);
         plugins.record(NIX, Err("boom".into()), &going, &shared);
         assert_eq!(runs().value.unwrap().rev, "bbbbbbb");
-        assert_eq!((runs().every_s, runs().error), (10, Some("boom".into())));
-        assert!(plugins.readings().is_empty());
+        assert_eq!(
+            (runs().every_s, runs().error),
+            (10, Some("the plugin that reads the commit failed".into()))
+        );
+        assert_eq!(plugins.readings()[0].problem.as_deref(), Some("boom"));
         plugins.record("ansible", Err("lost".into()), &going, &shared);
         assert_eq!(plugins.readings()[0].problem.as_deref(), Some("lost"));
     }

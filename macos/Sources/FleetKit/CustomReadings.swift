@@ -79,7 +79,7 @@ public struct CustomReadings: Decodable, Sendable, Equatable {
         ]
       }
       let old = reading.ageMS / 1000 > reading.maxAgeS
-      let age = Duration.seconds(Double(reading.ageMS / 1000)).formatted(
+      let age = Duration.seconds(Int64(min(reading.ageMS / 1000, 315_360_000))).formatted(
         .units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1))
       return reading.rows.prefix(Self.maximumRows).enumerated().map { index, row in
         Line(
