@@ -1043,8 +1043,12 @@ impl Process {
         } else {
             String::new()
         };
-        let sep = if last.is_empty() { "" } else { ": " };
-        format!("{status}{sep}{last}")
+        // What it said is for its owner; how it ended helps whoever wrote it.
+        if last.is_empty() {
+            status.to_string()
+        } else {
+            format!("{last} ({status})")
+        }
     }
 
     /// All it prints, once it exits.
@@ -1253,7 +1257,7 @@ mod tests {
         );
         let problem = finish(&fails).unwrap_err();
         assert!(
-            problem.contains('3') && problem.ends_with("no disk"),
+            problem.contains('3') && problem.starts_with("no disk"),
             "{problem}"
         );
     }
@@ -1283,7 +1287,7 @@ mod tests {
         let process = Process::start(&load(&folder).unwrap()).unwrap();
         let ended = process.follow(&Stop::default(), |s| said.push(s.is_ok()));
         assert_eq!(said, [true, false]);
-        assert!(ended.unwrap_err().ends_with("bye"));
+        assert!(ended.unwrap_err().starts_with("bye"));
     }
 
     #[test]
