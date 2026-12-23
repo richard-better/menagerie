@@ -231,6 +231,46 @@ pub struct Reading {
     pub status: Status,
 }
 
+/// What an agent reports at `GET /readings`: what the owner's own scripts
+/// left in its readings folder. See `docs/extending.md`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomReadings {
+    pub version: u32,
+    pub readings: Vec<CustomReading>,
+}
+
+/// One file of the readings folder.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomReading {
+    /// The file's name, without `.json`.
+    pub id: String,
+    /// How long ago the file was written, when this was answered: machines
+    /// need not agree on the time.
+    pub age_ms: u64,
+    /// The age past which the rows are out of date.
+    pub max_age_s: u64,
+    pub rows: Vec<ReadingRow>,
+    /// Why the file could not be used. It has no rows then.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadingRow {
+    pub label: String,
+    pub value: String,
+    #[serde(default)]
+    pub state: ReadingState,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReadingState {
+    #[default]
+    Ok,
+    Attention,
+}
+
 /// What an agent reports at `GET /disk`, and answers `POST /disk/scan` with:
 /// what fills the disk its `disk` probe measures.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

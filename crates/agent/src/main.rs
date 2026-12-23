@@ -4,8 +4,10 @@
 //! starts is a scan of the disk, one at a time. An iPhone paired with the Mac
 //! app here also reads the fleet file from it.
 //!
-//!     menagerie-agent [--listen ADDR]   serve /status, /network, /metrics and /disk
+//!     menagerie-agent [--listen ADDR]   serve /status, /network, /readings, /metrics and /disk
 //!     menagerie-agent --once            print one /status as JSON and exit
+//!     menagerie-agent --check-readings [PATH]
+//!                                       check a readings file or folder and exit
 //!
 //! ADDR defaults to 127.0.0.1:9184 (or $MENAGERIE_AGENT_LISTEN). Publish it
 //! with `tailscale serve`, which says who is asking; see `access`.
@@ -16,8 +18,10 @@ mod fleet_copy;
 mod metrics;
 mod network;
 mod probes;
+mod readings;
 mod revision;
 mod snapshot;
+mod state;
 mod tailnet;
 
 use std::net::SocketAddr;
@@ -45,12 +49,18 @@ fn main() -> anyhow::Result<()> {
             "--once" => once = true,
             // A scan of the disk for `/disk`, run by the agent itself.
             "--scan-disk" => return disk::scan_in_this_process(),
+            "--check-readings" => {
+                let path = args.next().map_or_else(readings::folder, Into::into);
+                return readings::check(&path);
+            }
             "--version" => {
                 println!("menagerie-agent {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             "-h" | "--help" => {
-                println!("usage: menagerie-agent [--listen ADDR] [--once]");
+                println!(
+                    "usage: menagerie-agent [--listen ADDR] [--once] [--check-readings [PATH]]"
+                );
                 return Ok(());
             }
             other => anyhow::bail!("unknown argument {other:?}; see --help"),
@@ -115,6 +125,12 @@ fn app(shared: Shared, network: network::Shared) -> Router {
                 .route("/fleet/{phone}", get(fleet_copy::answer))
                 .route_layer(from_fn_with_state(network.clone(), access::owner_only))
                 .with_state(fleet_copy::phones_file()),
+        )
+        .merge(
+            Router::new()
+                .route("/readings", get(readings::answer))
+                .route_layer(from_fn_with_state(network.clone(), access::owner_only))
+                .with_state(readings::folder()),
         );
     Router::new()
         .route("/", get(index))
@@ -132,7 +148,7 @@ fn app(shared: Shared, network: network::Shared) -> Router {
 }
 
 async fn index() -> &'static str {
-    "menagerie-agent: GET /status or /network (JSON), /metrics (Prometheus), or /disk (JSON; POST /disk/scan to scan)\n"
+    "menagerie-agent: GET /status, /network or /readings (JSON), /metrics (Prometheus), or /disk (JSON; POST /disk/scan to scan)\n"
 }
 
 async fn disk_report(State(disk): State<Disk>, headers: HeaderMap) -> axum::response::Response {
@@ -238,6 +254,11 @@ mod tests {
                 [network; 2],
                 "{caller}"
             );
+            assert_eq!(
+                answers(agent, caller, "/readings").await,
+                [network; 2],
+                "{caller}"
+            );
             let fleet = if network == OK {
                 StatusCode::NOT_FOUND
             } else {
@@ -261,6 +282,7 @@ mod tests {
                 ("/metrics", OK),
                 ("/disk", OK),
                 ("/network", NO),
+                ("/readings", NO),
                 ("/fleet/nobody?nonce=1", NO),
             ] {
                 let got = answers(agent, caller, path).await;

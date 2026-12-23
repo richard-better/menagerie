@@ -30,11 +30,7 @@ pub struct Request {
 
 /// Where the Mac app lists the phones paired with it.
 pub fn phones_file() -> PathBuf {
-    let set = |name| std::env::var_os(name).filter(|v| !v.is_empty());
-    set("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(set("HOME").unwrap_or_default()).join(".local/state"))
-        .join("menagerie/phones.json")
+    crate::state::folder().join("phones.json")
 }
 
 pub async fn answer(
