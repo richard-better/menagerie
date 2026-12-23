@@ -31,7 +31,8 @@ import Observation
   }
   /// Standard quality shows the screen the machine already has, over the
   /// connection the password went through. High Performance is Apple's video
-  /// over UDP, for a network that can carry it.
+  /// over UDP, for a network that can carry it, which the library draws only
+  /// on iPhone.
   private static func configuration(highPerformance: Bool) -> VNCConfiguration {
     VNCConfiguration(
       videoQualityMode: highPerformance ? .adaptive : .standard, displaySizingMode: .remoteDisplay,

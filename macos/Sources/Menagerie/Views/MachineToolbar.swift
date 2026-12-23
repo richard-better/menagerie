@@ -62,18 +62,6 @@ struct MachineToolbar: ToolbarContent {
       if focus == .terminal && model.isRemote {
         ToolbarItem(placement: .primaryAction) { SSHAccounts(model: model, open: openTerminal) }
       }
-      if focus == .screen, let screen = model.screen, screen.phase == .showing,
-        screen.session.serverUsesAppleModifierConvention
-      {
-        ToolbarItem(placement: .primaryAction) {
-          Toggle(
-            "High Performance", systemImage: "bolt",
-            isOn: Binding(
-              get: { screen.highPerformance }, set: { screen.highPerformance = $0 })
-          )
-          .help("Apple’s video mode, for a Mac over a fast network")
-        }
-      }
       if focus == .disk {
         ToolbarItem(placement: .primaryAction) {
           Button("Scan Again", systemImage: "arrow.clockwise", action: model.scanDisk)
