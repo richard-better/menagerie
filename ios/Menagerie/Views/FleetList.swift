@@ -70,6 +70,14 @@ struct FleetList: View {
         ForEach(store.fleet.order, id: \.self) { name in
           MachineCard(name: name) { path.append(name) }
         }
+        ForEach(store.ownOffers, id: \.plugin.id) { OwnChoiceCard(offer: $0) }
+        ForEach(store.unansweredChoices, id: \.plugin.id) { choice in
+          VStack(alignment: .leading, spacing: 2) {
+            Text(choice.plugin.definition.title).font(.headline).foregroundStyle(Palette.ink)
+            ChoiceProblem(text: choice.problem)
+          }
+          .card()
+        }
       }
       .padding(.horizontal, 16).padding(.bottom, 24)
     }

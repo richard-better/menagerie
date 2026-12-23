@@ -8,6 +8,8 @@ import ScreenKit
   private var demo = DemoFleet()
   /// When each machine's disk scan started.
   private var scans: [String: Date] = [:]
+  /// The country each device of the demo leaves from.
+  private var countries = ["100.70.0.7": "jp", "100.70.0.1": "de"]
   private let studio = DemoScreenServer(machine: "studio")
 
   func loadFleet() async throws -> Fleet { DemoFleet.fleet }
@@ -71,6 +73,28 @@ import ScreenKit
     }
     return try DemoDisk.report(name, started: scans[name], now: now)
   }
+
+  func choices(fresh: Bool) async -> [ChoicePlugin] {
+    [
+      ChoicePlugin(
+        id: "exit-country", definition: .init(title: "Exit Country", list: [], set: []),
+        machine: "homeserver", scripts: [:], settings: [:])
+    ]
+  }
+  func ask(_ request: ChoiceRequest, _ plugin: ChoicePlugin, fleet: Fleet) async throws
+    -> ChoiceList
+  {
+    try await Task.sleep(for: .seconds(1))
+    if case .choose(let option, let subject) = request { countries[subject] = option }
+    return ChoiceList(
+      options: [("de", "Germany"), ("jp", "Japan"), ("ch", "Switzerland")].map {
+        .init(id: $0.0, label: $0.1)
+      },
+      subjects: [("100.70.0.7", "iphone"), ("100.70.0.1", "studio")].map {
+        .init(id: $0.0, label: $0.1, option: countries[$0.0])
+      })
+  }
+  func ownAddresses() -> [String] { ["100.70.0.7"] }
 
   func screen(_ name: String, fleet: Fleet) async -> SharedScreen? {
     guard name == "studio", let address = await studio?.address() else { return nil }

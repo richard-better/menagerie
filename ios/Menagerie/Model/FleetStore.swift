@@ -25,6 +25,11 @@ import Observation
   private(set) var jobs: [String: SyncJob] = [:]
   /// Each machine's disk scan, as far as the app has followed it.
   private(set) var disks: [String: DiskState] = [:]
+  /// The owner's choices, from their Mac, and what each offers now.
+  private(set) var choicePlugins: [ChoicePlugin] = []
+  private(set) var choices = Choices()
+  /// This iPhone on the tailnet.
+  private(set) var ownAddresses: [String] = []
   /// Tailscale's sign-in link while it holds a connection for a check.
   private(set) var signIn: URL?
   /// The person closed the sign-in page: it stays closed until they ask for it,
@@ -117,6 +122,8 @@ import Observation
     historyProblem = nil
     historyLoaded = nil
     disks = [:]
+    choicePlugins = []
+    choices = Choices()
     backend = makeBackend()
     Task { await refresh(force: true) }
   }
@@ -205,6 +212,7 @@ import Observation
       reports[name] = observation
     }
     healthChecks = result.health
+    readChoices(again: force)
     let revisions = Set(reports.values.compactMap { $0.report?.probes.revision.value?.rev })
     let stale = historyLoaded.map { Date.now.timeIntervalSince($0.at) > 300 } ?? true
     if force || stale || historyLoaded?.revisions != revisions {
@@ -270,6 +278,36 @@ import Observation
         running: revision?.rev == rev, missing: missing.contains(rev), tip: rev == tip,
         machines: others.filter { runs($0) == rev })
     }
+  }
+
+  // MARK: Choosing
+
+  /// Reads what there is to choose. Like the history, it can wait on a sign-in,
+  /// so nothing waits for it.
+  private func readChoices(again: Bool) {
+    guard let backend else { return }
+    let (choices, fleet) = (choices, fleet)
+    Task {
+      let plugins = await backend.choices(fresh: false)
+      guard self.backend === backend else { return }
+      choicePlugins = plugins
+      ownAddresses = backend.ownAddresses()
+      await choices.read(plugins, again: again) {
+        try await backend.ask($0, $1, fleet: fleet)
+      }
+    }
+  }
+  func choose(_ option: String, _ offer: Offer) async {
+    guard let backend else { return }
+    let fleet = fleet
+    signInDismissed = false
+    await choices.choose(
+      option, for: offer.subject.id, offer.plugin,
+      current: {
+        let plugins = await backend.choices(fresh: true)
+        if self.backend === backend { choicePlugins = plugins }
+        return plugins
+      }, ask: { try await backend.ask($0, $1, fleet: fleet) })
   }
 
   // MARK: Rebuilding

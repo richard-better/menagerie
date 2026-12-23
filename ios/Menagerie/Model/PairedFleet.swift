@@ -7,6 +7,14 @@ import Security
 /// holds a key.
 enum PairedFleet {
   static var file: URL { URL.applicationSupportDirectory.appending(path: "paired-fleet.yaml") }
+  /// The choices turned on on that Mac, as its agent last listed them.
+  private static var plugins: URL {
+    URL.applicationSupportDirectory.appending(path: "paired-plugins.json")
+  }
+  static var choices: [ChoicePlugin] {
+    (try? Pairing.choices(in: Data(contentsOf: plugins))) ?? []
+  }
+  static func write(plugins list: Data) throws { try list.write(to: plugins, options: .atomic) }
   private static var query: [CFString: Any] {
     [
       kSecClass: kSecClassGenericPassword,
@@ -37,10 +45,13 @@ enum PairedFleet {
     guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else {
       throw FleetError("Could not keep the pairing in this iPhone’s keychain.")
     }
+    // Another Mac's are not this one's.
+    try? FileManager.default.removeItem(at: plugins)
     try write(fleet)
   }
   static func forget() {
     SecItemDelete(query as CFDictionary)
+    try? FileManager.default.removeItem(at: plugins)
     try? FileManager.default.removeItem(at: file)
   }
   nonisolated static func write(_ fleet: String) throws {
@@ -50,7 +61,7 @@ enum PairedFleet {
   }
 }
 
-/// Follows the paired Mac's fleet file while the app is in view. A Mac that is
+/// Follows the paired Mac's fleet file and choices while the app is in view. A Mac that is
 /// asleep, or whose agent is too old to answer, leaves the copy as it was.
 @MainActor final class FleetFollower {
   let pairing: Pairing
@@ -70,5 +81,13 @@ enum PairedFleet {
       else { return }
       try? PairedFleet.write(text)
     }
+    Task { await followChoices() }
+  }
+  /// Asks for the choices, so that one turned off on the Mac is gone here too.
+  func followChoices() async {
+    guard let list = try? await pairing.fetchPlugins(), (try? Pairing.choices(in: list)) != nil,
+      PairedFleet.pairing == pairing
+    else { return }
+    try? PairedFleet.write(plugins: list)
   }
 }

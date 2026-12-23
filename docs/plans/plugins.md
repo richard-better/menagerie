@@ -65,13 +65,13 @@ Something a machine can be asked to set for one of several subjects, from a list
 - The owner picks the machine it runs on in Settings, and it is kept with the plugin's settings. It is not in the fleet file, since an older app refuses a file with a field it does not know. An agent never starts it.
 - Menagerie fills `{subject}` and `{option}` only with IDs `list` just gave, as single arguments, and reads `list` again afterwards to show what is so, not what was asked.
 - `set` runs with a short time limit, and one at a time for each machine.
-- Menagerie draws it as a picker: on the machine that is the subject when its address is in the fleet, and otherwise on the machine that runs it. The simulated country picker is the drawing to start from.
+- Menagerie draws it as a picker where the subject is, never on the machine that runs it: a machine's on its page, an iPhone's in its own app. Settings on the Mac lists every subject.
 
 It is not a general button. An action with no state to read back, such as restarting a service, is a different shape, and should wait for a plugin that needs it.
 
 ## Decided
 
-**The iPhone** is to make choices too, and to sync with the owner's plugins (agreed on 2026-12-23). An approved plugin travels with the sealed fleet file, which already carries commands, along with its settings. The Mac's agent adds only those turned on there when the phone asks, so turning one off on the Mac takes it from the phone.
+**The iPhone** is to make choices too, and to sync with the owner's plugins (agreed on 2026-12-23). An approved plugin travels sealed as the fleet file does, which already carries commands, along with its settings. The Mac's agent gives only those turned on there (`GET /plugins/{phone}`), so turning one off on the Mac takes it from the phone. Choices are built; syncing with them is not.
 
 **Settings per plugin** are built: declared in the approved files, with the values kept apart.
 
@@ -80,4 +80,5 @@ It is not a general button. An action with no state to read back, such as restar
 1. nord-exit: approve the node, test it live, then DNS per country and starting after a reboot.
 2. Settings per plugin (done).
 3. Choices on the Mac, with nord-exit as the first (built, and tried with stand-ins).
-4. The same on the iPhone.
+4. The same on the iPhone (built, and tried in the demo and against a real agent, not yet over SSH from a phone).
+5. Syncing with the owner's plugins from the iPhone.

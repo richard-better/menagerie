@@ -34,6 +34,7 @@ struct MachineDetail: View {
           if let lines = store.reports[name]?.readingLines(), !lines.isEmpty {
             ReadingSection(lines: lines)
           }
+          ForEach(store.offers(on: name), id: \.plugin.id) { ChoiceSection(offer: $0) }
           if machine.sync != nil {
             // A job's banner asks for its own.
             if store.signIn != nil, store.jobs[name]?.signIn == nil {

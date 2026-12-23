@@ -150,6 +150,28 @@ import Synchronization
     return try await scan ? DiskClient.scan(agent: agent) : DiskClient.report(agent: agent)
   }
 
+  func choices(fresh: Bool) async -> [ChoicePlugin] {
+    guard let follower else { return [] }
+    if fresh { await follower.followChoices() }
+    return PairedFleet.choices
+  }
+  func ask(_ request: ChoiceRequest, _ plugin: ChoicePlugin, fleet: Fleet) async throws
+    -> ChoiceList
+  {
+    guard let ssh = fleet.machines[plugin.machine]?.ssh else {
+      throw FleetError("\(plugin.machine) has no ssh: in the fleet file")
+    }
+    let destination = try SSHDestination(ssh)
+    let signIn = signIn
+    let runner = ChoiceRunner { input in
+      try await RemoteRunner.output(
+        of: ChoiceRunner.shell, input: input, on: destination,
+        within: .seconds(ChoiceRunner.timeout), signIn: signIn)
+    }
+    return try await runner(request, plugin)
+  }
+  func ownAddresses() -> [String] { TailnetInterface.addresses() }
+
   func screen(_ name: String, fleet: Fleet) async -> SharedScreen? {
     guard let machine = fleet.machines[name], let address = ScreenAddress(machine, name: name),
       await address.answers()

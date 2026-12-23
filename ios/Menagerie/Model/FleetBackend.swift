@@ -19,6 +19,13 @@ import Foundation
   /// What fills `name`'s disk, as its agent last scanned it; `scan` starts a
   /// new scan unless one runs.
   func disk(_ name: String, fleet: Fleet, scan: Bool) async throws -> DiskReport
+  /// The choices the owner has turned on; `fresh` asks their Mac first.
+  func choices(fresh: Bool) async -> [ChoicePlugin]
+  /// Asks the plugin's machine what there is to choose, or to change it.
+  func ask(_ request: ChoiceRequest, _ plugin: ChoicePlugin, fleet: Fleet) async throws
+    -> ChoiceList
+  /// This iPhone's addresses on the tailnet.
+  func ownAddresses() -> [String]
   /// The screen `name` shares, if it shares one now.
   func screen(_ name: String, fleet: Fleet) async -> SharedScreen?
 }

@@ -215,10 +215,12 @@ For picking one of a few options for one or more things. Like a sync, this plugi
 | Field | |
 | --- | --- |
 | `options` | Up to 64. `id` goes to `set`; `label` is shown, up to 40 characters. |
-| `subjects` | Up to 64 things to choose for. One whose `label` is a machine's name in the fleet shows on that machine's page too. |
+| `subjects` | Up to 64 things to choose for. A device's `id` is its Tailscale IPv4 address, and its `label` its name: that is how Menagerie knows which one to show where. |
 | `option` | The `id` of what it has now. Leave it out if it has none. |
 
 An `id` is up to 100 characters on one line and does not start with `-`.
+
+Each device shows its own choice, not the machine that makes it so: a machine of the fleet on its page, on the Mac and the iPhone, and an iPhone paired with the Mac in its own list of machines. The plugin's page in the Mac's Settings has them all, for what has no page, such as a television. The iPhone gets the plugin from the Mac once it is turned on there, with its settings, and runs the same commands over Tailscale SSH, so the machine needs an `ssh:` in the fleet file.
 
 `set` makes `{option}` so for `{subject}`, with IDs `list` gave. Menagerie then runs `list` again and shows what that says, so read the real state there and never repeat what was asked. Fail with a reason on stderr when it cannot be done.
 

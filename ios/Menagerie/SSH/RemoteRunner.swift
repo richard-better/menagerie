@@ -25,35 +25,11 @@ enum RemoteRunner {
   ) async throws -> RemoteJob {
     guard job.isValid else { throw FleetError("Invalid job id") }
     let output = Mutex(Data())
-    // A minute to start, and as long as Tailscale holds a connection for a
-    // sign-in, 30 minutes, on top.
-    let deadline = Mutex(ContinuousClock.now + .seconds(60))
-    let watch = SignInBanner(report: { url in
-      if url != nil { deadline.withLock { $0 = ContinuousClock.now + .seconds(60 + 1800) } }
-      events.signIn(url)
-    })
-    defer { watch.finish() }
-    let status = try await withThrowingTaskGroup(of: Int32?.self) { group in
-      group.addTask {
-        try await SSHClient.run(
-          shell(RemoteScripts.start(job.id)), on: destination, input: Data(script.utf8),
-          streams: .init(
-            banner: watch.banner, authenticated: watch.connected,
-            output: { data in output.withLock { $0.append(data) } },
-            errorOutput: { data in output.withLock { $0.append(data) } }))
-      }
-      group.addTask {
-        while ContinuousClock.now < deadline.withLock({ $0 }) {
-          try await Task.sleep(for: .seconds(1))
-        }
-        return nil
-      }
-      defer { group.cancelAll() }
-      guard let first = try await group.next(), let status = first else {
-        throw FleetError("Starting the rebuild timed out")
-      }
-      return status
-    }
+    let append: @Sendable (Data) -> Void = { data in output.withLock { $0.append(data) } }
+    let status = try await run(
+      shell(RemoteScripts.start(job.id)), input: Data(script.utf8), on: destination,
+      within: .seconds(60), late: "Starting the rebuild timed out", signIn: events.signIn,
+      output: append, errorOutput: append)
     let said = String(decoding: output.withLock { $0 }, as: UTF8.self)
     if status == 4, let running = RemoteScripts.running(in: said) {
       let other = RemoteJob(ssh: job.ssh, id: running)
@@ -66,6 +42,52 @@ enum RemoteRunner {
       throw FleetError(trimmed.isEmpty ? "Could not start the rebuild (\(status))" : trimmed)
     }
     return job
+  }
+
+  /// Runs `command` to its end and gives what it printed.
+  static func output(
+    of command: String, input: String, on destination: SSHDestination, within limit: Duration,
+    signIn: @escaping @Sendable (URL?) -> Void
+  ) async throws -> CommandResult {
+    let output = OutputBuffer()
+    let status = try await run(
+      command, input: Data(input.utf8), on: destination, within: limit,
+      late: "\(destination.host) took too long to answer", signIn: signIn, output: output.append,
+      errorOutput: output.appendError)
+    return CommandResult(status: status, output: output.text, errorOutput: output.error)
+  }
+
+  /// Runs `command` within `limit`, and on top of that for as long as Tailscale
+  /// holds a connection for a sign-in, 30 minutes.
+  private static func run(
+    _ command: String, input: Data, on destination: SSHDestination, within limit: Duration,
+    late: String, signIn: @escaping @Sendable (URL?) -> Void,
+    output: @escaping @Sendable (Data) -> Void, errorOutput: @escaping @Sendable (Data) -> Void
+  ) async throws -> Int32 {
+    let deadline = Mutex(ContinuousClock.now + limit)
+    let watch = SignInBanner(report: { url in
+      if url != nil { deadline.withLock { $0 = ContinuousClock.now + limit + .seconds(1800) } }
+      signIn(url)
+    })
+    defer { watch.finish() }
+    return try await withThrowingTaskGroup(of: Int32?.self) { group in
+      group.addTask {
+        try await SSHClient.run(
+          command, on: destination, input: input,
+          streams: .init(
+            banner: watch.banner, authenticated: watch.connected, output: output,
+            errorOutput: errorOutput))
+      }
+      group.addTask {
+        while ContinuousClock.now < deadline.withLock({ $0 }) {
+          try await Task.sleep(for: .seconds(1))
+        }
+        return nil
+      }
+      defer { group.cancelAll() }
+      guard let first = try await group.next(), let status = first else { throw FleetError(late) }
+      return status
+    }
   }
 
   /// How a followed job ended.
