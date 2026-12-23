@@ -259,7 +259,7 @@ import ScreenKit
     }
     peerSessions.removeAll()
     if case .peerShell = focus { goBack() }
-    if focus == .terminal { focus = nil }
+    if focus == .terminal || focus == .screen { focus = nil }
     if isCommitSheetPresented { isCommitSheetPresented = false }
     if isPairing { isPairing = false }
     if commitContext != nil && !committing { invalidateCommitPage() }

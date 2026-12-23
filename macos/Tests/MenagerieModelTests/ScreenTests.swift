@@ -1,4 +1,5 @@
 import AppKit
+import FleetKit
 import ScreenKit
 import Testing
 
@@ -49,4 +50,13 @@ private typealias Keys = KeyboardInputHandler
   #expect(!ScreenKeys.isHeld(62, flags: left))
   #expect(!ScreenKeys.isHeld(59, flags: []))
   #expect(ScreenKeys.isHeld(55, flags: .command))
+}
+@MainActor @Test func closingTheWindowEndsTheScreen() {
+  let model = Model()
+  let address = ScreenAddress(host: "127.0.0.1", port: 1, user: nil)
+  model.screen = ScreenConnection(machine: "studio", address: address)
+  model.focus = .screen
+  model.closeWindow()
+  #expect(model.focus == nil)
+  #expect(model.screen == nil)
 }
