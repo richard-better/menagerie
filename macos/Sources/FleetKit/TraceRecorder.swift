@@ -4,8 +4,8 @@ import Foundation
 /// written. A step marker (`▸ …`) starts a step; a line a tool prints to
 /// announce what it does next, ending in `...` as nix-darwin's and NixOS's
 /// activations and `darwin-rebuild` do, starts a section; Nix's own events
-/// give the evaluation, the builds and the downloads. A line it does not
-/// recognise changes nothing, so new wording loses detail, never the trace.
+/// give the evaluation, the builds and the downloads, and a sync's own
+/// (`TaskEvent`) whatever it times. A line it does not recognise changes nothing, so new wording loses detail, never the trace.
 public struct TraceRecorder: Sendable {
   public private(set) var trace = Trace()
   /// The most spans kept; a rebuild downloading everything has a few thousand.
@@ -24,6 +24,8 @@ public struct TraceRecorder: Sendable {
   }
   /// What gathered activities each have; they are not spans of their own.
   private var members: [UInt64: Int] = [:]
+  /// The work a sync has said is under way, by the name it gave it.
+  private var tasks: [String: Int] = [:]
   private var step: Int?
   private var section: Int?
   private var evaluation: Int?
@@ -35,6 +37,7 @@ public struct TraceRecorder: Sendable {
     begin(at: time)
     if let step { close(step, at: time) }
     section = nil
+    tasks = [:]
     step = add(.step, label, parent: nil, at: time)
   }
   /// A line that is not Nix's. `text` is as written, carriage returns and all.
@@ -42,9 +45,30 @@ public struct TraceRecorder: Sendable {
     begin(at: time)
     let shown = text.split(separator: "\r", omittingEmptySubsequences: false).last ?? text
     let line = shown.trimmingCharacters(in: .whitespaces)
-    guard line.hasSuffix("..."), line.count > 3, line.count <= 120 else { return }
+    // A sync that times its own work says better what it is doing.
+    guard tasks.isEmpty, line.hasSuffix("..."), line.count > 3, line.count <= 120 else { return }
     if let section { close(section, at: time) }
     section = add(.section, String(line.dropLast(3)), parent: step, at: time)
+  }
+  mutating func task(_ event: TaskEvent, at time: Date) {
+    begin(at: time)
+    switch event {
+    case .start(let id, let name, let work, let parent):
+      if let same = tasks.removeValue(forKey: id) { close(same, at: time) }
+      if tasks.isEmpty, let section {
+        close(section, at: time)
+        self.section = nil
+      }
+      guard let index = add(.task, name, parent: parent.flatMap { tasks[$0] } ?? step, at: time)
+      else { return }
+      trace.spans[index].work = work
+      tasks[id] = index
+    case .stop(let id):
+      guard let index = tasks.removeValue(forKey: id) else { return }
+      close(index, at: time)
+      // Work inside it ended with it.
+      tasks = tasks.filter { trace.spans[$0.value].end == nil }
+    }
   }
   mutating func nix(_ event: NixEvent, at time: Date) {
     begin(at: time)
@@ -77,6 +101,7 @@ public struct TraceRecorder: Sendable {
     activities = [:]
     members = [:]
     phases = [:]
+    tasks = [:]
     step = nil
     section = nil
   }

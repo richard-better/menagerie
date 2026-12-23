@@ -41,9 +41,7 @@ public struct JobLog: Sendable {
       line = ""
       shown = 0
       overlong = true
-    } else if !line.isEmpty && !NixEvent.prefix.hasPrefix(line)
-      && !line.hasPrefix(NixEvent.prefix)
-    {
+    } else if !line.isEmpty && !Self.canBeEvent(line) {
       showUnshown()
     }
   }
@@ -78,6 +76,10 @@ public struct JobLog: Sendable {
     recorder.finish(at: time)
   }
 
+  /// Whether a line that starts so could be an event, which is not shown as it is.
+  private static func canBeEvent(_ line: String) -> Bool {
+    [NixEvent.prefix, TaskEvent.prefix].contains { $0.hasPrefix(line) || line.hasPrefix($0) }
+  }
   private mutating func complete(at time: Date) {
     defer {
       line = ""
@@ -87,6 +89,11 @@ public struct JobLog: Sendable {
     if NixEvent.isNoise(whole) { return }
     if let event = NixEvent.parse(whole) {
       recorder.nix(event, at: time)
+      if let said = event.text { text.append(said) }
+      return
+    }
+    if let event = TaskEvent.parse(whole) {
+      recorder.task(event, at: time)
       if let said = event.text { text.append(said) }
       return
     }

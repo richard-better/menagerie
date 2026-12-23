@@ -14,7 +14,7 @@ struct TraceBar: View {
     let offset = total > 0 ? width * span.start.timeIntervalSince(start) / total : 0
     let length = total > 0 ? width * span.duration(at: now) / total : 0
     RoundedRectangle(cornerRadius: 3)
-      .fill(activation ? TraceOutline.Part.activate.color : span.kind.color)
+      .fill(activation ? TraceOutline.Part.activate.color : span.color)
       .frame(width: max(2, min(length, width - offset)))
       .offset(x: min(max(0, offset), width - 2))
       .frame(width: width, alignment: .leading)

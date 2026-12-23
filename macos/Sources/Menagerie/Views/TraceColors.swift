@@ -16,6 +16,19 @@ extension Trace.Span.Kind {
     case .phase: Palette.graphLines[3].opacity(0.6)
     case .downloads: Palette.graphLines[5].opacity(0.55)
     case .download: Palette.graphLines[5]
+    case .task: Palette.muted.opacity(0.45)
+    }
+  }
+}
+extension Trace.Span {
+  /// Work a sync timed itself has the colour of the same work of Nix's.
+  var color: Color {
+    switch work {
+    case .download: Kind.download.color
+    case .build: Kind.build.color
+    case .deploy: TraceOutline.Part.deploy.color
+    case .check: TraceOutline.Part.check.color
+    case .other, nil: kind.color
     }
   }
 }
@@ -25,7 +38,9 @@ extension TraceOutline.Part {
     case .evaluate: Trace.Span.Kind.evaluation.color
     case .caches: Trace.Span.Kind.cacheQueries.color
     case .build: Trace.Span.Kind.build.color
-    case .activate: Palette.graphLines[4]
+    case .activate, .deploy: Palette.graphLines[4]
+    case .download: Trace.Span.Kind.download.color
+    case .check: Palette.graphLines[2]
     case .other: Palette.muted.opacity(0.45)
     }
   }

@@ -236,3 +236,39 @@ private func outline(_ trace: Trace) -> [String] {
   #expect(log.text.text.hasSuffix("services...\n@nix " + long + "\n"))
   #expect(outline(log.trace) == ["section setting up launchd services 2-4"])
 }
+
+@Test func aSyncTimesItsOwnWork() {
+  let log = record(
+    [
+      (0, "▸ Pull and switch box\n"),
+      (0, "Pulling the checkout...\n"),
+      (2, #"@menagerie {"start":"up","name":"Start services","kind":"deploy"}"# + "\n"),
+      (2, #"@menagerie {"start":"web","name":"web","parent":"up"}"# + "\n"),
+      (3, #"@menagerie {"start":"db","parent":"up","kind":"sing"}"# + "\n"),
+      (4, "waiting for the database...\n"),
+      (5, #"@menagerie {"stop":"web"}"# + "\n" + #"@menagerie {"stop":"never"}"# + "\n"),
+      (6, #"@menagerie {"stop":"up"}"# + "\n"),
+      (7, "@menagerie nonsense\n"),
+      (8, #"@menagerie {"start":"left","name":"Left open"}"# + "\n"),
+    ], finish: 9)
+  let spans = log.trace.spans
+  #expect(
+    spans.map(\.name) == [
+      "Pull and switch box", "Pulling the checkout", "Start services", "web", "db", "Left open",
+    ])
+  #expect(spans.map(\.parent) == [nil, 0, 0, 2, 2, 0])
+  #expect(spans.dropFirst().map { $0.duration(at: at(9)) } == [2, 4, 3, 3, 1])
+  #expect(spans.dropFirst(2).map(\.work) == [.deploy, .other, .other, .other])
+  #expect(log.text.text.contains("Start services...\nweb...\ndb...\nwaiting for the database...\n"))
+  #expect(log.text.text.contains("@menagerie nonsense\n"))
+  #expect(!log.text.text.contains("stop"))
+}
+
+@Test func anEventSplitBetweenChunksIsNotShown() {
+  var log = JobLog()
+  for piece in ["@men", "agerie {\"start\":\"a\",", "\"name\":\"Go\"}\n@", "me\n"] {
+    log.append(piece, at: at(0))
+  }
+  #expect(log.trace.spans.map(\.name) == ["Go"])
+  #expect(log.text.text == "Go...\n@me\n")
+}

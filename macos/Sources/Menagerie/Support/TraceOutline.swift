@@ -28,13 +28,13 @@ enum TraceOutline {
   /// Steps, sections and the build open at first; the rest, which can hold
   /// hundreds of downloads or a build's phases, start closed.
   static func opensAtFirst(_ span: Trace.Span) -> Bool {
-    [.step, .section, .realisation].contains(span.kind)
+    [.step, .section, .realisation, .task].contains(span.kind)
   }
 
   /// Work, not a step or section that only holds it, taking a fifth or more
   /// of a job long enough for that to matter: where to look.
   static func isHot(_ row: Row, total: TimeInterval, now: Date) -> Bool {
-    let holds = row.hasChildren && [.step, .section, .realisation].contains(row.span.kind)
+    let holds = row.hasChildren && [.step, .section, .realisation, .task].contains(row.span.kind)
     return !holds && row.span.kind != .phase && total >= 10
       && row.span.duration(at: now) >= total * 0.2
   }
@@ -44,6 +44,9 @@ enum TraceOutline {
     case caches = "Check caches"
     case build = "Build"
     case activate = "Activate"
+    case download = "Download"
+    case deploy = "Deploy"
+    case check = "Check"
     case other = "Other"
   }
   /// The sections of the activation: those that come after Nix has evaluated
@@ -75,6 +78,35 @@ enum TraceOutline {
       spans.filter { $0.kind == .section && !holdsNix.contains($0.id) && $0.start >= nixDone }
         .map(\.id))
   }
+  /// The time a sync's own tasks took, by the kind they say. Tasks of a kind can
+  /// run side by side, and then their time counts once; what is inside another
+  /// counts as that one's.
+  private static func tasks(_ trace: Trace, now: Date) -> [Part: TimeInterval] {
+    var spans: [Part: [(start: Date, end: Date)]] = [:]
+    for span in trace.spans where span.kind == .task {
+      if let parent = span.parent, trace.spans[parent].kind == .task { continue }
+      let part: Part? =
+        switch span.work {
+        case .download: .download
+        case .build: .build
+        case .deploy: .deploy
+        case .check: .check
+        case .other, nil: nil
+        }
+      if let part {
+        spans[part, default: []].append((span.start, max(span.start, span.end ?? now)))
+      }
+    }
+    return spans.mapValues { spans in
+      var total: TimeInterval = 0
+      var reached = Date.distantPast
+      for span in spans.sorted(by: { $0.start < $1.start }) where span.end > reached {
+        total += span.end.timeIntervalSince(max(span.start, reached))
+        reached = span.end
+      }
+      return total
+    }
+  }
   /// The time each kind of work took, in order, leaving out what took none.
   /// Work that is neither Nix's nor the activation's, such as pushing and
   /// pulling, is other work.
@@ -101,6 +133,7 @@ enum TraceOutline {
         }
       if let part { seconds[part, default: 0] += span.duration(at: now) }
     }
+    for (part, value) in tasks(trace, now: now) { seconds[part, default: 0] += value }
     seconds[.other] = max(0, trace.duration(at: now) - seconds.values.reduce(0, +))
     return Part.allCases.compactMap { part in
       guard let value = seconds[part], value >= 0.5 else { return nil }

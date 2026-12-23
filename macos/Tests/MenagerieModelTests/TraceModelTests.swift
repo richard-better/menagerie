@@ -45,3 +45,19 @@ import Testing
   model.showTrace(UUID())
   #expect(model.focus == .trace(id))
 }
+
+@Test func aSyncsOwnWorkIsSummedByKindAndSideBySideOnce() {
+  let start = Date(timeIntervalSince1970: 1_800_000_000)
+  var log = JobLog()
+  for (second, line) in [
+    (0.0, #"{"start":"a","kind":"download"}"#), (2, #"{"start":"b","kind":"download"}"#),
+    (4, #"{"stop":"a"}"#), (6, #"{"stop":"b"}"#), (6, #"{"start":"c","kind":"deploy"}"#),
+    (7, #"{"start":"d","kind":"check","parent":"c"}"#), (9, #"{"stop":"c"}"#),
+  ] {
+    log.append("@menagerie \(line)\n", at: start.addingTimeInterval(second))
+  }
+  log.finish(at: start.addingTimeInterval(10))
+  let summary = TraceOutline.summary(log.trace, now: start.addingTimeInterval(10))
+  #expect(summary.map(\.part) == [.download, .deploy, .other])
+  #expect(summary.map(\.seconds) == [6, 3, 1])
+}

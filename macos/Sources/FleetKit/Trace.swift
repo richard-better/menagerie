@@ -24,11 +24,19 @@ public struct Trace: Sendable, Codable, Equatable {
       /// The paths downloaded from a binary cache, together.
       case downloads
       case download
+      /// Work a sync timed itself, of the kind in `work`.
+      case task
+    }
+    /// The kinds of work a sync can say it does, whatever its tool.
+    public enum Work: String, Sendable, Codable, CaseIterable {
+      case download, build, deploy, check, other
     }
     /// Its position in `spans`.
     public var id: Int
     public var parent: Int?
     public var kind: Kind
+    /// For a `task`; nil in others.
+    public var work: Work?
     public var name: String
     /// What the tool said in full, such as the derivation built.
     public var detail: String?
