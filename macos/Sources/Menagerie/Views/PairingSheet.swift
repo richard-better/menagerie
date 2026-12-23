@@ -49,7 +49,9 @@ struct PairingSheet: View {
     case .paired(let name):
       ContentUnavailableView(
         "Paired with \(name)", systemImage: "checkmark.circle",
-        description: Text("It has your fleet now, and follows changes to the fleet file."))
+        description: Text(
+          "It has your fleet now. Later changes to the fleet file reach it while this Mac runs an up-to-date agent and shares it on Tailscale, which Settings can turn on."
+        ))
     case .expired:
       ContentUnavailableView(
         "Code Expired", systemImage: "clock",
