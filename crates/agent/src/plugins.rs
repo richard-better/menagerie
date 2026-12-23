@@ -51,6 +51,8 @@ struct Manifest {
 #[derive(Debug, Clone, PartialEq)]
 struct Plugin {
     run: Vec<PathBuf>,
+    /// The program as the manifest has it, before its links are followed.
+    name: Option<PathBuf>,
     folder: Option<PathBuf>,
     every: Option<Duration>,
     timeout: Duration,
@@ -286,10 +288,10 @@ fn find(folder: &Path) -> BTreeMap<String, Result<Plugin, String>> {
 }
 
 /// Refuses a file that someone else on the machine could have written or put
-/// in its place: it would run as the agent's user.
-fn trusted(path: &Path) -> Result<std::fs::Metadata, String> {
+/// in its place: it would run as the agent's user. Gives the file itself, past
+/// any links, so that what runs is what was checked.
+fn trusted(path: &Path) -> Result<(PathBuf, std::fs::Metadata), String> {
     let failed = |e: std::io::Error| format!("{}: {e}", path.display());
-    // Past any links, such as Home Manager's into the store.
     let path = std::fs::canonicalize(path).map_err(failed)?;
     let mine = rustix::process::geteuid().as_raw();
     for (depth, part) in path.ancestors().enumerate() {
@@ -299,11 +301,14 @@ fn trusted(path: &Path) -> Result<std::fs::Metadata, String> {
             return Err(format!("{name} belongs to another user"));
         }
         // In a sticky folder, such as /tmp, others cannot replace what is not
-        // theirs. Homebrew's folders are open to the administrators' group.
-        let (open, sticky) = if depth == 0 {
-            (0o022, false)
+        // theirs. Homebrew's folders are open to macOS's administrators, who
+        // can become root anyway.
+        let sticky = depth > 0 && found.mode() & 0o1000 != 0;
+        let administrators = found.gid() == 0 || cfg!(target_os = "macos") && found.gid() == 80;
+        let open = if depth > 0 && administrators {
+            0o002
         } else {
-            (0o002, found.mode() & 0o1000 != 0)
+            0o022
         };
         if found.mode() & open != 0 && !sticky {
             return Err(format!(
@@ -311,7 +316,8 @@ fn trusted(path: &Path) -> Result<std::fs::Metadata, String> {
             ));
         }
     }
-    std::fs::metadata(&path).map_err(failed)
+    let found = std::fs::metadata(&path).map_err(failed)?;
+    Ok((path, found))
 }
 
 impl Plugin {
@@ -320,6 +326,7 @@ impl Plugin {
         let exe = std::env::current_exe().map_err(|e| format!("could not find the agent: {e}"))?;
         Ok(Self {
             run: vec![exe, "--plugin".into(), name.into()],
+            name: None,
             folder: None,
             every: None,
             timeout: DEFAULT_TIMEOUT,
@@ -328,30 +335,33 @@ impl Plugin {
     }
 
     fn load(folder: &Path) -> Result<Self, String> {
-        trusted(folder)?;
-        let path = folder.join("plugin.json");
-        let mut changed = trusted(&path)?.modified().ok();
+        let (folder, _) = trusted(folder)?;
+        let (path, found) = trusted(&folder.join("plugin.json"))?;
+        let mut changed = found.modified().ok();
         let text = std::fs::read(&path).map_err(|e| format!("plugin.json: {e}"))?;
         let manifest: Manifest =
             document::versioned(&text).map_err(|e| format!("plugin.json: {e}"))?;
         let mut run: Vec<PathBuf> = manifest.run.iter().map(PathBuf::from).collect();
+        let mut name = None;
         let Some(program) = run.first_mut() else {
             return Err("plugin.json: run names no program".into());
         };
         // A bare name is looked up in the agent's own PATH.
         if program.components().count() > 1 {
-            *program = folder.join(&*program);
-            let found = trusted(program)?;
+            let (file, found) = trusted(&folder.join(&*program))?;
             if found.mode() & 0o111 == 0 {
                 return Err(format!("{} is not executable", program.display()));
             }
             changed = changed.max(found.modified().ok());
+            // Some programs, such as BusyBox, go by the name of the link.
+            name = Some(std::mem::replace(program, file));
         }
         // A script given to an interpreter runs just the same.
-        for argument in &run[1..] {
-            let file = folder.join(argument);
-            if file.exists() {
-                changed = changed.max(trusted(&file)?.modified().ok());
+        for argument in &mut run[1..] {
+            if folder.join(&*argument).is_file() {
+                let (file, found) = trusted(&folder.join(&*argument))?;
+                changed = changed.max(found.modified().ok());
+                *argument = file;
             }
         }
         if manifest
@@ -365,7 +375,8 @@ impl Plugin {
         }
         Ok(Self {
             run,
-            folder: Some(folder.to_owned()),
+            name,
+            folder: Some(folder),
             every: manifest.every_s.map(Duration::from_secs),
             timeout: manifest
                 .timeout_s
@@ -422,6 +433,9 @@ impl Process {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .process_group(0);
+        if let Some(name) = &plugin.name {
+            command.arg0(name);
+        }
         if let Some(folder) = &plugin.folder {
             command.current_dir(folder);
         }
@@ -666,7 +680,14 @@ mod tests {
         std::fs::create_dir(&parent).unwrap();
         let inside = plugin(&parent, "inside", ONCE, "#!/bin/sh\n");
         assert!(finish(&inside).is_ok());
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&inside, &link).unwrap();
+        assert_eq!(
+            Plugin::load(&link).unwrap().run[0],
+            std::fs::canonicalize(inside.join("run")).unwrap()
+        );
         std::fs::set_permissions(&parent, PermissionsExt::from_mode(0o777)).unwrap();
+        assert!(finish(&link).is_err());
         assert!(finish(&inside).unwrap_err().contains("other users"));
     }
 
@@ -726,6 +747,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(find(dir.path())[NIX], Plugin::own(NIX));
         let mine = plugin(dir.path(), NIX, ONCE, "#!/bin/sh\n");
-        assert_eq!(find(dir.path())[NIX].as_ref().unwrap().folder, Some(mine));
+        assert_eq!(
+            find(dir.path())[NIX].as_ref().unwrap().folder,
+            Some(std::fs::canonicalize(mine).unwrap())
+        );
     }
 }
