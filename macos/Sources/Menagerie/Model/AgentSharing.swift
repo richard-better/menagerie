@@ -14,7 +14,8 @@ import ServiceManagement
   var running: Bool { state == .on || state == .elsewhere }
   /// The app has an agent to run and nothing else does the job.
   var canStart: Bool { agent != nil && state == .off && !busy }
-  var canPublish: Bool { running && Tailnet.executable != nil }
+  /// What is shared can be taken back with no agent running.
+  var canPublish: Bool { (running || published) && Tailnet.executable != nil }
 
   func look() async {
     guard let agent, !busy else { return }
