@@ -40,6 +40,8 @@ cat >"$catalog/AppIcon.appiconset/Contents.json" <<'EOF'
 EOF
 for svg in assets/services/*.svg; do
   name=$(basename "$svg" .svg)
+  # It holds OpenAI's mark: the iPhone shows a letter instead.
+  [ "$name" != cliproxyapi ] || continue
   mkdir -p "$catalog/$name.imageset"
   cp "$svg" "$catalog/$name.imageset/"
   cat >"$catalog/$name.imageset/Contents.json" <<EOF
