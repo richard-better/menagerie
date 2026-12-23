@@ -13,12 +13,13 @@ struct ReadingList: View {
       ) {
         ForEach(lines) { line in
           MachineValue(label: line.label) {
-            // Amber is on what is wrong: the reason, when there is one.
-            Text(line.value).monospacedDigit().foregroundStyle(
-              line.detail != nil
-                ? Palette.muted : line.needsAttention ? Palette.amber : Palette.ink)
+            // What is wrong comes first, and then what it said before that.
             if let detail = line.detail {
-              Text(detail).font(.callout).foregroundStyle(Palette.amber).lineLimit(2)
+              Text(detail).foregroundStyle(Palette.amber).lineLimit(2)
+              Text(line.value).font(.callout).monospacedDigit().foregroundStyle(Palette.muted)
+            } else {
+              Text(line.value).monospacedDigit()
+                .foregroundStyle(line.needsAttention ? Palette.amber : Palette.ink)
             }
           }
           .help([line.value, line.detail].compactMap(\.self).joined(separator: "\n"))

@@ -20,17 +20,18 @@ struct PluginPage: View {
       ) {
         // The window's title has its name.
         Label(plugin.description ?? "On this Mac", systemImage: PluginLabel.symbol(plugin))
+          .foregroundStyle(blocked ? Palette.muted : Palette.ink)
       }
       .accessibilityLabel(plugin.title)
       // Nothing to approve yet: what it would run is not settled.
-      .disabled(!plugin.info.on && !plugin.missing.isEmpty)
+      .disabled(blocked)
     } footer: {
       if let problem = model.pluginProblem ?? (plugin.info.on ? live.problem : broken) {
         Text(problem).foregroundStyle(Palette.amber).textSelection(.enabled)
       } else if plugin.info.changed {
         Text("Its files changed after you turned it on. Look at them, then turn it on again.")
           .foregroundStyle(Palette.amber)
-      } else if !plugin.info.on, !plugin.missing.isEmpty {
+      } else if blocked {
         Text(
           "To turn it on, first set \(plugin.missing.map { "“\($0)”" }.formatted(.list(type: .and)))."
         )
@@ -44,7 +45,7 @@ struct PluginPage: View {
       Section("Now") {
         ForEach(lines) { line in
           LabeledContent(line.label) {
-            Text(line.value).foregroundStyle(line.needsAttention ? Palette.amber : Palette.muted)
+            Text(line.value).foregroundStyle(line.needsAttention ? Palette.amber : Palette.ink)
           }
         }
       }
@@ -91,6 +92,7 @@ struct PluginPage: View {
       }
     }
   }
+  private var blocked: Bool { !plugin.info.on && !plugin.missing.isEmpty }
   /// What stops one that is off from being turned on. That a setting has no value
   /// yet is no fault while it is off: the field says so.
   private var broken: String? {

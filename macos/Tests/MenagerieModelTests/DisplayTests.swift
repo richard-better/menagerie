@@ -173,8 +173,8 @@ private let tangled = [
   #expect(SettingsPane(rawValue: "gone") == nil)
 }
 
-/// The plugin writes its labels, and the approval sheet shows them in what it runs.
-@Test func aSettingsLabelCannotPassForACommand() throws {
+/// The approval sheet shows what will run, whatever the settings hold.
+@Test func commandsShowWhatIsSetAsTheWordsTheyAre() throws {
   let plugin = try JSONDecoder().decode(
     LocalPlugin.self,
     from: Data(
@@ -183,9 +183,9 @@ private let tangled = [
        "run": ["./run", "{settings.a}", "{settings.b}", "{settings.gone}"],
        "settings": [{"name": "a", "label": "{settings.a}", "kind": "text", "options": []},
                     {"name": "b", "label": "x› --safe ‹y", "kind": "text", "options": []}],
-       "values": {"b": "1› 2"}}
+       "values": {"a": "{settings.b}", "b": "1; rm 2"}}
       """.utf8))
   #expect(
-    String(plugin.commandsWithLabels.characters)
-      == "./run ‹settings.a› ‹x --safe y: 1 2› {settings.gone}")
+    String(plugin.commandsAsSet.characters)
+      == "./run {settings.b} '1; rm 2' {settings.gone}")
 }

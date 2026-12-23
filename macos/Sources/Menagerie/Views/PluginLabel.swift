@@ -14,7 +14,7 @@ struct PluginLabel: View {
       if problem || plugin.info.changed {
         Circle().fill(Palette.amber).frame(width: 6, height: 6).accessibilityHidden(true)
       } else if !plugin.info.on {
-        Text("Off").foregroundStyle(.secondary)
+        Text("Off").foregroundStyle(.primary.opacity(0.7))
       }
     }
     .accessibilityElement(children: .combine)

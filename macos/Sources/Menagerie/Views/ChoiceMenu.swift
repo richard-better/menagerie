@@ -32,10 +32,14 @@ struct ChoiceMenu: View {
           .opacity(changing ? 0 : 1)
           if changing { ProgressView().controlSize(.small) }
         }
-        .foregroundStyle(Palette.ink).padding(.horizontal, 10).padding(.vertical, 4)
-        .background(Palette.raised, in: .capsule).contentShape(.capsule)
+        .foregroundStyle(Palette.ink).padding(.horizontal, 12).padding(.vertical, 5)
+        .contentShape(.capsule)
+        // A menu's own glass button is a flat grey, unlike the buttons above.
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .overlay { Capsule().strokeBorder(Palette.ink.opacity(0.12)).allowsHitTesting(false) }
       }
-      .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+      .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+      .fixedSize()
       .disabled(disabled)
       .accessibilityLabel(subject.label).accessibilityValue(chosen)
     }

@@ -3,39 +3,33 @@ import MenagerieCore
 import SwiftUI
 
 extension LocalPlugin {
+  private var commands: [[String]] {
+    [run].compactMap(\.self) + (sync?.apply ?? []) + [choice?.list, choice?.set].compactMap(\.self)
+  }
   /// Every command it can run, a line each, with their words told apart.
   var commandText: String {
-    ([run].compactMap(\.self) + (sync?.apply ?? [])
-      + [choice?.list, choice?.set].compactMap(\.self))
-      .map { words in
-        words.map { word in
-          word.wholeMatch(of: /[A-Za-z0-9_.\/:@%+,={}-]+/) == nil ? shellQuote(word) : word
-        }.joined(separator: " ")
-      }.joined(separator: "\n")
+    commands.map { $0.map(Self.quoted).joined(separator: " ") }.joined(separator: "\n")
   }
-  /// The same with each setting by the name its owner sees and its value, set apart from what
-  /// is there word for word, since the plugin chose that name. What is put in is
-  /// not looked into again, and cannot close its own marks.
-  var commandsWithLabels: AttributedString {
+  /// The same as they run now, with what is set filled in and set in bold. What
+  /// is put in is not looked into again.
+  var commandsAsSet: AttributedString {
     var shown = AttributedString()
-    var rest = Substring(commandText)
-    while let match = rest.firstMatch(of: /\{settings\.([a-z0-9-]+)\}/) {
-      shown += AttributedString(rest[..<match.range.lowerBound])
-      if let setting = settings.first(where: { $0.name == match.1 }) {
-        let value = values[setting.name].map {
-          ": " + (setting.kind == .folder ? ($0 as NSString).abbreviatingWithTildeInPath : $0)
+    for (line, command) in commands.enumerated() {
+      if line > 0 { shown += AttributedString("\n") }
+      for (place, word) in command.enumerated() {
+        if place > 0 { shown += AttributedString(" ") }
+        let filled = word.replacing(/\{settings\.([a-z0-9-]+)\}/) {
+          values[String($0.1)] ?? String($0.0)
         }
-        let label = (setting.label + (value ?? "")).filter { !"‹›{}".contains($0) }
-        var name = AttributedString("‹\(label)›")
-        name.foregroundColor = Palette.muted
-        name.inlinePresentationIntent = .emphasized
-        shown += name
-      } else {
-        shown += AttributedString(match.0)
+        var text = AttributedString(Self.quoted(filled))
+        if filled != word { text.inlinePresentationIntent = .stronglyEmphasized }
+        shown += text
       }
-      rest = rest[match.range.upperBound...]
     }
-    return shown + AttributedString(rest)
+    return shown
+  }
+  private static func quoted(_ word: String) -> String {
+    word.wholeMatch(of: /[A-Za-z0-9_.\/:@%+,={}-]+/) == nil ? shellQuote(word) : word
   }
   /// Shown in Finder, never opened: a folder can be made to run when opened.
   func showInFinder() {

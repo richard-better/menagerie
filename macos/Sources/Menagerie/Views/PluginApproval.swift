@@ -15,7 +15,8 @@ struct PluginApproval: View {
         Text("Turn on “\(plugin.id)”?").font(.title2).bold()
         Group {
           if let called { Text(called) }
-          Text(plugin.folder).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+          // Whole, since it is what to check.
+          Text(plugin.folder).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
         .font(.callout).foregroundStyle(Palette.muted)
       }
@@ -25,11 +26,11 @@ struct PluginApproval: View {
       }
       .fixedSize(horizontal: false, vertical: true)
       ScrollView {
-        Text(plugin.commandsWithLabels).font(.callout.monospaced()).textSelection(.enabled)
+        Text(plugin.commandsAsSet).font(.callout.monospaced()).textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading).padding(12)
       }
       .scrollBounceBehavior(.basedOnSize)
-      .frame(minHeight: 44, maxHeight: 160).fixedSize(horizontal: false, vertical: true)
+      .frame(maxHeight: 160).fixedSize(horizontal: false, vertical: true)
       .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: Metrics.cornerRadius))
       .accessibilityLabel("Commands")
       VStack(alignment: .leading, spacing: 4) {
@@ -54,7 +55,9 @@ struct PluginApproval: View {
     .padding(20).frame(width: 460)
   }
   private var called: String? {
-    plugin.title == plugin.id ? nil : "Calls itself “\(plugin.title)”"
+    let title = plugin.title == plugin.id ? nil : "Calls itself “\(plugin.title)”"
+    guard let does = plugin.description else { return title }
+    return title.map { "\($0): “\(does)”" } ?? "Says of itself: “\(does)”"
   }
   private var reach: String {
     if let sync = plugin.sync {
