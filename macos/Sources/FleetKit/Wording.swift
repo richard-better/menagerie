@@ -7,8 +7,18 @@ public func machineSubtitle(_ machine: Machine, uptime: UInt64?) -> String {
     machine.sync.map { "\($0.preset.rawValue) sync" }
     ?? (machine.agent == nil ? "Not managed by Menagerie" : "No sync configured")
   guard let uptime else { return preset }
-  let duration = uptime >= 48 * 3600 ? "\(uptime / 86400)d" : "\(uptime / 3600)h"
-  return "\(preset) · up \(duration)"
+  return "\(preset) · up \(uptimeText(uptime))"
+}
+private func uptimeText(_ uptime: UInt64) -> String {
+  uptime >= 48 * 3600 ? "\(uptime / 86400)d" : "\(uptime / 3600)h"
+}
+/// Where a fleet has nothing to sync from, that a machine does not sync is no
+/// news: its system says more.
+public func unsyncedSubtitle(_ machine: Machine, system: SystemInfo?) -> String {
+  guard let system else { return machineSubtitle(machine, uptime: nil) }
+  let name = system.os == "Darwin" ? "macOS" : system.os
+  let version = system.osVersion.map { " " + $0 } ?? ""
+  return "\(name)\(version) · up \(uptimeText(system.uptimeS))"
 }
 public func loadAxisLabels(hours: Int) -> [String] {
   hours == 1 ? ["-60m", "-45m", "-30m", "-15m", "now"] : ["-24h", "-18h", "-12h", "-6h", "now"]

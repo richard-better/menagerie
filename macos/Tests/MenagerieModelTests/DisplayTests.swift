@@ -21,6 +21,10 @@ import Testing
   #expect(
     machineSubtitle(fleet.machines["managed"]!, uptime: 48 * 3600) == "nix-darwin sync · up 2d")
   #expect(machineSubtitle(fleet.machines["agent"]!, uptime: nil) == "No sync configured")
+  let mac = try JSONDecoder().decode(
+    SystemInfo.self,
+    from: Data(#"{"os": "Darwin", "os_version": "27.2", "uptime_s": 1015473}"#.utf8))
+  #expect(unsyncedSubtitle(fleet.machines["agent"]!, system: mac) == "macOS 27.2 · up 11d")
   #expect(machineSubtitle(fleet.machines["unmanaged"]!, uptime: nil) == "Not managed by Menagerie")
 }
 
