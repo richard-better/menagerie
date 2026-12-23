@@ -1,0 +1,20 @@
+---
+import Article from '../layouts/Article.astro';
+import { repository } from '../release';
+---
+<Article title="Menagerie privacy policy" heading="Privacy policy" description="Menagerie collects no data. What the apps keep on your devices, and what they connect to.">
+  <p>Last changed on 23 December 2026. This policy covers the Menagerie apps for iPhone and Mac, and the Menagerie agent.</p>
+  <h2>Nothing is collected</h2>
+  <p>Menagerie has no accounts, analytics, advertising or tracking. Its developer runs no server that the apps report to, and receives no data from them.</p>
+  <h2>What stays on your devices</h2>
+  <p>The apps keep your fleet file, their settings, a record of recent syncs, and the host keys of machines they have connected to. On iPhone, the key made when you pair with a Mac is in the keychain. If you sign in to a machine's screen, that account is kept in the keychain of the device you signed in on, and is not synced.</p>
+  <h2>What the apps connect to</h2>
+  <p>The apps connect to the machines and services in your fleet file, to read their status and to do what you ask of them. The agent on each machine reports to your own devices. These connections go over your own network and Tailscale, which has <a href="https://tailscale.com/privacy-policy">its own privacy policy</a>. The Mac app also uses Git and Nix, which contact the hosts your configuration names, checks GitHub for flake updates, and loads profile pictures from GitHub and Google for the owners it shows.</p>
+  <p>The iPhone's camera is used only to scan the code your Mac shows for pairing. The picture is not kept or sent.</p>
+  <h2>Apple</h2>
+  <p>If you share analytics with app developers in your device's settings, Apple passes on crash reports and usage figures that do not identify you. You can turn that off in Settings at any time.</p>
+  <h2>Deleting your data</h2>
+  <p>Deleting the iPhone app removes its fleet file and settings. iOS can keep keychain items after an app is deleted: a pairing left behind no longer works without the app's copy of the fleet. To stop a paired iPhone from getting changes, remove it in the Mac app's Settings.</p>
+  <h2>Questions and changes</h2>
+  <p>Ask about this policy by <a href={`${repository}/issues`}>opening an issue</a>. Issues are public, so leave out anything private. Changes to this page are recorded in <a href={`${repository}/commits/main/site/src/pages/privacy.astro`}>its history</a>.</p>
+</Article>

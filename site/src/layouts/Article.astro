@@ -1,0 +1,30 @@
+---
+import appIcon from '../../../assets/brand/app-icon.svg?url';
+import { repository } from '../release';
+import Page from './Page.astro';
+
+interface Props { title: string; description: string; heading: string }
+const { title, description, heading } = Astro.props;
+---
+<Page title={title} description={description}>
+  <header slot="header">
+    <a class="brand" href="/"><span class="icon"><img src={appIcon} alt="" /></span>Menagerie</a>
+    <nav aria-label="Main navigation">
+      <a href="/download">Download</a>
+      <a href={repository}>GitHub <span class="arrow" aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <article class="panel">
+    <h1>{heading}</h1>
+    <slot />
+  </article>
+</Page>
+
+<style>
+  article { padding: clamp(2.5rem, 7vw, 6rem) var(--pad); }
+  article > :global(*) { max-width: 40rem; margin-inline: auto; }
+  h1 { font-size: clamp(2.25rem, 1.4rem + 2.6vw, 3.75rem); font-weight: 350; line-height: 1.06; letter-spacing: -.03em; }
+  article :global(h2) { margin-top: 2.5rem; font-size: 1.375rem; line-height: 1.2; letter-spacing: -.02em; }
+  article :global(p) { margin-top: 1rem; color: var(--muted); font-size: 1.0625rem; line-height: 1.55; }
+  article :global(p a) { text-decoration: underline; text-underline-offset: .2em; }
+</style>

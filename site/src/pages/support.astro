@@ -1,0 +1,17 @@
+---
+import Article from '../layouts/Article.astro';
+import { repository } from '../release';
+---
+<Article title="Menagerie support" heading="Support" description="Help with Menagerie for iPhone and Mac.">
+  <p>Report a problem or ask a question by <a href={`${repository}/issues`}>opening an issue on GitHub</a>. Say which version you have and what you expected to happen. Issues are public, so leave out addresses, passwords and anything else private.</p>
+  <h2>What the iPhone app needs</h2>
+  <p>The iPhone app is a companion to Menagerie for Mac. It needs <a href="https://tailscale.com/download">Tailscale</a> on the iPhone, signed in to the same account as your Mac. To see it without either, choose Show the Demo.</p>
+  <h2>Pairing does not work</h2>
+  <p>Check that Tailscale is connected on both devices and that they use the same account. In the Mac app, choose Pair iPhone… from the Menagerie menu. A code works for one iPhone, for five minutes.</p>
+  <h2>A machine shows as offline</h2>
+  <p>The Menagerie agent has to run on that machine and be reachable from the iPhone over Tailscale. The <a href={`${repository}#1-run-the-agent`}>agent guide</a> explains how to set it up.</p>
+  <h2>Sync asks to sign in, or is refused</h2>
+  <p>Syncing from the iPhone uses Tailscale SSH. Turn it on for the machine, and allow your iPhone in your tailnet's SSH policy. Tailscale may ask you to approve a connection in the browser.</p>
+  <h2>There is no Screen button</h2>
+  <p>It appears when a machine shares its screen: a Mac with Screen Sharing turned on, or a machine that runs a VNC server.</p>
+</Article>
