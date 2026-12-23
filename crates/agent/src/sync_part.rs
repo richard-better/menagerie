@@ -67,7 +67,9 @@ fn check(field: &str, steps: &[Vec<String>]) -> Result<(), String> {
         }
         for word in step {
             if super::plugins::hides(word) {
-                return wrong("a line break or control character; use a script".into());
+                return wrong(
+                    "a line break or another character that does not show; use a script".into(),
+                );
             }
             for part in word.split('{').skip(1) {
                 let Some((name, _)) = part.split_once('}') else {
@@ -100,6 +102,8 @@ mod tests {
             (r#"{"apply":[["a","{rve}"]]}"#, "{rve}"),
             (r#"{"apply":[["a","{generation}"]]}"#, "{generation}"),
             (r#"{"apply":[["a","b\nc"]]}"#, "line break"),
+            (r#"{"apply":[["a","b\u2028c"]]}"#, "line break"),
+            (r#"{"apply":[["a","b\u200bc"]]}"#, "line break"),
             (r#"{"apply":[["./a"]]}"#, "nonexistent"),
             (r#"{"apply":[["./../a"]]}"#, "outside"),
         ] {

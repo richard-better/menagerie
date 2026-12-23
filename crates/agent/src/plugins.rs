@@ -486,11 +486,19 @@ fn manifest_words(run: &Option<Vec<String>>) -> impl Iterator<Item = &String> {
     run.iter().flatten()
 }
 
-/// Whether `word` would look like something else to whoever approves it: a
-/// control character, or one that turns the direction of the text around it.
+/// Whether `word` holds anything that whoever approves it would not see as it
+/// is: a control character, an invisible one, a space that is not a plain one,
+/// or one that turns the text around it. What prints is let through, rather
+/// than what is known to deceive kept out.
 pub fn hides(word: &str) -> bool {
     word.chars().any(|c| {
-        c.is_control() || matches!(c, '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        // Letters by their category, but blank.
+        let blank = matches!(
+            c,
+            '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}' | '\u{2800}'
+        );
+        let escaped = !matches!(c, '"' | '\'' | '\\') && c.escape_debug().count() > 1;
+        blank || escaped
     })
 }
 
@@ -1197,6 +1205,21 @@ mod tests {
             shown(&["a b".into(), "-c".into(), "".into()]),
             r#""a b" -c """#
         );
+
+        for word in [
+            "a\u{2028}b",
+            "\u{200b}",
+            "a\u{ad}",
+            "\u{202e}x",
+            "a\u{a0}b",
+            "\u{3164}",
+            "\u{e0041}",
+        ] {
+            assert!(hides(word), "{word:?}");
+        }
+        for word in ["it's \"{a: .b}\" \\n", "Zoë's Mac", "日本", "🇩🇪"] {
+            assert!(!hides(word), "{word:?}");
+        }
 
         // Data for the plugin's own program may be anywhere.
         let manifest = format!(r#"{{"version":1,"run":["./run","{elsewhere}"],"every_s":60}}"#);
