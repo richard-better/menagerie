@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "run": ["./run", "example.com", "443"],
+  "every_s": 3600,
+  "timeout_s": 20
+}

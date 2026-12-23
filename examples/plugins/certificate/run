@@ -1,0 +1,18 @@
+#!/bin/sh
+# How long a site's TLS certificate has left: ./run HOST PORT
+set -eu
+host=$1 port=$2
+# macOS's openssl prints the certificate and then still fails, so what counts is
+# whether there is one.
+answer=$(openssl s_client -connect "$host:$port" -servername "$host" </dev/null 2>/dev/null) || true
+certificate=$(printf '%s\n' "$answer" | openssl x509 2>/dev/null) || {
+  echo "no certificate from $host:$port" >&2
+  exit 1
+}
+left() { printf '%s\n' "$certificate" | openssl x509 -noout -checkend "$(($1 * 86400))" >/dev/null; }
+until=$(printf '%s\n' "$certificate" | openssl x509 -noout -enddate | sed 's/^notAfter=//')
+state=ok
+left 14 || state=attention
+# Two hours: a run that fails once is no news, one that keeps failing is.
+printf '{"version":1,"max_age_s":7200,"rows":[{"label":"Certificate","value":"until %s","state":"%s"}]}\n' \
+  "$until" "$state"
