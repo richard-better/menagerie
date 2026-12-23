@@ -57,8 +57,41 @@ struct Manifest {
     sync: Option<Sync>,
     #[serde(default)]
     settings: Vec<Setting>,
+    title: Option<String>,
+    description: Option<String>,
+    icon: Option<String>,
     #[serde(flatten)]
     unknown: BTreeMap<String, serde_json::Value>,
+}
+
+/// How a plugin presents itself in Settings. Its folder's name stays what it
+/// goes by everywhere else.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+struct About {
+    title: Option<String>,
+    description: Option<String>,
+    /// The name of an SF Symbol.
+    icon: Option<String>,
+}
+
+impl About {
+    fn check(&self) -> Result<(), String> {
+        for (field, text, most) in [
+            ("title", &self.title, document::MAX_LABEL),
+            ("description", &self.description, settings::MAX_HELP),
+            ("icon", &self.icon, settings::MAX_HELP),
+        ] {
+            if text
+                .as_ref()
+                .is_some_and(|text| !settings::is_line(text, most))
+            {
+                return Err(format!(
+                    "plugin.json: {field} is one line of up to {most} characters"
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// A plugin there is on this machine.
@@ -81,6 +114,7 @@ struct Parts {
     run: Option<Vec<String>>,
     /// Fields of the manifest this agent does not know.
     unknown: Vec<String>,
+    about: About,
     settings: Vec<Setting>,
     /// What they are, with the defaults for those not set.
     values: Values,
@@ -502,6 +536,7 @@ fn find(folder: &Path, approvals: &Approvals, seen: &mut Seen) -> BTreeMap<Strin
             says: Some(says),
             run: None,
             unknown: Vec::new(),
+            about: About::default(),
             settings: Vec::new(),
             values: Values::new(),
             sync: None,
@@ -565,6 +600,8 @@ struct Listed {
     scripts: BTreeMap<String, String>,
     settings: Vec<Setting>,
     values: Values,
+    #[serde(flatten)]
+    about: About,
 }
 
 /// `--plugins`: the plugins on this machine, as JSON.
@@ -574,9 +611,9 @@ pub fn print_list(folder: &Path, approvals: &Path) -> anyhow::Result<()> {
         .map(|(id, found)| {
             let info = found.info(&id);
             let parts = found.parts.ok();
-            let (settings, values) = parts
+            let (settings, values, about) = parts
                 .as_ref()
-                .map(|parts| (parts.settings.clone(), parts.values.clone()))
+                .map(|p| (p.settings.clone(), p.values.clone(), p.about.clone()))
                 .unwrap_or_default();
             Listed {
                 info,
@@ -586,6 +623,7 @@ pub fn print_list(folder: &Path, approvals: &Path) -> anyhow::Result<()> {
                 scripts: parts.map(|parts| parts.scripts).unwrap_or_default(),
                 settings,
                 values,
+                about,
             }
         })
         .collect();
@@ -736,6 +774,12 @@ impl Plugin {
             return Err("plugin.json: run and sync belong in two plugins: the first is about the machine that has it, the second changes others".into());
         }
         let unknown = manifest.unknown.into_keys().collect();
+        let about = About {
+            title: manifest.title,
+            description: manifest.description,
+            icon: manifest.icon,
+        };
+        about.check()?;
         let settings = manifest.settings;
         settings::check(&settings)?;
         let values = settings::values(&settings, set);
@@ -755,6 +799,7 @@ impl Plugin {
                 says: None,
                 run: None,
                 unknown,
+                about,
                 settings,
                 values,
                 sync: manifest.sync,
@@ -839,6 +884,7 @@ impl Plugin {
             says: Some(says),
             run: command,
             unknown,
+            about,
             settings,
             values,
             sync: None,
@@ -1431,6 +1477,19 @@ mod tests {
                 .unwrap_err()
                 .contains("two plugins")
         );
+    }
+
+    #[test]
+    fn a_plugin_presents_itself_in_plain_words() {
+        let dir = tempfile::tempdir().unwrap();
+        for (id, title, fine) in [("a", "Certificates", true), ("b", "a\\u202eb", false)] {
+            let manifest = format!(
+                r#"{{"version":1,"run":["./run"],"every_s":60,"title":"{title}","icon":"lock"}}"#
+            );
+            let folder = plugin(dir.path(), id, &manifest, "#!/bin/sh\n");
+            let found = Plugin::load(&folder, "", &Values::new());
+            assert_eq!(found.is_ok_and(|parts| parts.unknown.is_empty()), fine);
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@ use crate::document::MAX_LABEL;
 use crate::plugins::hides;
 
 const MAX_SETTINGS: usize = 8;
-const MAX_HELP: usize = 120;
+pub const MAX_HELP: usize = 120;
 const MAX_VALUE: usize = 200;
 const PREFIX: &str = "settings.";
 
@@ -51,7 +51,7 @@ pub fn check(settings: &[Setting]) -> Result<(), String> {
             (setting.help.as_ref(), MAX_HELP),
         ];
         for (text, most) in texts {
-            if text.is_some_and(|t| t.trim().is_empty() || t.chars().count() > most || hides(t)) {
+            if text.is_some_and(|text| !is_line(text, most)) {
                 return wrong(format!(
                     "{name}: label is 1 to {MAX_LABEL} characters on one line, and help up to {MAX_HELP}"
                 ));
@@ -64,9 +64,14 @@ pub fn check(settings: &[Setting]) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether `text` is something to read on one line, of at most `most` characters.
+pub fn is_line(text: &str, most: usize) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= most && !hides(text)
+}
+
 /// Whether `value` can stand in an argument: something to read, not a flag.
 pub fn check_value(value: &str) -> Result<(), String> {
-    if value.trim().is_empty() || value.chars().count() > MAX_VALUE || hides(value) {
+    if !is_line(value, MAX_VALUE) {
         return Err(format!(
             "a value is 1 to {MAX_VALUE} characters on one line"
         ));
