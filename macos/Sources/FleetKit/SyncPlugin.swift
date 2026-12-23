@@ -78,52 +78,16 @@ public struct SyncPlugin: Sendable, Equatable {
     }
   }
 
-  /// `word` with each `{name}` that has a value replaced, and the text between
-  /// them passed through `text`.
-  static func fill(
-    _ word: String, _ values: [String: String], text: (String) -> String = { $0 }
-  ) -> String {
-    var filled = ""
-    var plain = ""
-    var rest = Substring(word)
-    while let character = rest.first {
-      if character == "{", let end = rest.firstIndex(of: "}"),
-        let value = values[String(rest[rest.index(after: rest.startIndex)..<end])]
-      {
-        if !plain.isEmpty { filled += text(plain) }
-        plain = ""
-        filled += value
-        rest = rest[rest.index(after: end)...]
-      } else {
-        plain.append(character)
-        rest.removeFirst()
-      }
-    }
-    return plain.isEmpty ? filled : filled + text(plain)
-  }
-
   /// The commands as lines of a shell script, `values` being shell words.
   package func shell(_ steps: [[String]], values: [String: String]) throws -> String {
-    let values = settings.reduce(into: values) { $0["settings." + $1.key] = shellQuote($1.value) }
-    return try steps.map { step in
-      var words = step.map { word in
-        word.isEmpty ? "''" : Self.fill(word, values, text: Self.quoted)
-      }
-      if step[0].hasPrefix("./") {
-        words.replaceSubrange(0...0, with: ["sh -c", shellQuote(try script(step[0])), words[0]])
-      }
-      return (definition.root ? "sudo -n " : "") + words.joined(separator: " ")
-    }.joined(separator: " || exit 1\n")
-  }
-  /// Plain words stay as they are, which keeps the script readable.
-  private static func quoted(_ text: String) -> String {
-    text.wholeMatch(of: /[A-Za-z0-9_.\/:@%+,=-]+/) == nil ? shellQuote(text) : text
+    try PluginCommands.shell(
+      steps, of: id, scripts: scripts, settings: settings, values: values, root: definition.root)
   }
 
   /// The commands to run as root on this Mac, `values` being plain text.
   public func programs(_ steps: [[String]], values: [String: String]) throws -> [[String]] {
     try steps.map { step in
-      var words = step.map { Self.fill($0, values) }
+      var words = step.map { PluginCommands.fill($0, values) }
       guard !words[0].hasPrefix("/") else { return words }
       guard let path = definition.path else {
         throw FleetError("\(id) needs a path to find \(words[0]) in as root")
@@ -131,9 +95,5 @@ public struct SyncPlugin: Sendable, Equatable {
       words[0] = path + "/" + words[0]
       return words
     }
-  }
-  private func script(_ name: String) throws -> String {
-    guard let text = scripts[name] else { throw FleetError("\(id) has no script \(name)") }
-    return text
   }
 }

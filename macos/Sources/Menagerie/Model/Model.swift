@@ -47,6 +47,12 @@ import ScreenKit
   var plugins: [LocalPlugin] = []
   var pluginProblem: String?
   let pluginStore = LocalPlugins()
+  /// What the owner's choices offer, by plugin.
+  var choices: [String: ChoiceState] = [:]
+  /// Tests put their own here.
+  var makeChoiceRunner: (ChoicePlugin, Fleet) throws -> ChoiceRunner = {
+    try ChoiceRunner($0, fleet: $1)
+  }
   var health: [String: String] = [:]
   var drift: [String: Counts] = [:]
   var driftErrors: [String: String] = [:]

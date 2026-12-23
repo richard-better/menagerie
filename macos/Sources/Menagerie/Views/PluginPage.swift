@@ -58,8 +58,27 @@ struct PluginPage: View {
         }
       }
     }
-    if !plugin.settings.isEmpty {
-      Section("Settings") { PluginSettings(model: model, plugin: plugin) }
+    if let choice = plugin.choicePlugin {
+      Section(choice.definition.title) {
+        ChoiceRows(
+          model: model, plugin: choice, subjects: model.choices[choice.id]?.list?.subjects ?? [])
+      }
+      .task(id: choice) { await model.readChoices([choice.id], again: true) }
+    }
+    if !plugin.settings.isEmpty || plugin.choice != nil {
+      Section("Settings") {
+        if plugin.choice != nil {
+          Picker(
+            "Machine",
+            selection: Binding(
+              get: { plugin.machine }, set: { set(machine: $0) })
+          ) {
+            if plugin.machine == nil { Text("Choose…").tag(String?.none) }
+            ForEach(reachable, id: \.self) { Text($0).tag(Optional($0)) }
+          }
+        }
+        PluginSettings(model: model, plugin: plugin)
+      }
     }
     Section("What It Does") {
       if let runs = PluginRow.schedule(plugin.info) { LabeledContent("Runs", value: runs) }
@@ -80,13 +99,25 @@ struct PluginPage: View {
     guard plugin.info.on, let live = model.localReport, live.freshReport() != nil else { return [] }
     return live.readings?.lines(of: plugin.id) ?? []
   }
+  /// Machines a command can run on, and the one set even if it is none of them.
+  private var reachable: [String] {
+    let names = (model.fleet?.order ?? []).filter { name in
+      model.fleet?.machines[name].map { $0.ssh != nil || Deployment.isLocal(name, $0) } ?? false
+    }
+    return names + [plugin.machine].compactMap(\.self).filter { !names.contains($0) }
+  }
+  private func set(machine: String?) {
+    guard let machine else { return }
+    Task { await model.set(plugin, "machine", to: machine) }
+  }
   private var machines: [String] {
     (model.fleet?.order ?? []).filter {
       model.fleet?.machines[$0]?.sync?.preset.rawValue == plugin.id
     }
   }
   private func commands(_ plugin: LocalPlugin) -> String {
-    ([plugin.run].compactMap(\.self) + (plugin.sync?.apply ?? [])).map(shown)
+    ([plugin.run].compactMap(\.self) + (plugin.sync?.apply ?? [])
+      + [plugin.choice?.list, plugin.choice?.set].compactMap(\.self)).map(shown)
       .joined(separator: "\n")
   }
   private func showFiles() {
@@ -103,11 +134,17 @@ struct PluginPage: View {
       does.append(
         "It changes the machines you sync with it" + (sync.root ? ", as root." : "."))
     }
+    if plugin.choice != nil {
+      does.append(
+        "It asks the machine you pick what there is, whenever you look, and changes it when you choose."
+      )
+    }
     does.append(commands(plugin))
-    if !plugin.settings.isEmpty {
+    let settings = (plugin.choice == nil ? [] : ["Machine"]) + plugin.settings.map(\.label)
+    if !settings.isEmpty {
       does.append(
         "You can change these later without being asked again: "
-          + plugin.settings.map(\.label).formatted(.list(type: .and)) + ".")
+          + settings.formatted(.list(type: .and)) + ".")
     }
     does.append("Look at its files first. If they change, it turns off until you turn it on again.")
     return does.joined(separator: "\n\n")

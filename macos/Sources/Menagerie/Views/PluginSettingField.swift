@@ -10,9 +10,24 @@ struct PluginSettingField: View {
   @FocusState private var editing: Bool
   var body: some View {
     LabeledContent {
-      TextField(setting.label, text: $text, prompt: Text(setting.defaultValue ?? "Required"))
-        .labelsHidden().multilineTextAlignment(.trailing)
-        .focused($editing).onSubmit(keep)
+      switch setting.kind {
+      case .text:
+        TextField(setting.label, text: $text, prompt: Text(setting.defaultValue ?? "Required"))
+          .labelsHidden().multilineTextAlignment(.trailing)
+          .focused($editing).onSubmit(keep)
+      case .switch:
+        Toggle(
+          setting.label, isOn: Binding(get: { value == "on" }, set: { save($0 ? "on" : "off") })
+        ).labelsHidden()
+      case .list:
+        Picker(
+          setting.label,
+          selection: Binding(get: { value }, set: { if !$0.isEmpty { save($0) } })
+        ) {
+          if value.isEmpty { Text("Choose…").tag("") }
+          ForEach(setting.options, id: \.value) { Text($0.label).tag($0.value) }
+        }.labelsHidden().fixedSize()
+      }
     } label: {
       Text(setting.label)
       if let help = setting.help { Text(help) }

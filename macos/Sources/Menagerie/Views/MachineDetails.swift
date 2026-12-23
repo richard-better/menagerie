@@ -98,6 +98,7 @@ struct MachineDetails: View {
           Divider()
           ReadingList(lines: lines)
         }
+        ChoiceSections(model: model)
         if let checkout = model.checkoutNotice {
           CheckoutStatus(checkout: checkout, commit: model.loadChanges)
         }
@@ -105,6 +106,7 @@ struct MachineDetails: View {
         FleetSetup(model: model)
       }
     }
+    .task(id: [model.selected] + model.choicePlugins.map(\.id)) { await model.readChoices() }
     .animation(.snappy, value: model.jobs[model.selected]?.running)
     .animation(.snappy, value: model.jobs[model.selected]?.signIn)
   }

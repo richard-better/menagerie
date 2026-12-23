@@ -29,7 +29,7 @@ struct PluginRow: View {
   private var does: String {
     [
       plugin.builtIn && isOn == nil ? "Built in" : nil, Self.schedule(plugin),
-      plugin.syncs ? "Syncs machines" : nil,
+      plugin.syncs ? "Syncs machines" : nil, plugin.chooses ? "Offers a choice" : nil,
     ].compactMap(\.self).joined(separator: " · ")
   }
   /// When the agent runs it, if it does.
